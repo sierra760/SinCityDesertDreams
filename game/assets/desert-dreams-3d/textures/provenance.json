@@ -1,0 +1,14 @@
+{
+  "title": "Connected material grain sheet",
+  "use": "Fine surface grain sampled by the 3D terrain and network materials (CityGeometry3D.GRAIN).",
+  "provenance": "Material sheet made for this project; no third-party image or game screenshot was used.",
+  "files": {
+    "connected-materials.png": {
+      "source": "project material sheet materials.png, copied unedited",
+      "sha256": "99b411748e9d22d08154dde781dda2693eb0fb72c617dfaaea58281d8fbbdf1b",
+      "width": 1254,
+      "height": 1254
+    }
+  },
+  "ground_textures": "desert-sand.png, desert-rock.png and road-grain.png are recorded in docs/art/ground-textures.json."
+}

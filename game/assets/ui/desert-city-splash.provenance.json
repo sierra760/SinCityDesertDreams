@@ -1,0 +1,16 @@
+{
+  "title": "Sin City: Desert Dreams — main-menu desert city illustration",
+  "created_date": "2026-10-05",
+  "source": "game/assets/ui/desert-city-splash.png",
+  "provenance": "Original image made for the main menu without a reference image. No external image, traced artwork, licensed landmark or third-party logo was used.",
+  "typography": "Artwork has no text. Live menu typography reuses the existing BioRhyme asset and license with the system fallback font for the edition line.",
+  "files": [
+    {
+      "file": "desert-city-splash.png",
+      "bytes": 3457086,
+      "sha256": "0da9b63b58bfd80020b9a7e6c21837f5964f0b9a97d8cf02756f38ada27852fe",
+      "width": 1536,
+      "height": 1024
+    }
+  ]
+}

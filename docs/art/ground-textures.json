@@ -1,0 +1,45 @@
+{
+  "created": "2026-10-01",
+  "purpose": "Albedo materials for the 3D terrain. Source images are used unedited; the renderer normalizes their color variation to the terrain palette.",
+  "textures": [
+    {
+      "file": "desert-sand.png",
+      "sha256": "46b7a85ee438aab81ab566adc35c32f6cbf033b1a250f5b16616d2d779d855fc",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "mean_rgb": [
+        205.4821871446777,
+        159.02408306179396,
+        104.02588590513547
+      ]
+    },
+    {
+      "file": "desert-rock.png",
+      "sha256": "626923d9c6f34f09353b0d73919528e88c93ce9286266969c042be6077d24b69",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "mean_rgb": [
+        185.52891671690463,
+        148.2392357216079,
+        104.78297708894536
+      ]
+    },
+    {
+      "file": "road-grain.png",
+      "sha256": "da2c509905a1894ab9248c8734595d311d090bbc76e4b63eedc8edeed56b53c8",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "mean_rgb": [
+        106.57963607365521,
+        109.72454461512633,
+        110.56874206685337
+      ]
+    }
+  ]
+}
