@@ -1,0 +1,302 @@
+{
+  "_about": "Settings for tools/process_sfx.py. kind: oneshot (trimmed, peak-normalized), loop (seamless, loudness-normalized), voice (radio filter) or steps (sliced into single footsteps and an even walking loop).",
+  "sounds": [
+    {
+      "name": "bulldoze",
+      "kind": "oneshot"
+    },
+    {
+      "name": "bulldozer_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "explosion",
+      "kind": "oneshot"
+    },
+    {
+      "name": "fire_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "windstorm_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "tornado_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "flood_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "earthquake",
+      "kind": "oneshot"
+    },
+    {
+      "name": "police_siren",
+      "kind": "oneshot"
+    },
+    {
+      "name": "fire_engine",
+      "kind": "oneshot"
+    },
+    {
+      "name": "civil_siren",
+      "kind": "oneshot",
+      "stereo": true
+    },
+    {
+      "name": "helicopter_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "crowd_cheer",
+      "kind": "oneshot",
+      "stereo": true
+    },
+    {
+      "name": "crowd_boo",
+      "kind": "oneshot",
+      "stereo": true
+    },
+    {
+      "name": "riot_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "gunshot",
+      "kind": "oneshot"
+    },
+    {
+      "name": "beam_strike",
+      "kind": "oneshot"
+    },
+    {
+      "name": "ship_horn",
+      "kind": "oneshot"
+    },
+    {
+      "name": "jet_takeoff",
+      "kind": "oneshot"
+    },
+    {
+      "name": "jet_landing",
+      "kind": "oneshot"
+    },
+    {
+      "name": "car_horns",
+      "kind": "oneshot"
+    },
+    {
+      "name": "prison_alarm",
+      "kind": "oneshot"
+    },
+    {
+      "name": "school_bell",
+      "kind": "oneshot"
+    },
+    {
+      "name": "train_pass",
+      "kind": "oneshot",
+      "stereo": true
+    },
+    {
+      "name": "resort_jackpot",
+      "kind": "oneshot"
+    },
+    {
+      "name": "giant_roar",
+      "kind": "oneshot"
+    },
+    {
+      "name": "mayday",
+      "kind": "voice"
+    },
+    {
+      "name": "pilot_hit",
+      "kind": "voice"
+    },
+    {
+      "name": "meltdown_alarm",
+      "kind": "oneshot"
+    },
+    {
+      "name": "volcano_eruption",
+      "kind": "oneshot",
+      "stereo": true
+    },
+    {
+      "name": "lava_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "firestorm_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "rain_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "thunder",
+      "kind": "oneshot",
+      "stereo": true
+    },
+    {
+      "name": "plane_dive",
+      "kind": "oneshot"
+    },
+    {
+      "name": "building_collapse",
+      "kind": "oneshot"
+    },
+    {
+      "name": "giant_footsteps",
+      "kind": "oneshot"
+    },
+    {
+      "name": "casino_floor_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "slot_spin",
+      "kind": "oneshot"
+    },
+    {
+      "name": "slot_reel_stop",
+      "kind": "oneshot"
+    },
+    {
+      "name": "coins_payout",
+      "kind": "oneshot"
+    },
+    {
+      "name": "roulette_spin",
+      "kind": "oneshot"
+    },
+    {
+      "name": "money_wheel_spin",
+      "kind": "oneshot"
+    },
+    {
+      "name": "dice_cage",
+      "kind": "oneshot"
+    },
+    {
+      "name": "dice_roll",
+      "kind": "oneshot"
+    },
+    {
+      "name": "card_shuffle",
+      "kind": "oneshot"
+    },
+    {
+      "name": "card_deal",
+      "kind": "oneshot"
+    },
+    {
+      "name": "chips_bet",
+      "kind": "oneshot"
+    },
+    {
+      "name": "chips_collect",
+      "kind": "oneshot"
+    },
+    {
+      "name": "rocket_launch",
+      "kind": "oneshot"
+    },
+    {
+      "name": "rocket_burnout",
+      "kind": "oneshot"
+    },
+    {
+      "name": "footsteps_pavement_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "car_idle_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "car_drive_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "car_door",
+      "kind": "oneshot"
+    },
+    {
+      "name": "car_horn",
+      "kind": "oneshot"
+    },
+    {
+      "name": "tire_skid",
+      "kind": "oneshot"
+    },
+    {
+      "name": "boat_motor_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "sailing_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "train_ride_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "train_doors",
+      "kind": "oneshot"
+    },
+    {
+      "name": "subway_arrive",
+      "kind": "oneshot",
+      "stereo": true
+    },
+    {
+      "name": "elevator_loop",
+      "kind": "loop"
+    },
+    {
+      "name": "fountain_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "city_day_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "desert_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "construction_loop",
+      "kind": "loop",
+      "stereo": true
+    },
+    {
+      "name": "newspaper",
+      "kind": "oneshot"
+    },
+    {
+      "name": "footsteps_sand",
+      "kind": "steps",
+      "stride": 0.53,
+      "variants": 4
+    }
+  ]
+}
