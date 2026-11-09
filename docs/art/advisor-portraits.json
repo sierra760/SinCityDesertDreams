@@ -1,0 +1,398 @@
+{
+  "date": "2026-11-08",
+  "method": "Original portraits: six neutral originals and four expression variants per advisor, each based on its neutral portrait.",
+  "copyright": "2026 Bristlecone Artists LLC",
+  "license": "CC-BY-NC-SA-4.0",
+  "images": [
+    {
+      "id": "finance",
+      "name": "Dana Mercer, Finance",
+      "mood": "delighted",
+      "reference": "finance-neutral",
+      "path": "game/assets/advisors/finance-delighted.png",
+      "sha256": "2a02fa8de3783e8e86b325c85412a907dafed5e60f03f900de60b0d68452f66b",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "318f0fad48bda7ed84690e4c774a3b278e89f3235f31dc7788cffcdd26c36310"
+    },
+    {
+      "id": "finance",
+      "name": "Dana Mercer, Finance",
+      "mood": "pleased",
+      "reference": "finance-neutral",
+      "path": "game/assets/advisors/finance-pleased.png",
+      "sha256": "fe9177373e6140f2928318837b56c6f1e1b59056ecbe718edc5dc621e266f4d6",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "318f0fad48bda7ed84690e4c774a3b278e89f3235f31dc7788cffcdd26c36310"
+    },
+    {
+      "id": "finance",
+      "name": "Dana Mercer, Finance",
+      "mood": "neutral",
+      "reference": null,
+      "path": "game/assets/advisors/finance-neutral.png",
+      "sha256": "318f0fad48bda7ed84690e4c774a3b278e89f3235f31dc7788cffcdd26c36310",
+      "dimensions": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "finance",
+      "name": "Dana Mercer, Finance",
+      "mood": "concerned",
+      "reference": "finance-neutral",
+      "path": "game/assets/advisors/finance-concerned.png",
+      "sha256": "f30b1852aee16b2c8cf31c24199b5ef3f0ba63ae938250af90081846962495a9",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "318f0fad48bda7ed84690e4c774a3b278e89f3235f31dc7788cffcdd26c36310"
+    },
+    {
+      "id": "finance",
+      "name": "Dana Mercer, Finance",
+      "mood": "critical",
+      "reference": "finance-neutral",
+      "path": "game/assets/advisors/finance-critical.png",
+      "sha256": "41ec5cdf00b85f0ab93849a98d84f758ebc788c7fe481c6b7a928cc99490fb99",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "318f0fad48bda7ed84690e4c774a3b278e89f3235f31dc7788cffcdd26c36310"
+    },
+    {
+      "id": "utilities",
+      "name": "Ray Navarro, Utilities",
+      "mood": "delighted",
+      "reference": "utilities-neutral",
+      "path": "game/assets/advisors/utilities-delighted.png",
+      "sha256": "eaaa4dc11bd48533faef474407b85c22d6170515dd1c9a07b29a8dc9d79ede36",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "89ccd6eb55b5451a0917e765c6e6253a74bdf8f2f83431b962bd15653114b0db"
+    },
+    {
+      "id": "utilities",
+      "name": "Ray Navarro, Utilities",
+      "mood": "pleased",
+      "reference": "utilities-neutral",
+      "path": "game/assets/advisors/utilities-pleased.png",
+      "sha256": "841569d54f5034397dd0faf8f185fd007ad64c795811679de9fb99a70ec4fc40",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "89ccd6eb55b5451a0917e765c6e6253a74bdf8f2f83431b962bd15653114b0db"
+    },
+    {
+      "id": "utilities",
+      "name": "Ray Navarro, Utilities",
+      "mood": "neutral",
+      "reference": null,
+      "path": "game/assets/advisors/utilities-neutral.png",
+      "sha256": "89ccd6eb55b5451a0917e765c6e6253a74bdf8f2f83431b962bd15653114b0db",
+      "dimensions": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "utilities",
+      "name": "Ray Navarro, Utilities",
+      "mood": "concerned",
+      "reference": "utilities-neutral",
+      "path": "game/assets/advisors/utilities-concerned.png",
+      "sha256": "078f73834583a8617477e75d30b53b1be673ac1a789b36009753e00d9a5cc330",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "89ccd6eb55b5451a0917e765c6e6253a74bdf8f2f83431b962bd15653114b0db"
+    },
+    {
+      "id": "utilities",
+      "name": "Ray Navarro, Utilities",
+      "mood": "critical",
+      "reference": "utilities-neutral",
+      "path": "game/assets/advisors/utilities-critical.png",
+      "sha256": "331c94ae12f656dd7e1575e2e08d4f170154bb7d48808a905653360beeb354f6",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "89ccd6eb55b5451a0917e765c6e6253a74bdf8f2f83431b962bd15653114b0db"
+    },
+    {
+      "id": "transport",
+      "name": "Marcus Reed, Transport",
+      "mood": "delighted",
+      "reference": "transport-neutral",
+      "path": "game/assets/advisors/transport-delighted.png",
+      "sha256": "c2cf9ce2c2fdf021b62e523a44d94b711f4ffa525dd15c623eb3d5e027a9dad9",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "d8351bab66fdd48aabda61c32f41a13d7fa44730e8931310158644b6be6f655e"
+    },
+    {
+      "id": "transport",
+      "name": "Marcus Reed, Transport",
+      "mood": "pleased",
+      "reference": "transport-neutral",
+      "path": "game/assets/advisors/transport-pleased.png",
+      "sha256": "ad1935f3b07bcb51696a11580b54ddd39cca000757b62325ff15eff54214444e",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "d8351bab66fdd48aabda61c32f41a13d7fa44730e8931310158644b6be6f655e"
+    },
+    {
+      "id": "transport",
+      "name": "Marcus Reed, Transport",
+      "mood": "neutral",
+      "reference": null,
+      "path": "game/assets/advisors/transport-neutral.png",
+      "sha256": "d8351bab66fdd48aabda61c32f41a13d7fa44730e8931310158644b6be6f655e",
+      "dimensions": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "transport",
+      "name": "Marcus Reed, Transport",
+      "mood": "concerned",
+      "reference": "transport-neutral",
+      "path": "game/assets/advisors/transport-concerned.png",
+      "sha256": "0f39dd4e15f0c57bac4e7bc2f55c77b313abf76d2555e876b6cb090e49d4e703",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "d8351bab66fdd48aabda61c32f41a13d7fa44730e8931310158644b6be6f655e"
+    },
+    {
+      "id": "transport",
+      "name": "Marcus Reed, Transport",
+      "mood": "critical",
+      "reference": "transport-neutral",
+      "path": "game/assets/advisors/transport-critical.png",
+      "sha256": "45285e302e12afb88dc1afd9cc5e4d5c4ae29d758a014498960b661026ea8e14",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "d8351bab66fdd48aabda61c32f41a13d7fa44730e8931310158644b6be6f655e"
+    },
+    {
+      "id": "safety",
+      "name": "Denise Holt, Public Safety",
+      "mood": "delighted",
+      "reference": "safety-neutral",
+      "path": "game/assets/advisors/safety-delighted.png",
+      "sha256": "8524ef82eb8723c763a71a11ebbb77ec59e21e69a61404c4d242fdf342c01aa4",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7110188cf55d74db693eaaf65c98e06d050cfddc87140be84de6e258210b4942"
+    },
+    {
+      "id": "safety",
+      "name": "Denise Holt, Public Safety",
+      "mood": "pleased",
+      "reference": "safety-neutral",
+      "path": "game/assets/advisors/safety-pleased.png",
+      "sha256": "a7d0fbc0c5e83d5b805ecbcce06c19744bcd63bba4c0bb9f54c2a14c70c47a25",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7110188cf55d74db693eaaf65c98e06d050cfddc87140be84de6e258210b4942"
+    },
+    {
+      "id": "safety",
+      "name": "Denise Holt, Public Safety",
+      "mood": "neutral",
+      "reference": null,
+      "path": "game/assets/advisors/safety-neutral.png",
+      "sha256": "7110188cf55d74db693eaaf65c98e06d050cfddc87140be84de6e258210b4942",
+      "dimensions": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "safety",
+      "name": "Denise Holt, Public Safety",
+      "mood": "concerned",
+      "reference": "safety-neutral",
+      "path": "game/assets/advisors/safety-concerned.png",
+      "sha256": "3e0f819acab05d1bcedb8ec67c89a1b80a1d16ac123f25c1afa72e0a1e7da509",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7110188cf55d74db693eaaf65c98e06d050cfddc87140be84de6e258210b4942"
+    },
+    {
+      "id": "safety",
+      "name": "Denise Holt, Public Safety",
+      "mood": "critical",
+      "reference": "safety-neutral",
+      "path": "game/assets/advisors/safety-critical.png",
+      "sha256": "320ba3ab685de39ae5ade32970c8aa6e34ab3777100982d50d05c64a98557a96",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7110188cf55d74db693eaaf65c98e06d050cfddc87140be84de6e258210b4942"
+    },
+    {
+      "id": "community",
+      "name": "Dr. Elaine Park, Community Services",
+      "mood": "delighted",
+      "reference": "community-neutral",
+      "path": "game/assets/advisors/community-delighted.png",
+      "sha256": "01e0c0251ba805f4922fbc649542b1ac005682a9272e610a68f6289cb3293b06",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7e5f69a534a953fe31fde6c966711c0b743e3cdbf6efdbb652df132a2d6ec8e4"
+    },
+    {
+      "id": "community",
+      "name": "Dr. Elaine Park, Community Services",
+      "mood": "pleased",
+      "reference": "community-neutral",
+      "path": "game/assets/advisors/community-pleased.png",
+      "sha256": "447bd99f35921498ed66c52dca8ee6334aef2196f123eb5fa64a690d0b730485",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7e5f69a534a953fe31fde6c966711c0b743e3cdbf6efdbb652df132a2d6ec8e4"
+    },
+    {
+      "id": "community",
+      "name": "Dr. Elaine Park, Community Services",
+      "mood": "neutral",
+      "reference": null,
+      "path": "game/assets/advisors/community-neutral.png",
+      "sha256": "7e5f69a534a953fe31fde6c966711c0b743e3cdbf6efdbb652df132a2d6ec8e4",
+      "dimensions": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "community",
+      "name": "Dr. Elaine Park, Community Services",
+      "mood": "concerned",
+      "reference": "community-neutral",
+      "path": "game/assets/advisors/community-concerned.png",
+      "sha256": "0fbd67939f77c20eb0fc269be59f317116d9c60a4587b9ad6686fd21f75a56c1",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7e5f69a534a953fe31fde6c966711c0b743e3cdbf6efdbb652df132a2d6ec8e4"
+    },
+    {
+      "id": "community",
+      "name": "Dr. Elaine Park, Community Services",
+      "mood": "critical",
+      "reference": "community-neutral",
+      "path": "game/assets/advisors/community-critical.png",
+      "sha256": "cb62920c031a6c253a997f93fca86393094c3ab73ae4316de2ff33e63bee311c",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "7e5f69a534a953fe31fde6c966711c0b743e3cdbf6efdbb652df132a2d6ec8e4"
+    },
+    {
+      "id": "planning",
+      "name": "Tony Delgado, Planning and Tourism",
+      "mood": "delighted",
+      "reference": "planning-neutral",
+      "path": "game/assets/advisors/planning-delighted.png",
+      "sha256": "3a43a6efc2d5fd3e2d9c1ea9bde4525139d394fe557844da5d8bcd80f492b4d7",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "492bbf9aa88a4a7462c060e7680efea4a1635d2d6cde76958e0b2a784ceff504"
+    },
+    {
+      "id": "planning",
+      "name": "Tony Delgado, Planning and Tourism",
+      "mood": "pleased",
+      "reference": "planning-neutral",
+      "path": "game/assets/advisors/planning-pleased.png",
+      "sha256": "71060303f6ce4041ad3ac4f92f4562fa39f51c90ff9e6a449e6dfb0881aed186",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "492bbf9aa88a4a7462c060e7680efea4a1635d2d6cde76958e0b2a784ceff504"
+    },
+    {
+      "id": "planning",
+      "name": "Tony Delgado, Planning and Tourism",
+      "mood": "neutral",
+      "reference": null,
+      "path": "game/assets/advisors/planning-neutral.png",
+      "sha256": "492bbf9aa88a4a7462c060e7680efea4a1635d2d6cde76958e0b2a784ceff504",
+      "dimensions": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "planning",
+      "name": "Tony Delgado, Planning and Tourism",
+      "mood": "concerned",
+      "reference": "planning-neutral",
+      "path": "game/assets/advisors/planning-concerned.png",
+      "sha256": "1f0821c408d0be6dd5c4476997d54a97c3caea03e3fa000af87f0fac347df35d",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "492bbf9aa88a4a7462c060e7680efea4a1635d2d6cde76958e0b2a784ceff504"
+    },
+    {
+      "id": "planning",
+      "name": "Tony Delgado, Planning and Tourism",
+      "mood": "critical",
+      "reference": "planning-neutral",
+      "path": "game/assets/advisors/planning-critical.png",
+      "sha256": "74bd8a3430bf614b6e3688f4a73952848f971c624cc14e5247e2517ac89cfcdc",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "reference_sha256": "492bbf9aa88a4a7462c060e7680efea4a1635d2d6cde76958e0b2a784ceff504"
+    }
+  ],
+  "runtime_import": {
+    "maximum_dimension": 512,
+    "mipmaps": true,
+    "filter": "linear with mipmaps",
+    "loading": "Only current department moods are loaded at runtime; all 30 images are not preloaded."
+  }
+}
