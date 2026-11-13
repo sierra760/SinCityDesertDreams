@@ -44,6 +44,17 @@ def record(path, image, full_bleed=False):
     return {'size':list(image.size),'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
             'content_region':content_region(image,full_bleed)}
 
+def copy_sprite(source, output):
+    """Copy a PNG's picture data exactly, without its embedded metadata."""
+    data = source.read_bytes()
+    kept, at = [data[:8]], 8
+    while at < len(data):
+        end = at + 12 + int.from_bytes(data[at:at + 4], 'big')
+        if data[at + 4:at + 8] in (b'IHDR', b'PLTE', b'tRNS', b'IDAT', b'IEND'):
+            kept.append(data[at:end])
+        at = end
+    output.write_bytes(b''.join(kept))
+
 def apply_reviewed_art(entry, source, folder, root=ROOT):
     """Apply individually reviewed sprites after atlas extraction, without edits.
 
