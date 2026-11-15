@@ -97,7 +97,10 @@ func test_speed_status_demand_text_and_compact_layout() -> void:
 func test_inspector_refresh_keeps_rows_and_scroll_but_new_tile_starts_at_top() -> void:
 	var query := QueryPanel.new()
 	root.add_child(query)
-	query.size = Vector2(320,280)
+	# The host sizes the inspector from its safe bounds; keep this one short
+	# enough that the longer refreshed description still scrolls.
+	query.set_meta("display_usable_rect",Rect2(0,0,640,240))
+	query.size = Vector2(320,200)
 	var city := flat_city()
 	query.show_tile(city,null,Vector2i(20,20))
 	await _settle()

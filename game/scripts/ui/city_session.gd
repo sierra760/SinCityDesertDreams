@@ -27,6 +27,8 @@ func paused_hint() -> String:
 static func editing_message(city_name: String) -> String:
 	return "Shape the land, then found %s." % (city_name if not city_name.is_empty() else "the city")
 
+const DAMAGED_CITY_TEXT := "This city file is damaged and couldn't be opened."
+
 var _host: GameHost
 var _has_bound_camera := false
 ## The speed the last loaded save was running at (Paused for an unfounded map).
@@ -392,6 +394,11 @@ func import_city(path: String) -> bool:
 func begin_city(city: City, snapshot: Dictionary, seed_value: int, stats: CityStats, topology: StreetTopology = null) -> bool:
 	var host := _host
 	var sim := host.sim
+	# A snapshot the simulation would refuse is turned away before the open
+	# city is closed, rather than leaving a frozen city with no message.
+	if not snapshot.is_empty() and (SaveFormat.validate_snapshot(snapshot) != "" or TourismSaveCodec.problem(snapshot, city) != ""):
+		host.notices.show("Cannot Load", DAMAGED_CITY_TEXT + (" Your current city is still open." if host.in_game else ""))
+		return false
 	if sim.city != city and not host.files.finish_cloud_session(): return false
 	host.street_names.leave()
 	host.recall_flow.reset()
@@ -408,8 +415,14 @@ func begin_city(city: City, snapshot: Dictionary, seed_value: int, stats: CitySt
 	sim.set_speed(GameClock.Speed.PAUSED)
 	host.restore_sim_processing()
 	sim.setup(city, seed_value, stats, snapshot)
-	if not snapshot.is_empty():
-		sim.restore(snapshot)
+	if not snapshot.is_empty() and sim.restore(snapshot) != OK:
+		# Refused after setting up: the previous city is already closed. Return
+		# to the title with the reason rather than show a city that never runs.
+		host.in_game = false
+		host.stage = GameHost.Stage.NONE
+		host._show_title()
+		host.notices.show("Cannot Load", DAMAGED_CITY_TEXT)
+		return false
 	host.builder = Builder.new(city, sim.stats, sim)
 	if topology != null: host.street_topology.adopt(topology, city)
 	else: host.street_topology.rebuild(city)

@@ -273,7 +273,7 @@ func _build() -> void:
 
 
 static func _details(parent: VBoxContainer, title: String, node_name: String) -> VBoxContainer:
-	var button := UIFactory.make_button(title + " ▸", "Show " + title.to_lower())
+	var button := UIFactory.make_button(title + " ▶", "Show " + title.to_lower())
 	button.name = node_name
 	button.toggle_mode = true
 	parent.add_child(button)
@@ -284,7 +284,7 @@ static func _details(parent: VBoxContainer, title: String, node_name: String) ->
 	parent.add_child(body)
 	button.toggled.connect(func(on: bool) -> void:
 		body.visible = on
-		button.text = title + (" ▾" if on else " ▸"))
+		button.text = title + (" ▼" if on else " ▶"))
 	return body
 
 

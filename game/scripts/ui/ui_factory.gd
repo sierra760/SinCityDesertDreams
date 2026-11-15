@@ -294,7 +294,18 @@ class ResponsivePanel:
 	## The size the last fit settled on (after the panel's own minimum).
 	var _fitted_size := Vector2.ZERO
 	var _in_fit := false
+	## True once a report has been shown and placed. Its first showing opens
+	## it in the middle of the usable rect, and it stays centred while its
+	## content settles until it is moved or closed; afterwards it keeps its place.
+	var _report_placed := false
+	var _report_centring := false
+	var _report_centred_position := Vector2.ZERO
+	## Offsets when the report was last shown. A holder that gains its size
+	## moves an anchored panel without changing these; a player's drag or an
+	## owner's placement changes them, and such a report keeps its place.
+	var _report_shown_offsets := Vector2(NAN, NAN)
 	func _ready() -> void:
+		if is_visible_in_tree(): _report_shown_offsets = Vector2(offset_left, offset_top)
 		get_viewport().size_changed.connect(_schedule_fit)
 		visibility_changed.connect(_visibility_changed)
 		minimum_size_changed.connect(_schedule_fit)
@@ -316,7 +327,11 @@ class ResponsivePanel:
 		elif _fitted_size != Vector2.ZERO and not size.is_equal_approx(_fitted_size) and get_meta("window_chrome",{}).has("body_scroll"): _schedule_fit()
 	func _visibility_changed() -> void:
 		# Each showing of a dialog starts centred again.
-		if not is_visible_in_tree(): _centred = false
+		if not is_visible_in_tree():
+			_centred = false
+			_report_centring = false
+		elif not _report_placed:
+			_report_shown_offsets = Vector2(offset_left, offset_top)
 		_schedule_fit()
 	## The rect a window must stay inside: a rect DisplayLayout or a test
 	## assigned, else the host's safe/keyboard bounds, else the viewport.
@@ -387,7 +402,19 @@ class ResponsivePanel:
 		# player dragged (or its owner placed) since the last fit stays put.
 		# Report windows keep their own place and are only kept on screen.
 		var moved := _centred and not position.is_equal_approx(_centred_position)
-		if modal and not moved:
+		# A centre-anchored report shown for the first time was laid out
+		# against its holder's zero size, which leaves its corner, not its
+		# middle, at the centre of the screen; open it in the middle instead.
+		var first_report := not modal and not _report_placed and is_visible_in_tree() \
+			and is_equal_approx(anchor_left,0.5) and is_equal_approx(anchor_top,0.5)
+		if first_report:
+			_report_placed = true
+			var placed_meanwhile := _report_shown_offsets.is_finite() \
+				and not Vector2(offset_left, offset_top).is_equal_approx(_report_shown_offsets)
+			_report_centring = not placed_meanwhile
+		elif _report_centring and not position.is_equal_approx(_report_centred_position):
+			_report_centring = false
+		if (modal and not moved) or (_report_centring and not modal):
 			var centre := available.get_center() - fitted.size*0.5
 			fitted = DisplayLayout.fit_window_rect(Rect2(centre.round(),fitted.size),available,44.0)
 		if chrome.has("body_scroll"):
@@ -409,6 +436,7 @@ class ResponsivePanel:
 				position = DisplayLayout.fit_window_rect(Rect2((available.get_center()-size*0.5).round(),size),available,44.0).position
 			_centred = true
 			_centred_position = position
+		if _report_centring: _report_centred_position = position
 		_fitted_size = size
 		_in_fit = false
 		# A shrinking body minimum is applied after this frame's size clamp;

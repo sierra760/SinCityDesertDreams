@@ -22,6 +22,8 @@ const HIDDEN_FIELDS: Array[String] = ["key", "built_day", "warned", "age_years",
 
 var title_label: Label
 var rows: VBoxContainer
+## The lasting row of secondary actions (Tourism, More details) under the readings.
+var _secondary: UIFactory.WrappingActions
 var body_scroll: ScrollContainer
 var demolish_button: Button
 var rename_button: Button
@@ -176,10 +178,16 @@ func set_details(on: bool) -> void:
 
 func _render_rows() -> void:
 	var keep_focus := details_button.has_focus()
-	for button in [details_button, tourism_button]:
-		if rows.is_ancestor_of(button): button.reparent(_column)
-		button.hide()
+	# The Tourism and More details buttons live in one lasting row under the
+	# readings. Hiding or reparenting them on every redraw (each simulated day
+	# whose figures change) dropped a click held across the redraw.
+	if not is_instance_valid(_secondary):
+		_secondary = UIFactory.WrappingActions.new()
+		_secondary.name = "SecondaryActions"
+		rows.add_child(_secondary)
+		for button: Button in [tourism_button, details_button]: button.reparent(_secondary)
 	for child in rows.get_children():
+		if child == _secondary: continue
 		rows.remove_child(child)
 		child.queue_free()
 	var shown := presentation_info(info, _details_open)
@@ -196,17 +204,14 @@ func _render_rows() -> void:
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(value)
 		rows.add_child(row)
-	var secondary := UIFactory.WrappingActions.new()
-	rows.add_child(secondary)
-	if info.has("Lodging capacity"):
-		tourism_button.reparent(secondary)
-		tourism_button.show()
-	if presentation_info(info, true) != presentation_info(info, false):
+	rows.move_child(_secondary, rows.get_child_count() - 1)
+	tourism_button.visible = info.has("Lodging capacity")
+	var has_details := presentation_info(info, true) != presentation_info(info, false)
+	if has_details:
 		details_button.set_pressed_no_signal(_details_open)
 		details_button.text = "Fewer details" if _details_open else "More details"
-		details_button.reparent(secondary)
-		details_button.show()
-	if keep_focus and details_button.visible: details_button.grab_focus()
+	details_button.visible = has_details
+	if keep_focus and details_button.visible and not details_button.has_focus(): details_button.grab_focus()
 	_fit_content.call_deferred()
 
 ## Explicit presentation contract. Unknown fields never enter either view.
@@ -575,13 +580,18 @@ static func _resort_figures(out: Dictionary, city: City, sim: Simulation, resort
 
 
 ## How many lots of building `code` stand in the city (one per anchor).
+## The open inspector asks after every simulated day, so the layer is searched
+## natively and only matching tiles are checked in script.
 static func resort_lot_count(city: City, code: int) -> int:
 	if city == null or code <= 0: return 0
 	var count := 0
-	for y in City.HEIGHT:
-		for x in City.WIDTH:
-			if city.building_at(x, y) == code and city.anchor_of(x, y) == Vector2i(x, y):
-				count += 1
+	var data := city.building.data
+	var index := data.find(code)
+	while index >= 0:
+		@warning_ignore("integer_division")
+		var at := Vector2i(index % City.WIDTH, index / City.WIDTH)
+		if city.anchor_of(at.x, at.y) == at: count += 1
+		index = data.find(code, index + 1)
 	return count
 
 

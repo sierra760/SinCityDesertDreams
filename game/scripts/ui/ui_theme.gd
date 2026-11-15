@@ -60,6 +60,18 @@ const MARGIN_COMPACT := 8
 const VSEP           := 8
 const DISPLAY_FONT := preload("res://assets/fonts/biorhyme/BioRhyme-Medium.ttf")
 const LOGO_FONT := DISPLAY_FONT
+## Browsers give no system font fallback; Overpass draws the arrows and shapes
+## BioRhyme lacks (→ ← ▶ ▼ ■ △ ◇ ○), which otherwise show as empty boxes on Web.
+const FALLBACK_FONT := preload("res://assets/fonts/overpass/Overpass-wght.ttf")
+
+
+## Give the shared BioRhyme resource its bundled fallback, once.
+static func ensure_font_fallbacks() -> void:
+	var font: Font = DISPLAY_FONT
+	if font.fallbacks.has(FALLBACK_FONT): return
+	var fallbacks := font.fallbacks.duplicate()
+	fallbacks.append(FALLBACK_FONT)
+	font.fallbacks = fallbacks
 
 static func window_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -104,6 +116,7 @@ static var _controls: Theme
 
 ## Shared read-only theme. Per-widget adjustments use Control overrides.
 static func control_theme() -> Theme:
+	ensure_font_fallbacks()
 	if _controls != null: return _controls
 	var theme := Theme.new()
 	theme.default_font = DISPLAY_FONT

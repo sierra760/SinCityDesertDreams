@@ -242,7 +242,7 @@ func _ready() -> void:
 	legend_style.content_margin_top = 6
 	legend_style.content_margin_bottom = 6
 	underground_legend.add_theme_stylebox_override("normal",legend_style)
-	underground_legend.text = "Water: blue supplied · orange dry\nShaded lots carry water.\n◇ Pump · ○ Tower · ▥ Treatment · △ Desalination\nInspect for facility and supply details."
+	underground_legend.text = "Water: blue supplied · orange dry\nShaded lots carry water.\n◇ Pump · ○ Tower · ■ Treatment · △ Desalination\nInspect for facility and supply details."
 	underground_legend.visible = _underground
 	add_child(underground_legend)
 	notice = Label.new()

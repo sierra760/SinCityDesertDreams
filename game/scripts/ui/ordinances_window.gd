@@ -229,7 +229,7 @@ func _show_description(on: bool, key: StringName) -> void:
 		var row: Dictionary = _rows[k]
 		(row.description as Control).visible = k == _expanded
 		(row.details as Button).set_pressed_no_signal(k == _expanded)
-		(row.details as Button).text = "▾" if k == _expanded else "▸"
+		(row.details as Button).text = "▼" if k == _expanded else "▶"
 
 
 ## The rows follow the catalog; without a system the authored catalog order
@@ -274,7 +274,7 @@ func _ensure_rows(ordinances: SimSystem) -> void:
 		var brief := UIFactory.make_label(_effect(k), UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
 		brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_child(brief)
-		var details := UIFactory.make_button("▸", "Details for " + policy_name)
+		var details := UIFactory.make_button("▶", "Details for " + policy_name)
 		details.accessibility_name = "Details for " + policy_name
 		details.custom_minimum_size = Vector2(44, 44)
 		details.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

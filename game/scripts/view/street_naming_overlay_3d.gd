@@ -112,7 +112,7 @@ func show_selection(keys: Array[String], hovered: Array[String]) -> void:
 		var chosen := false
 		for key: String in record.links:
 			if next_selected.has(key): chosen = true; break
-		record.node.text = ("✓ " if chosen else "")+String(record.display_name)
+		record.node.text = ("▶ " if chosen else "")+String(record.display_name)
 	_selected = keys.duplicate()
 	_hovered = hovered.duplicate()
 	_selected_set = next_selected
