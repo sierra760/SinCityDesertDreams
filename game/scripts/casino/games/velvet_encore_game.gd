@@ -39,7 +39,7 @@ func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 		state = PLAYING
 		_bank = scale(total_staked(), 96, 100)
 	elif action == &"bow":
-		_finish(_bank, "The curtain falls. $%d returned." % _bank)
+		_finish(_bank, "The curtain falls. %s returned." % CasinoLines.money(_bank))
 	else:
 		var draw := _draw_below(100)
 		var weights: Array = WEIGHTS[_round % 3]
@@ -56,16 +56,16 @@ func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 			if result == "win":
 				_bank = scale(_bank, 130, 100)
 			if _round == 3:
-				_finish(_bank, "Three encores completed. $%d returned." % _bank)
+				_finish(_bank, "Three encores completed. %s returned." % CasinoLines.money(_bank))
 	return _accept()
 
 func _view() -> Dictionary:
 	var weights: Array = WEIGHTS[_round % 3]
 	var crowd := {}
-	var details := {&"bow": "$%d gross return now" % _bank}
+	var details := {&"bow": "%s gross return now" % CasinoLines.money(_bank)}
 	for i in 3:
 		crowd[String(TOKENS[i])] = int(weights[i])
 		details[TOKENS[i]] = "%d%% win ×1.30; %d%% tie; %d%% loss" % [int(weights[(i + 1) % 3]), int(weights[i]), int(weights[(i + 2) % 3])]
-	var out := _presentation("Encore %d of 3" % (_round + 1), "Read the crowd. Choose a lead or bow with your bank.", "$%d in your bank" % _bank, details)
+	var out := _presentation("Encore %d of 3" % (_round + 1), "Read the crowd. Choose a lead or bow with your bank.", "%s in your bank" % CasinoLines.money(_bank), details)
 	out.merge({"audienceweights": crowd, "roundindex": _round, "bank": _bank, "lasttokens": _last.duplicate()})
 	return out

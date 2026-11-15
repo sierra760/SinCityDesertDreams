@@ -35,7 +35,7 @@ func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 		state = PLAYING
 		_bank = total_staked()
 	elif action == &"bank":
-		_finish(_bank, "Vault secured. $%d returned." % _bank)
+		_finish(_bank, "Vault secured. %s returned." % CasinoLines.money(_bank))
 	else:
 		var chance := 80 if action == &"quiet" else 55
 		var basis := 120 if action == &"quiet" else 170
@@ -48,11 +48,11 @@ func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 			_level += 1
 			_bank = scale(_bank, basis, 100)
 			if _level == 3:
-				_finish(_bank, "Three locks opened. $%d returned." % _bank)
+				_finish(_bank, "Three locks opened. %s returned." % CasinoLines.money(_bank))
 	return _accept()
 
 func _view() -> Dictionary:
-	var out := _presentation("Lock %d of 3" % (_level + 1), "Choose a method; one failed lock loses the whole bank.", "$%d available to bank" % _bank,
-		{&"quiet": "80% success; gross bank ×1.20", &"force": "55% success; gross bank ×1.70", &"bank": "$%d gross return; end the job" % _bank})
+	var out := _presentation("Lock %d of 3" % (_level + 1), "Choose a method; one failed lock loses the whole bank.", "%s available to bank" % CasinoLines.money(_bank),
+		{&"quiet": "80% success; gross bank ×1.20", &"force": "55% success; gross bank ×1.70", &"bank": "%s gross return; end the job" % CasinoLines.money(_bank)})
 	out.merge({"locklevel": _level, "currentbank": _bank})
 	return out

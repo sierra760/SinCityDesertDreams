@@ -105,11 +105,13 @@ func world_for(resort: Dictionary) -> ResortInteriorWorld3D:
 func enter(resort: Dictionary) -> bool:
 	if _transitioning or is_inside() or resort.is_empty() or not is_instance_valid(walker): return false
 	if not Access.exists(view.city,resort.anchor,int(resort.code)): return false
-	var world := world_for(resort)
 	_resort = resort.duplicate()
 	_transition(func() -> void:
 		# The hall can be closed by a city edit while the door fades.
-		if not is_instance_valid(world): return
+		if not is_instance_valid(view) or not Access.exists(view.city,resort.anchor,int(resort.code)): return
+		# A first visit builds the hall here, behind the faded-out screen,
+		# rather than freezing the street view before the fade starts.
+		var world := world_for(resort)
 		_inside = world
 		if is_instance_valid(_simulation): _simulation.casino_begin_visit(world.key)
 		_sync_presence()
@@ -245,6 +247,11 @@ func step(delta: float, pedestrian: ExplorePedestrian = null) -> void:
 ## A walker inside it is put outside first.
 func refresh_geometry() -> void:
 	_refresh_cached(_worlds.keys())
+	# A door fading toward a hall not built yet stops when its resort goes.
+	if _transitioning and not is_inside() and _resort.has("code") and is_instance_valid(view) \
+			and not Access.exists(view.city,_resort.anchor,int(_resort.code)):
+		if is_instance_valid(hud): hud.cancel_fade()
+		_transitioning = false
 
 func _refresh_cached(anchors: Array) -> void:
 	for anchor: Vector2i in anchors:

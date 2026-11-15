@@ -97,13 +97,13 @@ func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 		var success := _comparison(_bankcard) == String(action)
 		var returned := scale(total_staked(), 960 * 49, 1000 * winners) if success else 0
 		_emit({"kind": "bank_card", "card": _bankcard.duplicate(), "contract": String(action), "success": success})
-		_finish(returned, "%s against %s: %s. $%d returned." % [String(action).capitalize(), CasinoDeck.card_name(_anchor), CasinoDeck.card_name(_bankcard), returned])
+		_finish(returned, "%s against %s: %s. %s returned." % [String(action).capitalize(), CasinoDeck.card_name(_anchor), CasinoDeck.card_name(_bankcard), CasinoLines.money(returned)])
 	return _accept()
 
 func _view() -> Dictionary:
 	var details := {}
 	for quote in _quotes():
-		details[quote["id"]] = "%d / 49 winning cards; $%d gross on success; $0 on loss" % [int(quote["winners"]), int(quote["returned"])]
+		details[quote["id"]] = "%d / 49 winning cards; %s gross on success; $0 on loss" % [int(quote["winners"]), CasinoLines.money(int(quote["returned"]))]
 	if _anchor.is_empty() and _offers.size() == 3:
 		for i in 3:
 			details[StringName("draft_%d" % i)] = "Choose this anchor; all three offers stay out of the bank deck"
