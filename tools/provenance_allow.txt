@@ -16,7 +16,7 @@ game/tests/test_imported_power_links.gd
 game/tests/test_imported_rewards.gd
 docs/design/file-formats.md
 # A tourism save test imports a classic-city fixture by its altitude chunk tag.
-game/tests/test_tourism_save.gd:356
+game/tests/test_tourism_save.gd:381
 
 # Real-world elevation/land-cover tile names are latitude/longitude cells
 # that look like hex addresses to the scanner.

@@ -52,7 +52,10 @@ static func problem(snapshot: Dictionary, city: City = null) -> String:
 	var day: Variant = snapshot.get("clock_day", city.day if city != null else null)
 	if not TourismState._integer(day, 0, TourismParams.MAX_COUNT):
 		return "Invalid tourism calendar day."
-	var closing_review := bool(snapshot.get("budget_review_pending", false)) and int(day) % GameClock.DAYS_PER_YEAR == GameClock.DAYS_PER_YEAR - 1
+	# A damaged flag is refused by SaveFormat.validate_snapshot; read it safely here.
+	var pending: Variant = snapshot.get("budget_review_pending", false)
+	var closing_review := typeof(pending) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT] and bool(pending) \
+		and int(day) % GameClock.DAYS_PER_YEAR == GameClock.DAYS_PER_YEAR - 1
 	if city != null and city.day != int(day) and not (closing_review and city.day == int(day) + 1):
 		return "Tourism snapshot and city calendars disagree."
 	@warning_ignore("integer_division")
@@ -107,7 +110,7 @@ static func problem(snapshot: Dictionary, city: City = null) -> String:
 				var identity := [anchor.x, anchor.y, String(Buildings.key(code)), code]
 				if identities[int(token)] != identity:
 					return "Live facility reuses another tourism lot's identity."
-	return _budget_problem(budget, block, int(day), city, bool(snapshot.get("budget_review_pending", false)))
+	return _budget_problem(budget, block, int(day), city, typeof(pending) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT] and bool(pending))
 
 
 static func _budget_problem(budget: Dictionary, block: Dictionary, day: int, city: City, review: bool) -> String:
@@ -125,7 +128,8 @@ static func _budget_problem(budget: Dictionary, block: Dictionary, day: int, cit
 	for name in ["occupancy","gaming"]:
 		if not TourismState._integer(residue.get(name),0,TourismMarkets.TAX_DENOMINATOR-1): return "Invalid tourism subunit residue."
 		if not segmented and int(residue[name]) != 0: return "Legacy tourism cannot carry segmented residue."
-	if segmented != (booking.get("profile","") == TourismMarkets.PROFILE): return "Tourism money profile has no matching booking."
+	var booking_profile: Variant = booking.get("profile","")
+	if segmented != (booking_profile is String and booking_profile == TourismMarkets.PROFILE): return "Tourism money profile has no matching booking."
 	if not segmented and (booking.has("profile") or booking.has("activity")): return "Invalid legacy tourism booking profile."
 	var program: Variant = budget.get("tourism_program_booking", {})
 	if not program is Dictionary: return "Invalid tourism program booking."

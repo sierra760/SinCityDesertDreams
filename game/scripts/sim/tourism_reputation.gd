@@ -95,7 +95,7 @@ static func decode(value: Dictionary, block: Dictionary, month: int) -> Dictiona
 	if value.is_empty(): return {"ok":true,"value":initial(month)}
 	if value.size()==2 and TourismState._integer(value.get("value_milli"),NEUTRAL,NEUTRAL) and TourismState._integer(value.get("empty_months"),0,0):
 		return {"ok":true,"value":initial(month)}
-	if value.size()!=11 or value.get("profile")!=PROFILE: return {"ok":false}
+	if value.size()!=11 or not value.get("profile") is String or value.profile!=PROFILE: return {"ok":false}
 	var ranges := {"activation_month":[0,month],"month_id":[-1,month],"value_milli":[0,100000],
 		"quarter_remainder":[-3,3],"empty_months":[0,TourismParams.MAX_COUNT],"opening_milli":[0,100000],
 		"opening_remainder":[-3,3],"opening_empty_months":[0,TourismParams.MAX_COUNT],

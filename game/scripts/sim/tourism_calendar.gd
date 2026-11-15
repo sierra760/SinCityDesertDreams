@@ -78,7 +78,7 @@ static func for_month(month: int, inputs: Dictionary) -> Dictionary:
 
 static func decode(value: Dictionary, block: Dictionary, month: int) -> Dictionary:
 	if value.is_empty(): return {"ok":true,"value":{}}
-	if value.size()!=4 or value.get("profile")!=PROFILE or not value.get("events") is Array or value.events.size()>3: return {"ok":false}
+	if value.size()!=4 or not value.get("profile") is String or value.profile!=PROFILE or not value.get("events") is Array or value.events.size()>3: return {"ok":false}
 	if not TourismState._integer(value.get("activation_month"),0,month) or not TourismState._integer(value.get("month_id"),-1,month): return {"ok":false}
 	var last := int(value.month_id)
 	if last!=int(block.get("last_month",-1)): return {"ok":false}
