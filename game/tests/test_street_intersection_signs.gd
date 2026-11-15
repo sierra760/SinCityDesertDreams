@@ -384,3 +384,25 @@ func _to(ancestor: Node3D, node: Node3D) -> Transform3D:
 		t=(at as Node3D).transform*t
 		at=at.get_parent()
 	return t
+
+# A corner blade's narrower face keys its own layout, but the glyphs of the
+# same line are the same mesh: building them again cost most of Explore entry.
+func test_faces_of_different_widths_share_glyph_meshes() -> void:
+	if not _available(): return
+	var script: Script = load(TEXT)
+	var contract: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/street-name-signs/templates.json"))
+	var face: Dictionary = contract.templates["street-blade"].duplicate(true)
+	face.font = contract.font
+	var narrow: Dictionary = face.duplicate(true)
+	narrow.layout.destination_safe_m[0] = float(face.layout.destination_safe_m[0]) * .8
+	var wide_layout: Dictionary = script.layout("Saguaro Mesa Drive", face)
+	var narrow_layout: Dictionary = script.layout("Saguaro Mesa Drive", narrow)
+	check_eq(wide_layout.lines, narrow_layout.lines)
+	for i: int in wide_layout.meshes.size():
+		check_eq(narrow_layout.meshes[i].mesh.get_instance_id(), wide_layout.meshes[i].mesh.get_instance_id(), "line %d glyph mesh shared" % i)
+	# Evicted layouts lay out again from the retained glyph meshes.
+	var first_id: int = wide_layout.meshes[0].mesh.get_instance_id()
+	for i: int in 160: script.layout("Ocotillo Wash %d" % i, face)
+	check(script.cache_size() <= 128)
+	check_eq(script.layout("Saguaro Mesa Drive", face).meshes[0].mesh.get_instance_id(), first_id, "glyph mesh survives layout eviction")
+	check(script.mesh_cache_size() <= script.MESH_LIMIT)

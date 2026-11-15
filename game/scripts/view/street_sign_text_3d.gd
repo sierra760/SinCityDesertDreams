@@ -88,7 +88,27 @@ static func layout(text: String, face: Dictionary) -> Dictionary:
 	while _order.size()>LIMIT: _cache.erase(_order.pop_front())
 	return result.duplicate(true)
 
+## Glyph meshes depend only on the line, font and letter size, while layouts
+## also key on each face's rectangles (corner blades vary in width). Sharing
+## the immutable mesh avoids rebuilding the same extruded glyphs per face and
+## lets the batcher draw every copy of a line together.
+const MESH_LIMIT := 2048
+static var _meshes: Dictionary = {}
+static var _mesh_order: Array[String] = []
+
+static func mesh_cache_size() -> int:
+	return _meshes.size()
+
 static func _mesh(text: String, font: Font, em: float) -> TextMesh:
+	var key := "%s\n%s\n%s" % [text, font.resource_path if not font.resource_path.is_empty() else str(font.get_instance_id()), var_to_str(em)]
+	if _meshes.has(key): return _meshes[key]
+	var mesh := _new_mesh(text, font, em)
+	_meshes[key] = mesh
+	_mesh_order.append(key)
+	while _mesh_order.size() > MESH_LIMIT: _meshes.erase(_mesh_order.pop_front())
+	return mesh
+
+static func _new_mesh(text: String, font: Font, em: float) -> TextMesh:
 	if _legend==null:
 		# Reflective white legend on highway green.
 		_legend=StandardMaterial3D.new()

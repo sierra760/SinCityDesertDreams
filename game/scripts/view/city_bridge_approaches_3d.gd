@@ -197,13 +197,20 @@ static func _samples(city: City, cell: Vector2i, ew: bool, along: float, inward:
 static func _baseline(corners: PackedVector3Array, stencil: PackedFloat64Array, cell: Vector2i, offset: Vector2) -> float:
 	return HighwayHeight.height(stencil,offset)+CityNetworks3D.HIGHWAY_ELEVATION if not stencil.is_empty() else CityGeometry3D.point_over_corners(corners,cell,offset).y+.04
 
+## _baseline with the corners' facet split already known.
+static func _baseline_facet(corners: PackedVector3Array, nw_se: bool, stencil: PackedFloat64Array, cell: Vector2i, offset: Vector2) -> float:
+	return HighwayHeight.height(stencil,offset)+CityNetworks3D.HIGHWAY_ELEVATION if not stencil.is_empty() else CityGeometry3D.point_over_facet(corners,nw_se,cell,offset).y+.04
+
 static func _project(city: City, segment: Dictionary, result: Dictionary) -> void:
 	var cells: Array[Vector2i] = segment.cells
 	var count := cells.size()
 	var ground: Array[PackedVector3Array] = []
+	var diagonals: Array[bool] = []
 	var stencils: Array[PackedFloat64Array] = []
 	for cell: Vector2i in cells:
 		ground.append(CityGeometry3D.ground_corners(city,cell))
+		# Each cell's facet split, chosen once rather than at every sample.
+		diagonals.append(CityGeometry3D.uses_nw_se_diagonal(ground[-1]))
 		stencils.append(HighwayHeight.stencil(city,cell) if segment.family==NetworkShapes.Family.HIGHWAY else PackedFloat64Array())
 	var caps := PackedFloat64Array()
 	var changed := false
@@ -220,7 +227,8 @@ static func _project(city: City, segment: Dictionary, result: Dictionary) -> voi
 			# Highway approaches may ease below the ordinary elevated highway
 			# field, while keeping the slab clear of actual terrain. Capping at
 			# that field forces a sharp crest when the bank rises into the span.
-			var actual := CityGeometry3D.point_over_corners(ground[cell_index],cells[cell_index],offset).y+.12 if segment.family==NetworkShapes.Family.HIGHWAY else _baseline(ground[cell_index],stencils[cell_index],cells[cell_index],offset)
+			var actual := CityGeometry3D.point_over_facet(ground[cell_index],diagonals[cell_index],cells[cell_index],offset).y+.12 if segment.family==NetworkShapes.Family.HIGHWAY \
+				else _baseline_facet(ground[cell_index],diagonals[cell_index],stencils[cell_index],cells[cell_index],offset)
 			var smooth := _hermite(a,b,count,u)
 			if absf(smooth-actual)>.00001: changed = true
 			lift = maxf(lift,(actual-smooth)/(u*u*(1-u)*(1-u)))
