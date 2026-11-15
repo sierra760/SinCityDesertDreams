@@ -320,6 +320,37 @@ func test_import_reads_player_signs() -> void:
 	}, "player signs keep their tile and text")
 
 
+## Classic files store text in the Windows encoding: curly quotes, dashes
+## and accented letters come through as those characters.
+func test_signs_and_names_read_windows_text() -> void:
+	var xtxt := _filled(TILES, 0)
+	var xlab := _filled(6400, 0)
+	var sign := PackedByteArray([0x93, 0x4A, 0x6F, 0x65, 0x92, 0x73, 0x94, 0x20, 0x96, 0x20, 0x43, 0x61, 0xF1, 0x6F, 0x6E])
+	xlab[25] = sign.size()
+	for i in sign.size():
+		xlab[26 + i] = sign[i]
+	xtxt[_idx(5, 6)] = 1
+	var cnam := _filled(32, 0)
+	var name := PackedByteArray([0x1F, 0x53, 0xE3, 0x6F, 0x20, 0x8A, 0x69, 0x6D, 0x80])
+	for i in name.size():
+		cnam[i] = name[i]
+	var chunks := _container([
+		_chunk("CNAM", cnam, false),
+		_chunk("ALTM", _filled(TILES * 2, 0), true),
+		_chunk("XTER", _filled(TILES, 0), true),
+		_chunk("XBLD", _filled(TILES, 0), true),
+		_chunk("XTXT", xtxt, true),
+		_chunk("XLAB", xlab, true),
+	])
+	var r := Sc2Import.load_bytes(chunks, "Text")
+	check(r["ok"], r["error"])
+	var c: City = r["city"]
+	check_eq(c.signs.get(Vector2i(5, 6), ""), "\u201CJoe\u2019s\u201D \u2013 Ca\u00F1on", "sign punctuation and accents")
+	check_eq(c.name, "S\u00E3o \u0160im\u20AC", "city name accents and symbols")
+	var magnolia := Sc2Import.load("res://assets/cities/Magnolia Township.sc2")
+	check_eq((magnolia["city"] as City).signs.get(Vector2i(48, 93), ""), "Crest\u00F3n", "bundled accented sign")
+
+
 func test_dos_file_names_become_readable_city_names() -> void:
 	check_eq(Sc2Import.city_name("FOO.SC2"), "Foo")
 	check_eq(Sc2Import.city_name("OROCANYON.SC2", "Imported City"), "Orocanyon")

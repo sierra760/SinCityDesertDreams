@@ -240,6 +240,17 @@ func test_invalid_numeric_selection_cannot_rebuild_old_square() -> void:
  check(child.use_button.disabled)
  check(child.download_button.disabled)
 
+func test_numeric_selection_back_in_range_enables_download() -> void:
+ await _open()
+ dialog.open_real_world()
+ await pump(8)
+ var child := dialog.terrain_dialog
+ check(not child.download_button.disabled,"a valid default square can be downloaded")
+ child.fields.latitude.value=82.75
+ check(child.download_button.disabled,"a square past the source coverage cannot be downloaded")
+ child.fields.latitude.value=36.0
+ check(not child.download_button.disabled,"Download comes back once the square is in range again")
+
 func test_ios_parent_scroll_never_claims_extent_map_contact() -> void:
  await _open()
  dialog.open_real_world()

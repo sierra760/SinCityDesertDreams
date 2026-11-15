@@ -168,7 +168,9 @@ func generate(params: Dictionary, rng: SimRng) -> City:
 		_limit_slopes()
 	_settle_saddles()
 	var settled := _surface.normalize(Rect2i(), _pinned)
-	if not bool(settled["converged"]):
+	# Pinned river vertices can disagree by two levels where the river bends
+	# back around a single dry tile; no pinned repair can close that cliff.
+	if not bool(settled["converged"]) or _surface.cliff_count() > 0:
 		_surface.normalize()
 	_flood_basins()
 	_surface.project(city)
@@ -297,16 +299,21 @@ func _limit_slopes() -> void:
 ## one raised corner to the tile's base and re-limiting the slopes. Only
 ## ever lowers, so it settles; pinned corners are left alone.
 func _settle_saddles() -> void:
+	var vw := TerrainSurface.VERTS_X
+	var heights := _surface.vertices
 	for _pass in SADDLE_PASSES:
 		var fixed := 0
 		for y in City.HEIGHT:
 			for x in City.WIDTH:
-				var c := _surface.corners(x, y)
-				var base := mini(mini(c[0], c[1]), mini(c[2], c[3]))
-				var mask := 0
-				for k in 4:
-					if c[k] > base:
-						mask |= 1 << k
+				# Corners in NE, SE, SW, NW order, as `TerrainSurface.corners`.
+				var i := y * vw + x
+				var ne := int(heights[i + 1])
+				var se := int(heights[i + vw + 1])
+				var sw := int(heights[i + vw])
+				var nw := int(heights[i])
+				var base := mini(mini(ne, se), mini(sw, nw))
+				# Only the two saddles matter: NE and SW raised (5) or SE and NW (10).
+				var mask := (1 if ne > base else 0) | (2 if se > base else 0) | (4 if sw > base else 0) | (8 if nw > base else 0)
 				if mask != 5 and mask != 10:
 					continue
 				var a := Vector2i(x + 1, y) if mask == 5 else Vector2i(x + 1, y + 1)

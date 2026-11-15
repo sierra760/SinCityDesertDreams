@@ -326,7 +326,29 @@ static func _read_name(data: PackedByteArray) -> String:
 	var end := 1
 	while end < data.size() and data[end] != 0:
 		end += 1
-	return data.slice(1, end).get_string_from_ascii().strip_edges()
+	return legacy_text(data.slice(1, end)).strip_edges()
+
+
+## Characters for bytes 0x80..0x9F in the Windows text encoding the classic
+## files use. Bytes that encoding leaves unassigned keep their own value.
+const WINDOWS_HIGH := [0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+	0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+	0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178]
+
+
+## Text stored in a classic file, up to its first zero byte, read as the
+## Windows encoding the included classic cities use: accented letters (0xA0
+## and up) match Latin-1; 0x80..0x9F hold quotes, dashes and a few letters
+## such as "€" and "Š". Files saved by the Macintosh edition use a different
+## encoding, so their accented letters can come through as other characters.
+static func legacy_text(bytes: PackedByteArray) -> String:
+	var out := ""
+	for b in bytes:
+		if b == 0:
+			break
+		out += char(WINDOWS_HIGH[b - 0x80] if b >= 0x80 and b < 0xA0 else b)
+	return out
 
 
 ## The player-facing name for a stored city name. Some classic cities store
@@ -362,7 +384,7 @@ static func _import_signs(city: City, slots: PackedByteArray, labels: PackedByte
 		if at + LABEL_BYTES > labels.size():
 			continue
 		var length := mini(labels[at], LABEL_BYTES - 1)
-		var text := labels.slice(at + 1, at + 1 + length).get_string_from_ascii().strip_edges()
+		var text := legacy_text(labels.slice(at + 1, at + 1 + length)).strip_edges()
 		if not text.is_empty():
 			city.signs[Vector2i(i % City.WIDTH, i / City.WIDTH)] = text
 

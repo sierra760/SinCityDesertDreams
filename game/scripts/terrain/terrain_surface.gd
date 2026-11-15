@@ -42,11 +42,24 @@ const STREAM_CODES := [0x3d,0x45,0x42,0x38,0x43,0x40,0x35,0x31,
 ## Visits each vertex gets in the balanced relaxation pass; each visit halves
 ## the remaining gap, so a few are enough for any height difference.
 const SPLIT_BUDGET := 8
+## Worklist entries already processed before normalize() drops them, so the
+## queue holds at most this many finished entries besides the pending ones.
+const QUEUE_COMPACT_AT := 8192
+
+## Slope shape for each mask of raised corners (see `Terrain.raised_corners`),
+## -1 where no shape has that mask.
+static var _shape_by_mask := PackedInt32Array()
 
 var vertices := PackedByteArray()      ## VERTS_X * VERTS_Y heights
 var water := PackedInt32Array()        ## per tile, NO_WATER when dry
 var salt := PackedByteArray()          ## per tile, 1 when the water is brackish
 var feature := PackedByteArray()       ## per tile, a Feature value
+
+
+static func _static_init() -> void:
+	_shape_by_mask.resize(16)
+	for mask in 16:
+		_shape_by_mask[mask] = Terrain.shape_from_corners(mask)
 
 
 func _init(fill_height: int = 0) -> void:
@@ -179,15 +192,29 @@ func clear_water(x: int, y: int) -> void:
 
 ## Terrain code for one tile, derived from its corners and water.
 func tile_code(x: int, y: int) -> int:
-	var c := corners(x, y)
-	var base := mini(mini(c[NE], c[SE]), mini(c[SW], c[NW]))
-	var top := maxi(maxi(c[NE], c[SE]), maxi(c[SW], c[NW]))
+	var ne: int
+	var se: int
+	var sw: int
+	var nw: int
+	if x >= 0 and y >= 0 and x < WIDTH and y < HEIGHT:
+		var i := y * VERTS_X + x
+		nw = vertices[i]
+		ne = vertices[i + 1]
+		sw = vertices[i + VERTS_X]
+		se = vertices[i + VERTS_X + 1]
+	else:
+		nw = vertex(x, y)
+		ne = vertex(x + 1, y)
+		sw = vertex(x, y + 1)
+		se = vertex(x + 1, y + 1)
+	var base := mini(mini(ne, se), mini(sw, nw))
+	var top := maxi(maxi(ne, se), maxi(sw, nw))
 	var mask := 0
-	if c[NE] > base: mask |= 1
-	if c[SE] > base: mask |= 2
-	if c[SW] > base: mask |= 4
-	if c[NW] > base: mask |= 8
-	var shape := Terrain.shape_from_corners(mask)
+	if ne > base: mask |= 1
+	if se > base: mask |= 2
+	if sw > base: mask |= 4
+	if nw > base: mask |= 8
+	var shape := _shape_by_mask[mask]
 	if shape < 0:
 		shape = Terrain.FLAT
 	var w := water_level(x, y)
@@ -223,14 +250,25 @@ func project(city: City, rect: Rect2i = Rect2i()) -> void:
 		return
 	city.terrain_surface = self
 	var r := clamp_rect(rect)
+	# Same writes as Grid8.put, City.set_heights and City.set_flag, made
+	# straight into the layers' arrays.
+	var codes := city.terrain.data
+	var heights := city.altitude.data
+	var bits := city.flags.data
 	for y in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
-			var base := tile_base(x, y)
-			var w := water_level(x, y)
+			var i := y * WIDTH + x
+			var v := y * VERTS_X + x
+			var base := mini(mini(vertices[v], vertices[v + 1]), mini(vertices[v + VERTS_X], vertices[v + VERTS_X + 1]))
+			var w := water[i]
 			var wet := w > base
-			city.terrain.put(x, y, tile_code(x, y))
-			city.set_heights(x, y, base, w if wet else 0)
-			city.set_flag(x, y, TileFlags.SALT_WATER, wet and is_salt(x, y))
+			codes[i] = tile_code(x, y) & 0xFF
+			var level := w if wet else 0
+			heights[i] = ((base & City.ALT_MASK) | ((level & City.ALT_MASK) << City.WATER_SHIFT) | ((heights[i] >> City.TUNNEL_SHIFT) << City.TUNNEL_SHIFT)) & 0xFFFF
+			if wet and salt[i] != 0:
+				bits[i] = (bits[i] | TileFlags.SALT_WATER) & 0xFF
+			else:
+				bits[i] = bits[i] & ~TileFlags.SALT_WATER & 0xFF
 
 
 ## Clamp a tile rect to the map; an empty rect means the whole map.
@@ -386,9 +424,17 @@ func normalize(rect: Rect2i = Rect2i(), pinned: Dictionary = {}, worklist_budget
 	# Step 1: balanced relaxation with a visit budget per vertex.
 	var visits := PackedByteArray()
 	visits.resize(total)
+	# `order` lists each vertex once, in the order it was first queued, for
+	# the processed entries dropped from the queue; `listed` marks them.
+	var order: Array[int] = []
+	var listed := PackedByteArray()
+	listed.resize(total)
 	var head := 0
 	while head < queue.size():
-		if budget!=null and not budget.admit(queue.size()+5,0,0,stats): return stats
+		if head >= QUEUE_COMPACT_AT:
+			queue = _drop_processed(queue, head, listed, order)
+			head = 0
+		if budget!=null and not budget.admit(queue.size()+5,order.size(),0,stats): return stats
 		var i := queue[head]
 		head += 1
 		queued[i] = 0
@@ -419,17 +465,24 @@ func normalize(rect: Rect2i = Rect2i(), pinned: Dictionary = {}, worklist_budget
 			queue.append(i)
 		_enqueue_neighbors(i, queue, queued)
 
-	# Step 2: keep every free vertex inside the band its pins allow.
+	# Step 2: keep every free vertex inside the band its pins allow. Only a
+	# vertex the bounds reached can move, so those are visited in index order.
 	var lower := PackedInt32Array()
 	var upper := PackedInt32Array()
 	if have_pins:
-		lower = _propagate_bound(pins, true, budget, stats)
+		var extent := _height_extent()
+		var reached: Array[int] = []
+		lower = _propagate_bound(pins, true, budget, stats, extent, reached)
 		if lower.is_empty(): return stats
-		upper = _propagate_bound(pins, false, budget, stats)
+		upper = _propagate_bound(pins, false, budget, stats, extent, reached)
 		if upper.is_empty(): return stats
-		for i in total:
-			if pins[i]:
+		reached.sort()
+		var last := -1
+		for i in reached:
+			if i == last or pins[i]:
+				last = i
 				continue
+			last = i
 			var v := vertices[i]
 			var c := clampi(v, lower[i], upper[i])
 			if c != v:
@@ -442,19 +495,36 @@ func normalize(rect: Rect2i = Rect2i(), pinned: Dictionary = {}, worklist_budget
 
 	# Steps 3 and 4: raise-only closing pass, then saddle splitting, repeated
 	# until nothing moves. Both only ever raise vertices, so they terminate.
-	for i in total:
-		if changed[i] and not queued[i]:
+	var at := changed.find(1)
+	while at >= 0:
+		if not queued[at]:
 			if budget!=null and not budget.admit(queue.size()+1,0,0,stats): return stats
-			queued[i] = 1
-			queue.append(i)
-	var recent: Array[int] = []
-	if budget!=null and not budget.admit(queue.size(),queue.size(),0,stats): return stats
+			queued[at] = 1
+			queue.append(at)
+		at = changed.find(1, at + 1)
+	# The first saddle pass checks the tiles around every vertex the queue has
+	# held. Each vertex is listed once, in the order it was first queued, which
+	# visits those tiles in the same order as the full queue would.
+	var distinct := order.size()
+	var counted := listed.duplicate()
 	for i in queue:
-		recent.append(i)
+		if not counted[i]:
+			counted[i] = 1
+			distinct += 1
+	if budget!=null and not budget.admit(queue.size(),distinct,0,stats): return stats
+	var recent: Array[int] = order
+	for i in queue:
+		if not listed[i]:
+			listed[i] = 1
+			recent.append(i)
+	order = []
 	var first := true
 	var settled := false
 	while not settled:
 		while head < queue.size():
+			if head >= QUEUE_COMPACT_AT:
+				queue = queue.slice(head)
+				head = 0
 			if budget!=null and not budget.admit(queue.size()+8,recent.size()+1,0,stats): return stats
 			var i := queue[head]
 			head += 1
@@ -506,14 +576,14 @@ func normalize(rect: Rect2i = Rect2i(), pinned: Dictionary = {}, worklist_budget
 	# Report the tiles touched by every changed vertex.
 	var lo_t := Vector2i(WIDTH, HEIGHT)
 	var hi_t := Vector2i(-1, -1)
-	for i in total:
-		if not changed[i]:
-			continue
+	var i := changed.find(1)
+	while i >= 0:
 		stats["changed"] += 1
 		var vx := i % VERTS_X
 		var vy := i / VERTS_X
 		lo_t = Vector2i(mini(lo_t.x, maxi(vx - 1, 0)), mini(lo_t.y, maxi(vy - 1, 0)))
 		hi_t = Vector2i(maxi(hi_t.x, mini(vx, WIDTH - 1)), maxi(hi_t.y, mini(vy, HEIGHT - 1)))
+		i = changed.find(1, i + 1)
 	if hi_t.x >= 0:
 		stats["rect"] = Rect2i(lo_t, hi_t - lo_t + Vector2i.ONE)
 	return stats
@@ -579,21 +649,50 @@ func _enqueue_low_neighbors(i: int, queue: Array[int], queued: PackedByteArray) 
 		queue.append(i + VERTS_X)
 
 
+## The worklist without its first `head` (processed) entries. Any vertex
+## among those not yet in `order` is appended to it and marked in `listed`.
+static func _drop_processed(queue: Array[int], head: int, listed: PackedByteArray, order: Array[int]) -> Array[int]:
+	for k in head:
+		var v := queue[k]
+		if not listed[v]:
+			listed[v] = 1
+			order.append(v)
+	return queue.slice(head)
+
+
+## Lowest and highest vertex height on the lattice, as (min, max).
+func _height_extent() -> Vector2i:
+	var lo := MIN_HEIGHT
+	while lo < MAX_HEIGHT and not vertices.has(lo):
+		lo += 1
+	var hi := MAX_HEIGHT
+	while hi > lo and not vertices.has(hi):
+		hi -= 1
+	return Vector2i(lo, hi)
+
+
 ## The lowest (or highest) height each vertex may take so that every pinned
 ## vertex keeps all its neighbours within one level: a pin at height h forces
 ## a vertex d steps away to h - d or above (h + d or below).
+##
+## With `extent` (the lattice's lowest and highest heights, which no vertex
+## leaves while normalizing) a bound that no vertex can break is not spread:
+## a lower bound at or below the lowest height, an upper bound at or above the
+## highest. Such a vertex keeps the open bound instead, which every caller
+## treats the same way. Vertices given a bound are appended to `reached`.
 @warning_ignore("integer_division")
-func _propagate_bound(pins: PackedByteArray, is_lower: bool, budget: NormalizationWorkBudget = null, stats: Dictionary = {}) -> PackedInt32Array:
+func _propagate_bound(pins: PackedByteArray, is_lower: bool, budget: NormalizationWorkBudget = null, stats: Dictionary = {}, extent: Vector2i = Vector2i(MIN_HEIGHT, MAX_HEIGHT), reached: Array[int] = []) -> PackedInt32Array:
 	var total := VERTS_X * VERTS_Y
 	var bound := PackedInt32Array()
 	bound.resize(total)
 	bound.fill(MIN_HEIGHT if is_lower else MAX_HEIGHT)
 	var queue: Array[int] = []
 	if budget!=null and not budget.admit(budget.queue_items,budget.recent_items,total,stats): return PackedInt32Array()
-	for i in total:
-		if pins[i]:
-			bound[i] = vertices[i]
-			queue.append(i)
+	var pin := pins.find(1)
+	while pin >= 0:
+		bound[pin] = vertices[pin]
+		queue.append(pin)
+		pin = pins.find(1, pin + 1)
 	var head := 0
 	while head < queue.size():
 		if budget!=null and not budget.admit(budget.queue_items,budget.recent_items,queue.size()+4,stats): return PackedInt32Array()
@@ -602,6 +701,8 @@ func _propagate_bound(pins: PackedByteArray, is_lower: bool, budget: Normalizati
 		var vx := i % VERTS_X
 		var vy := i / VERTS_X
 		var next := bound[i] - 1 if is_lower else bound[i] + 1
+		if (is_lower and next <= extent.x) or (not is_lower and next >= extent.y):
+			continue
 		for k in 4:
 			var j := -1
 			if k == 0 and vx > 0: j = i - 1
@@ -613,6 +714,7 @@ func _propagate_bound(pins: PackedByteArray, is_lower: bool, budget: Normalizati
 			if (is_lower and next > bound[j]) or (not is_lower and next < bound[j]):
 				bound[j] = next
 				queue.append(j)
+				reached.append(j)
 	return bound
 
 

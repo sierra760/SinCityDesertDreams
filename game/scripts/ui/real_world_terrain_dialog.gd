@@ -372,6 +372,8 @@ func _selection_from_fields() -> void:
   return
  extent_map.set_selection(value)
  progress_label.text="Selection changed. Select Download Terrain for this square."
+ # The invalidation above ran while the old square was still out of range.
+ _update_actions()
 func _controls_changed() -> void:
  if _syncing: return
  controls.exaggeration=fields.exaggeration.value
