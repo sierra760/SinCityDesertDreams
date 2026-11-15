@@ -88,6 +88,43 @@ func test_touch_guide_explains_silent_mode() -> void:
 		if String(entry[0]) == "iPhone / iPad sound": row = entry
 	check(row.size() == 3,"the guide has an iPhone / iPad sound row")
 	if row.size() != 3: return
-	check_eq(String(row[2]),"touch","the sound row is shown only to touch players")
+	check_eq(String(row[2]),"ios","the sound row is shown only to iPhone and iPad players")
 	check(String(row[1]).contains("Silent mode") and String(row[1]).contains("Settings → Sound"),String(row[1]))
 	check(HelpWindow.shows_row("touch",true,true) and not HelpWindow.shows_row("touch",false,false))
+	check(HelpWindow.shows_row("ios",true,true,"iOS") and not HelpWindow.shows_row("ios",true,true,"Android"))
+
+
+# Guards against: the Night Mode row always naming N, even after the key was
+# rebound, and naming a key on a touch device without a keyboard.
+func test_night_mode_row_names_the_bound_key() -> void:
+	var row := ""
+	for entry: Array in HelpWindow.ROWS:
+		if String(entry[0]) == "View → Night Mode": row = String(entry[1])
+	check(not row.is_empty(),"the guide has a Night Mode row")
+	var bindings := ControlBindings.new()
+	check(HelpWindow.fill_keys(row,bindings,false,"macOS").ends_with("Shortcut: N."),"default key")
+	check_eq(bindings.assign(&"night_mode",0,KEY_K),"","fixture: night mode rebinds to K")
+	var rebound := HelpWindow.fill_keys(row,bindings,false,"macOS")
+	check(rebound.ends_with("Shortcut: K.") and not rebound.contains(" N"),"rebound key: "+rebound)
+	var touch := HelpWindow.fill_keys(row,bindings,true,"iOS")
+	check(not touch.contains("Shortcut"),"no key on touch: "+touch)
+	check(not touch.contains("{") and not touch.contains("}"),touch)
+
+
+# Guards against: Android phones and tablets (and phone browsers) being told
+# to use the iOS Files app and about the iPhone Silent switch.
+func test_ios_only_rows_stay_off_other_touch_devices() -> void:
+	for entry: Array in HelpWindow.ROWS:
+		if entry.size() < 2: continue
+		var text := String(entry[0]) + " " + String(entry[1])
+		var tag := String(entry[2]) if entry.size() > 2 else ""
+		if text.contains("Files app") or text.contains("Silent mode") or text.contains("On My iPhone"):
+			check_eq(tag,"ios","iOS-only guidance is tagged for iOS: "+String(entry[0]))
+	check(not HelpWindow.shows_row("ios",true,false,"Android"),"Android tablets skip iOS rows")
+	check(not HelpWindow.shows_row("ios",true,true,"Web"),"phone browsers skip iOS rows")
+	check(not HelpWindow.shows_row("ios",false,false,"iOS"),"a keyboard-and-mouse guide skips iOS rows")
+	check(HelpWindow.shows_row("android",true,true,"Android") and not HelpWindow.shows_row("android",true,true,"iOS"))
+	var android_files := false
+	for entry: Array in HelpWindow.ROWS:
+		if entry.size() > 2 and String(entry[2]) == "android" and String(entry[1]).contains("Downloads"): android_files = true
+	check(android_files,"Android players learn where the picker opens")

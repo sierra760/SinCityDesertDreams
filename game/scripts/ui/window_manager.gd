@@ -62,8 +62,8 @@ func open(window_name: String) -> Control:
 	if w is OptionsWindow:
 		_host.prefs.refresh_options_window(_host.display_layout.metrics)
 		(w as OptionsWindow).mods_button.visible = _host.explore_hud.mods_available() if is_instance_valid(_host.explore_hud) else ExploreLuaBridge.supported_platform()
-	if w.has_method("refresh"):
-		w.call("refresh")
+	# Every window refreshes itself in open() (and bind() above already did
+	# once); a third refresh here only doubled the cost of opening a report.
 	w.call("open")
 	_place(w)
 	open_windows.erase(w)

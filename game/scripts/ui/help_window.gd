@@ -54,7 +54,7 @@ const ROWS: Array = [
 	["#Gaming resorts"],
 	["Enter a resort", "In Explore, walk up to the front doors of a Gaming Resort and press {interact_touch} to step onto its casino floor. The mat by the door leads back outside."],
 	["Play a table", "Walk up to a table or machine and press {interact_touch} to sit down; the city pauses while you play. Pick a chip and a spot, then play. Rules explains the game; Leave table (Escape) returns you to the floor between rounds.", "desktop"],
-	["Play a table", "Walk up to a table or machine and press {interact_touch} to sit down. On iPhone choose a denomination and betting spot, then tap + to add that chip or − to remove it; selecting alone does not bet. iPad keeps individual chip buttons. Rules explains the game; Leave returns you to the floor between rounds.", "touch"],
+	["Play a table", "Walk up to a table or machine and press {interact_touch} to sit down. On a phone, choose a denomination and betting spot, then tap + to add that chip or − to remove it; selecting alone does not bet. Tablets keep individual chip buttons. Rules explains the game; Leave returns you to the floor between rounds.", "touch"],
 	["Virtual funds", "Casino funds are virtual city money. They cannot be purchased with real money, withdrawn, exchanged or redeemed for prizes. Wins and losses affect only your simulated city treasury."],
 	["Limits and the treasury", "Each resort has its own table minimum and maximum, and a bet can never exceed the treasury. The city treasury pays every bet and collects every win; the Desert Dispatch notices big nights."],
 	["#Where to find things"],
@@ -62,12 +62,13 @@ const ROWS: Array = [
 	["Reports", "Review your budget, graphs, population, industries, ordinances, newspaper, maps and neighbors."],
 	["Reports → Advisors", "Hear what the city needs most right now, urgent problems first, with the evidence behind each recommendation and what to try."],
 	["View", "Choose zoom and overlays; show or hide traffic, labels and the minimap."],
-	["View → Night Mode", "See the city after dark under a full moon: lit windows, glowing neon, street lamps and headlights. Works in the city view and Explore; it changes only how the city looks. Shortcut: N, unless you rebind it in Settings → Controls."],
+	["View → Night Mode", "See the city after dark under a full moon: lit windows, glowing neon, street lamps and headlights. Works in the city view and Explore; it changes only how the city looks.{night_mode_shortcut}"],
 	["View → Vegetation Zones", "See your city's ground by elevation and set where desert palms give way to piñon-juniper woodland and then pines. Drag a boundary, switch zones on or off, or choose Automatic to follow the terrain."],
 	["Help → Secret Codes", "Try your luck in a founded city. DOUBLEDOWN bets a tenth of the virtual treasury; HIGHROLLER brings city funds and permits; MARKER adds simulated city debt; CHAPEL is just for fun."],
 	["iPhone layout", "Tools opens the tool drawer; choosing a tool closes it. Inspect selects tile inspection; beside the portrait camera use Menu → Inspect. Menu contains the city, view and report commands. Details expands the status; Alerts opens current warnings.", "phone"],
-	["iPhone / iPad files", "Copy .sc2 or .sc2d files into On My iPhone or On My iPad → SC2D in the Files app. Import Classic City or Load City → Browse opens the app folder.", "touch"],
-	["iPhone / iPad sound", "Music and effects play even in Silent mode and mix with music from other apps. Use the volume buttons, or Settings → Sound to set or turn off music and effects.", "touch"],
+	["iPhone / iPad files", "Copy .sc2 or .sc2d files into On My iPhone or On My iPad → SC2D in the Files app. Import Classic City or Load City → Browse opens the app folder.", "ios"],
+	["Android files", "Import Classic City or Load City → Browse opens the system file picker at Downloads, where shared and downloaded cities usually arrive.", "android"],
+	["iPhone / iPad sound", "Music and effects play even in Silent mode and mix with music from other apps. Use the volume buttons, or Settings → Sound to set or turn off music and effects.", "ios"],
 ]
 
 var panel: PanelContainer
@@ -175,14 +176,17 @@ func _fill_rows() -> void:
 		_templates.append(String(row[1]))
 
 
-## Whether a row tagged desktop, touch, phone (iPhone layout) or tablet
-## (touch without the iPhone layout) belongs in this guide.
-static func shows_row(tag: String, touch: bool, phone: bool) -> bool:
+## Whether a row tagged desktop, touch, phone (iPhone layout), tablet (touch
+## without the iPhone layout), ios or android (touch on that system only)
+## belongs in this guide.
+static func shows_row(tag: String, touch: bool, phone: bool, os_name: String = OS.get_name()) -> bool:
 	match tag:
 		"desktop": return not touch
 		"touch": return touch
 		"phone": return touch and phone
 		"tablet": return touch and not phone
+		"ios": return touch and os_name == "iOS"
+		"android": return touch and os_name == "Android"
 	return true
 
 
@@ -224,6 +228,7 @@ static func fill_keys(text: String, bindings: ControlBindings, touch: bool = fal
 	var brake := bindings.caption(&"brake", 0)
 	out = out.replace("{jump_brake}", "%s jumps or brakes" % jump if jump == brake else "%s jumps, %s brakes" % [jump, brake])
 	out = out.replace("{interact_touch}", "Interact" if touch else bindings.caption(&"interact", 0))
+	out = out.replace("{night_mode_shortcut}", "" if touch else " Shortcut: %s." % bindings.caption(&"night_mode", 0))
 	for action: String in ["pause", "rotate", "bulldoze", "query", "sprint", "jump", "brake", "interact", "ascend", "descend", "explore_map", "attack", "next_weapon"]:
 		out = out.replace("{%s}" % action, bindings.caption(StringName(action), 0))
 	return out

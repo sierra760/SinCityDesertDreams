@@ -8,6 +8,7 @@
 extends "res://tests/test_case.gd"
 
 const MainScene := preload("res://scenes/main.tscn")
+const PREFERENCES := "user://test-construction-flow.cfg"
 
 var host: GameHost
 
@@ -19,6 +20,7 @@ func after_each() -> void:
 		root.remove_child(host)
 		host.free()
 		host = null
+	if FileAccess.file_exists(PREFERENCES): DirAccess.remove_absolute(ProjectSettings.globalize_path(PREFERENCES))
 
 
 func _builder(funds: int = 20000) -> Builder:
@@ -50,6 +52,9 @@ func _keys(choices: Array) -> Array[StringName]:
 ## A host running a flat city founded in 2000 with the given funds.
 func _host_city(funds: int = 20000) -> City:
 	host = MainScene.instantiate()
+	# Private preferences: the shared default file can hold another suite's
+	# interface size, which moves the camera framing these tests check.
+	host.preferences_path = PREFERENCES
 	root.add_child(host)
 	var city := flat_city(funds)
 	city.founded_year = 2000

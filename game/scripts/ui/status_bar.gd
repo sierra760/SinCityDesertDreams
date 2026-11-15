@@ -288,11 +288,14 @@ func _build() -> void:
 	alert_label = UIFactory.make_label("",UITheme.FONT_SMALL,UITheme.MONEY_NEGATIVE)
 	alert_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	alert_label.max_lines_visible = 2
+	# A line cut off by the line limit ends in an ellipsis: the rest is in Details.
+	alert_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	alert_label.visible = false
 	_column.add_child(alert_label)
 	message_label = UIFactory.make_label("",UITheme.FONT_SMALL,UITheme.TEXT_MUTED)
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.max_lines_visible = 2
+	message_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	message_label.visible = false
 	_column.add_child(message_label)
 	_message_timer = Timer.new()

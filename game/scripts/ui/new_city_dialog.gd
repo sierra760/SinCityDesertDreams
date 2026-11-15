@@ -53,6 +53,11 @@ var terrain_cache: TerrainTileCache
 ## Optional factory for a custom HTTP transport; native HTTPS is used otherwise.
 var terrain_transport_factory: Callable
 var _real_world_candidate := {}
+## Real-world terrain is imported on a worker thread, which a single-threaded
+## Web build cannot run; there the dialog offers procedural terrain only.
+## Tests set this before open().
+var real_world_available := OS.has_feature("threads")
+var _source_header: Control
 ## Real-world entry was chosen while the connection check was still running;
 ## open the chooser once it succeeds.
 var _open_when_online := false
@@ -133,7 +138,8 @@ func _build() -> void:
 	year_button.select(0)
 	form.add_child(year_button)
 
-	form.add_child(UIFactory.make_section_header("Terrain source"))
+	_source_header = UIFactory.make_section_header("Terrain source")
+	form.add_child(_source_header)
 	source_choice = OptionButton.new()
 	# Keep full names in the popup while the selected caption fits narrow phones.
 	source_choice.fit_to_longest_item = false
@@ -463,6 +469,8 @@ func open() -> void:
 	terrain_dialog.reset_session()
 	preview_rect.texture = null
 	set_source("procedural")
+	_source_header.visible = real_world_available
+	source_choice.visible = real_world_available
 	if name_edit.text.strip_edges().is_empty():
 		reroll_name()
 	if seed_edit.text.strip_edges().is_empty():
@@ -594,6 +602,7 @@ func open_real_world() -> void:
 
 func set_source(value: String) -> void:
 	if value not in ["procedural", "real_world"]: return
+	if value == "real_world" and not real_world_available: return
 	var changed := source != value
 	source = value
 	source_choice.select(0 if source == "procedural" else 1)

@@ -310,11 +310,11 @@ func test_hover_and_selection_retain_naming_layer_nodes_and_meshes() -> void:
 	check_eq(_visible_naming_color_count(overlay,Color("dcaf61")),0,"old hover clears")
 	var selected_labels := 0
 	for child: Node in overlay.get_children():
-		if child is Label3D and child.text.begins_with("✓ "): selected_labels += 1
+		if child is Label3D and child.text.begins_with("▶ "): selected_labels += 1
 	check_eq(selected_labels,1,"retained label still identifies the selected segment")
 	overlay.show_selection([] as Array[String],[] as Array[String])
 	for child: Node in overlay.get_children():
-		if child is Label3D: check(not child.text.begins_with("✓ "),"clearing updates retained selected-state label")
+		if child is Label3D: check(not child.text.begins_with("▶ "),"clearing updates retained selected-state label")
 	check_eq(_visible_naming_color_count(overlay,Color("cfcab7")),overlay.get("_link_visuals").size(),"cleared hover restores every base strip color")
 	var degenerate: MeshInstance3D = overlay.call("_stroke",PackedVector3Array([Vector3.ZERO]),Color("cfcab7"),.045,false,121)
 	check_eq(degenerate.mesh.get_surface_count(),0,"a one-point link emits no empty surface")

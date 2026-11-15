@@ -159,6 +159,7 @@ func _ready() -> void:
 	# Windows borderless fullscreen keeps a 1-pixel frame in the clear color,
 	# and a resize can briefly show it; match the shell backdrop, not stock gray.
 	RenderingServer.set_default_clear_color(UITheme.BACKDROP)
+	UITheme.ensure_font_fallbacks()
 	IOSGestureScroll.install_tree(self)
 	shell = GameShellLayout.new(self)
 	add_child(shell)
@@ -489,9 +490,15 @@ func autosave() -> Error:
 	return SaveFormat.save(CityFileFlow.autosave_path(), sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, explore_progress_snapshot())
 
 
-## iOS keeps applications alive; leaving a city returns to the title instead.
+## iOS keeps applications alive, and a Web page cannot close itself
+## (quitting only stops the engine and leaves a frozen page); leaving a city
+## returns to the title instead.
 func can_quit_application() -> bool:
-	return not Platform.is_ios()
+	return application_can_quit(OS.get_name())
+
+
+static func application_can_quit(os_name: String) -> bool:
+	return os_name != "iOS" and os_name != "Web"
 
 
 ## Save a recovery copy while a mobile OS still allows background execution.

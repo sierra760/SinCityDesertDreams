@@ -85,7 +85,7 @@ func _ready() -> void:
 	_tourism_calendar = _text("", UITheme.TEXT_MUTED)
 	_overview.add_child(_tourism_calendar)
 	for title in ["Visitors and jobs", "Access and utilities", "Reputation and events", "Income"]:
-		var button := UIFactory.make_button(title + " ▸", "Show " + title.to_lower())
+		var button := UIFactory.make_button(title + " ▶", "Show " + title.to_lower())
 		button.toggle_mode = true
 		button.name = "TourismDetails" if title == "Visitors and jobs" else title.replace(" ", "")
 		_overview.add_child(button)
@@ -144,7 +144,7 @@ func _toggle_section(on: bool, title: String) -> void:
 	for other: String in _sections:
 		var selected := on and other == title
 		(_buttons[other] as Button).set_pressed_no_signal(selected)
-		(_buttons[other] as Button).text = other + (" ▾" if selected else " ▸")
+		(_buttons[other] as Button).text = other + (" ▼" if selected else " ▶")
 		(_sections[other].body as Control).visible = selected
 	refresh()
 

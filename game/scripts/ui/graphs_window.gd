@@ -430,7 +430,7 @@ func _build() -> void:
 	_body.add_child(columns)
 
 	var left := VBoxContainer.new()
-	var choose := UIFactory.make_button("Choose data ▸", "Select the series to plot")
+	var choose := UIFactory.make_button("Choose data ▶", "Select the series to plot")
 	choose.name = "SeriesDetails"
 	choose.toggle_mode = true
 	left.add_child(choose)
@@ -441,7 +441,7 @@ func _build() -> void:
 		var focused := get_viewport().gui_get_focus_owner()
 		if not on and focused != null and _picker.is_ancestor_of(focused): choose.grab_focus()
 		_picker.visible = on
-		choose.text = "Choose data" + (" ▾" if on else " ▸"))
+		choose.text = "Choose data" + (" ▼" if on else " ▶"))
 	left.add_child(_picker)
 	columns.add_child(left)
 

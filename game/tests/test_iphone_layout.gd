@@ -158,3 +158,11 @@ func test_phone_inspect_stays_unavailable_while_shaping_terrain() -> void:
 	await HostFixture.settle(self, 6)
 	check(not host.menu_bar.phone_tools_button.disabled,"terrain tools remain available")
 	check(host.menu_bar.phone_inspect_button.disabled,"Inspect follows the playable-city stage gate")
+
+
+# Guards against: the compact phone footer cutting a status message off
+# mid-sentence with no sign that the rest is in Details.
+func test_cut_off_footer_lines_end_with_an_ellipsis() -> void:
+	await phone(Vector2i(390,844),Rect2i(0,47,390,763))
+	for label: Label in [host.status_bar.message_label, host.status_bar.alert_label]:
+		check_eq(label.text_overrun_behavior, TextServer.OVERRUN_TRIM_ELLIPSIS, "%s marks hidden text" % label.name)
