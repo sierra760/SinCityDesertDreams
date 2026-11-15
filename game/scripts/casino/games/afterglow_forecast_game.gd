@@ -51,7 +51,7 @@ func _act(_action: StringName, _payload: Dictionary) -> Dictionary:
 			returned += int(quote["returned"])
 			signals.append(String(quote["id"]))
 	_emit({"kind": "forecast", "draw": _draw, "signals": signals})
-	_finish(returned, "%s: %s. $%d returned." % [CLASSES[_class], "no signal" if signals.is_empty() else ", ".join(signals), returned])
+	_finish(returned, "%s: %s. %s returned." % [CLASSES[_class], "no signal" if signals.is_empty() else ", ".join(signals), CasinoLines.money(returned)])
 	return _accept()
 
 func _view() -> Dictionary:

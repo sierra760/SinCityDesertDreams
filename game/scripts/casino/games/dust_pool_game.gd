@@ -56,13 +56,13 @@ func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 		var success := _draw_below(1000) < int(quote["chance"])
 		var returned := int(quote["returned"]) if success else 0
 		_emit({"kind": "agreement", "units": units, "success": success})
-		_finish(returned, "%s. $%d returned." % ["The crew agreed to your claim" if success else "The crew could not agree", returned])
+		_finish(returned, "%s. %s returned." % ["The crew agreed to your claim" if success else "The crew could not agree", CasinoLines.money(returned)])
 	return _accept()
 
 func _view() -> Dictionary:
 	var details := {}
 	for quote in _quotes():
-		details[quote["id"]] = "%d / %d of the pot; %.1f%% agreement; $%d gross on success" % [int(quote["share"]), _total + int(quote["share"]), int(quote["chance"]) / 10.0, int(quote["returned"])]
-	var out := _presentation("Choose a claim", "Larger claims pay more when everyone agrees, and fail more often.", "$%d gross pot sponsored by the house" % _pot, details)
+		details[quote["id"]] = "%d / %d of the pot; %.1f%% agreement; %s gross on success" % [int(quote["share"]), _total + int(quote["share"]), int(quote["chance"]) / 10.0, CasinoLines.money(int(quote["returned"]))]
+	var out := _presentation("Choose a claim", "Larger claims pay more when everyone agrees, and fail more often.", "%s gross pot sponsored by the house" % CasinoLines.money(_pot), details)
 	out.merge({"crewbids": _bids.duplicate(), "pot": _pot, "claim_quotes": _quotes()})
 	return out

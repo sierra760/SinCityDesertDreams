@@ -46,7 +46,7 @@ func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 		if action == &"covered":
 			returned = scale(returned, 80, 100) if success else scale(total_staked(), 25, 100)
 		_emit({"kind": "arrival", "route": String(_route), "coverage": String(action), "success": success})
-		_finish(returned, "%s route %s. $%d returned." % [String(_route).capitalize(), "arrived" if success else "missed its connection", returned])
+		_finish(returned, "%s route %s. %s returned." % [String(_route).capitalize(), "arrived" if success else "missed its connection", CasinoLines.money(returned)])
 	return _accept()
 
 func _view() -> Dictionary:
@@ -57,11 +57,11 @@ func _view() -> Dictionary:
 		var returned := total_staked() * int(terms[1])
 		quotes.append({"id": id, "label": String(id).capitalize(), "chance": int(terms[0]), "returned": returned,
 			"covered_returned": scale(returned, 80, 100), "loss_returned": scale(total_staked(), 25, 100)})
-		details[id] = "%.1f%% arrival; $%d gross if bare; covered $%d / $%d on success / failure" % [int(terms[0]) / 10.0, returned, scale(returned, 80, 100), scale(total_staked(), 25, 100)]
+		details[id] = "%.1f%% arrival; %s gross if bare; covered %s / %s on success / failure" % [int(terms[0]) / 10.0, CasinoLines.money(returned), CasinoLines.money(scale(returned, 80, 100)), CasinoLines.money(scale(total_staked(), 25, 100))]
 	if _route != &"":
 		var gross := total_staked() * int(ROUTES[_route][1])
-		details[&"bare"] = "$%d gross on arrival; $0 on failure" % gross
-		details[&"covered"] = "$%d gross on arrival; $%d on failure; no extra debit" % [scale(gross, 80, 100), scale(total_staked(), 25, 100)]
+		details[&"bare"] = "%s gross on arrival; $0 on failure" % CasinoLines.money(gross)
+		details[&"covered"] = "%s gross on arrival; %s on failure; no extra debit" % [CasinoLines.money(scale(gross, 80, 100)), CasinoLines.money(scale(total_staked(), 25, 100))]
 	var out := _presentation("Choose a route" if _route == &"" else "Choose coverage", "Choose your risk before the arrival is drawn.", "Your ticket is ready.", details)
 	out.merge({"route": String(_route), "coverage": String(_coverage), "route_quotes": quotes})
 	return out

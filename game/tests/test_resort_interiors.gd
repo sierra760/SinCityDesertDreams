@@ -278,6 +278,23 @@ func test_fade_transition_moves_walker_at_black() -> void:
 	check(session.resort_service.is_inside(),"walker inside after the fade")
 	ExploreResortService.transition_seconds = 0.0
 
+## A first visit builds the hall while the screen is faded out, not before
+## the fade starts: the door responds at once and the build (a noticeable
+## pause on phones) happens behind black.
+func test_first_visit_builds_the_hall_behind_the_fade() -> void:
+	ExploreResortService.transition_seconds = .3
+	if not _setup(_resort_city()): return
+	if not await _enter(Vector3(ROAD.x+.5,GROUND,ROAD.y+.5)): return
+	var threshold := Access.threshold(city,ANCHOR)
+	await _walk_to(threshold.origin)
+	check(session.request_interaction(),"door accepted")
+	check(session.resort_service.is_transitioning(),"door fades first")
+	check(_halls().is_empty(),"the hall is not built before the screen is dark")
+	await create_timer(.6).timeout
+	check(session.resort_service.is_inside(),"walker inside after the fade")
+	check_eq(_halls().size(),1,"the hall was built at black")
+	ExploreResortService.transition_seconds = 0.0
+
 func test_patron_clocks_follow_explore_pause_and_cached_hall_presence() -> void:
 	if not await _start(): return
 	# Explicit current tourism fixture; an unbound hall correctly stays empty.

@@ -112,9 +112,9 @@ func _advance_clock(delta: float) -> void:
 			multiplier = _replay_multiplier
 		queue_redraw()
 		return
+	# A finished launch is a still picture (the burst and the flag do not
+	# move); the event that ended it already redrew it.
 	if not live:
-		if not _ending.is_empty():
-			queue_redraw()
 		return
 	if clock_held:
 		return

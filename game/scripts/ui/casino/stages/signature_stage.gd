@@ -253,7 +253,7 @@ func _pool(r: Rect2) -> void:
 		draw_circle(at, 13 if small else 20, palette.wood, true, -1, true)
 		_emblem(Rect2(at - Vector2(9, 9), Vector2(18, 18)), ["s1", "s4", "s5"][i])
 		if not small:
-			_words(Rect2(Vector2(at.x - 36, clampf(at.y + 22, r.position.y + 5, r.end.y - 25)), Vector2(72, 24)), "%d shares" % bid, 12, palette.paper, true)
+			_words(Rect2(Vector2(at.x - 36, clampf(at.y + 22, r.position.y + 5, r.end.y - 25)), Vector2(72, 24)), ("%d share" if bid == 1 else "%d shares") % bid, 12, palette.paper, true)
 	_words(Rect2(center - Vector2(rx * 0.65, 16), Vector2(rx * 1.3, 32)), CasinoLines.money(int(view.get("pot", 0))), 14 if small else 20, palette.lamp, true)
 	if not small:
 		_words(Rect2(r.position + Vector2(6, 5), Vector2(r.size.x - 12, 24)), "COMMON POT · house sponsored", 12, palette.paper, true)

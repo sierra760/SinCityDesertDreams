@@ -82,7 +82,10 @@ func _finish_event(event: Dictionary) -> void:
 func _advance_clock(delta: float) -> void:
 	if String(_current.get("kind", "")) != "spin":
 		_wheel_angle = fposmod(_wheel_angle + IDLE_TURN * delta, TAU)
-		queue_redraw()
+		# The tall arrangement shows the wheel only while the ball spins;
+		# redrawing the whole layout every idle frame there shows nothing new.
+		if not _tall:
+			queue_redraw()
 
 
 func _draw_stage() -> void:
