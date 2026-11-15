@@ -46,6 +46,20 @@ func test_surface_is_bound_and_consistent() -> void:
 	check_eq(unrepresentable, 0, "every slope code is a known shape")
 
 
+## A river that bends back around one dry tile pins its two banks two levels
+## apart; generation must still leave no cliff on that tile.
+func test_river_bending_around_a_tile_leaves_no_cliff() -> void:
+	var c := _generate(424242, {"hills": 100, "water": 0, "trees": 0, "coast": "west", "river": true, "sea_level": 16})
+	var s: TerrainSurface = c.terrain_surface
+	check_eq(s.cliff_count(), 0, "no cliffs after generation")
+	var unrepresentable := 0
+	for y in City.HEIGHT:
+		for x in City.WIDTH:
+			if s.tile_top(x, y) - s.tile_base(x, y) > 2:
+				unrepresentable += 1
+	check_eq(unrepresentable, 0, "every tile spans at most two levels")
+
+
 func test_river_has_a_waterfall_and_streams() -> void:
 	for seed_value in [1, 2, 3]:
 		var c := _generate(seed_value, {"river": true, "coast": "none", "hills": 30})

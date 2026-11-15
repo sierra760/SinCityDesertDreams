@@ -338,3 +338,17 @@ func test_lake_with_stray_samples_stays_level_in_its_banks() -> void:
    if surface.has_water(x,y) and not disk.has(y*128+x) and surface.water_level(x,y)>surface.tile_base(x,y)+1: standing+=1
  check_eq(standing,0,"stream water rests on its bed")
  check(manifest.valid_surface(surface))
+
+# Rugged hills relax many vertices more than once. The importer's worklist
+# budget must still hold the whole conversion at default settings.
+func test_rugged_hills_fit_the_importer_worklist_budget() -> void:
+ var packet:=F.packet()
+ for y in 129:
+  for x in 129: packet.vertex_metres[y*129+x]=200.0+600.0*sin(x/8.0)*cos(y/10.4)
+ for y in 128:
+  for x in 128: packet.center_metres[y*128+x]=200.0+600.0*sin((x+0.5)/8.0)*cos((y+0.5)/10.4)
+ var result: Dictionary=converter.convert(packet,F.controls(),F.metadata(),Callable(),16777216)
+ check(result.ok,"rugged hills convert within the worklist budget: "+str(result.get("error","")))
+ if not result.ok: return
+ check(int(result.working_memory.normalization_worklist_peak_bytes)<=16777216)
+ _canonical(result,packet)
