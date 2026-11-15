@@ -70,6 +70,50 @@ func supported(cell: Vector2i, kind: StringName = &"pedestrian", domain: StringN
 	var exclusions: Array[RID] = []
 	return not traversal.support_near(feet,.06,.06,exclusions).is_empty() and not traversal.touches_water(feet)
 
+## Where an implicit "near the player" request starts. On the road graph it
+## is the copied player point itself (or its cell's route point on a steep
+## street). A player standing off the graph (the
+## Mayor's House motor court, a plaza, a lot) is anchored to the nearest
+## supported road cell within PLAYER_ANCHOR_TILES, nearest first in a fixed
+## ring order, at that cell's own route point; without one (and for other
+## domains) the player point is returned and the request fails as before.
+const PLAYER_ANCHOR_TILES := 3
+func player_anchor(kind: StringName = &"pedestrian", domain: StringName = &"road") -> Dictionary:
+	var at := point(player)
+	if not at.is_finite() or graph == null or domain != &"road": return player
+	var origin := Vector2i(floori(at.x),floori(at.z))
+	if supported(origin,kind,domain) and on_route_surface(at,origin,kind,domain):
+		# On a steep street the player's feet can be far above or below the
+		# cell's canonical point; that point then stands in for them.
+		if absf(route_point(origin,kind,domain).y-at.y) < .15: return player
+		return copied_point(route_point(origin,kind,domain),graph.revision)
+	var best := Vector2i(-1,-1)
+	var best_distance := INF
+	for radius: int in range(1,PLAYER_ANCHOR_TILES+1):
+		for dy: int in range(-radius,radius+1):
+			for dx: int in range(-radius,radius+1):
+				if maxi(absi(dx),absi(dy)) != radius: continue
+				var cell := origin+Vector2i(dx,dy)
+				var distance := (Vector2(cell)+Vector2(.5,.5)).distance_squared_to(Vector2(at.x,at.z))
+				if distance < best_distance and supported(cell,kind,domain):
+					best = cell
+					best_distance = distance
+		if best != Vector2i(-1,-1): break
+	if best == Vector2i(-1,-1): return player
+	return copied_point(route_point(best,kind,domain),graph.revision)
+
+## Whether `at` stands on `cell`'s route surface: within 0.15 tile of its
+## canonical route point's height, or of the route surface under `at` itself.
+## An actor's admitted pose on a sloped street sits on the surface but can be
+## more than 0.15 tile from the canonical point; bridges above or below still
+## differ from both.
+func on_route_surface(at: Vector3, cell: Vector2i, kind: StringName, domain: StringName) -> bool:
+	if absf(route_point(cell,kind,domain).y-at.y) < .15: return true
+	if domain == &"water": return false
+	var offset := Vector2(clampf(at.x-cell.x,0.0,1.0),clampf(at.z-cell.y,0.0,1.0))
+	var surface := graph.walk_point(cell,offset) if kind == &"pedestrian" else graph.point(cell,domain,offset)
+	return absf(surface.y-at.y) < .15
+
 func route_point(cell: Vector2i, kind: StringName, domain: StringName) -> Vector3:
 	return graph.walk_point(cell,Vector2(.5,.9)) if kind == &"pedestrian" else graph.point(cell,domain)
 
@@ -100,6 +144,7 @@ func request(owner: String, kind: String, args: Dictionary) -> Dictionary:
 	# A landmark search may start at a script-chosen supported point (for
 	# chained stops); without options.from it starts at the copied player.
 	var start := point(args.get("options",{}).get("from",player)) if kind == "world.find_landmark" else point(args.get("from",player))
+	if kind == "world.find_landmark" and not args.get("options",{}).has("from"): start = point(player_anchor(StringName(job.actor_kind),StringName(job.domain)))
 	job["skip"] = int(args.get("options",{}).get("skip",0))
 	# Host-only reroutes pass cells to leave out (an Explore actor parked there).
 	var avoid := {}
@@ -109,7 +154,7 @@ func request(owner: String, kind: String, args: Dictionary) -> Dictionary:
 	if kind == "world.route" or kind == "world.find_landmark":
 		if start.is_finite():
 			var cell := Vector2i(floori(start.x),floori(start.z))
-			if supported(cell,StringName(job.actor_kind),StringName(job.domain)) and absf(route_point(cell,StringName(job.actor_kind),StringName(job.domain)).y-start.y) < .15:
+			if supported(cell,StringName(job.actor_kind),StringName(job.domain)) and on_route_surface(start,cell,StringName(job.actor_kind),StringName(job.domain)):
 				var previous_point := point(args.get("_previous",{}))
 				var previous := Vector2i(floori(previous_point.x),floori(previous_point.z)) if previous_point.is_finite() else CityTrafficGraph.INVALID
 				var node := {"cell":cell,"previous":previous,"domain":StringName(job.domain),"lane":int(args.get("_lane",0)),"parent":-1}

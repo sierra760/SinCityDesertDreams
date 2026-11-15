@@ -144,7 +144,9 @@ local function hide(api)
   end
   phase = "hiding"
   round.attempt = round.attempt + 1
-  local options = {from = guide.point(player)}
+  -- No explicit from: the host starts at the current player, or at the
+  -- nearest street when the player stands off the road (the Mayor's House).
+  local options = {}
   if round.attempt == 1 then
     options.min_distance = math.min(10, 4 + round.found)
     options.skip = math.floor(api.utility.random() * 6)

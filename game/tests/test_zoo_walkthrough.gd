@@ -253,6 +253,21 @@ func test_reading_a_plaque_shows_its_fact_and_the_animal_does_a_trick() -> void:
 	check(not String(session._message).is_empty(),"long enough to read")
 	session._tick_message(5.0)
 	check(String(session._message).is_empty(),"and then it clears")
+	# Reading the same plaque again while its text is up starts its time again,
+	# and the next ordinary message keeps the ordinary four seconds.
+	check(session.request_interaction(),"F reads the plaque again")
+	session._tick_message(0.0)
+	session._tick_message(6.0)
+	check(session.request_interaction(),"and once more before it clears")
+	session._tick_message(0.0)
+	session._tick_message(6.0)
+	check(String(session._message).begins_with("Flamingoat"),"a re-read restarts the plaque's nine seconds")
+	session._tick_message(4.0)
+	check(String(session._message).is_empty(),"then it clears")
+	session._message = "Stop before exiting."
+	session._tick_message(0.0)
+	session._tick_message(4.5)
+	check(String(session._message).is_empty(),"the next status line keeps its own four seconds")
 	# Far from any plaque there is nothing to read.
 	session.pedestrian.global_position = _world(Vector3(0,.2,8.0))+Vector3(0,.01,0)
 	await physics_frame

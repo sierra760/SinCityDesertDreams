@@ -103,6 +103,10 @@ moving outward; `skip` (integer 0–32) passes over that many earlier matches to
 vary destinations. Success data adds `distance`, the route length in tiles.
 Results are cached per exact arguments until geometry changes, so pass an
 explicit `from` when the start moves. An unreachable request returns no_route.
+Without `from`, a road search starts at the player; a player standing off the
+road graph (on the Mayor's House motor court, a plaza or a lot) starts at the
+nearest supported road cell within three tiles. An explicit `from` is never
+substituted.
 
 `world.player()` returns the copied player point plus `mode` (0 on foot, 1 road
 vehicle, 2 aircraft), `vehicle` (this pack's own handle when the player drives a
@@ -127,7 +131,13 @@ Every inspected cell consumes the shared 256-node step budget. Exhaustion return
 quota_exceeded; no safe slot returns no_route. It never crosses unsupported cells
 or bypasses traffic occupancy, owner/global/shared actor caps. A provided
 position without this opt-in retains the existing exact cell/height admission;
-no nearby substitution occurs. Vehicle admission remains unchanged.
+no nearby substitution occurs. Vehicle admission remains unchanged. Without
+`options.position`, a road actor spawned near the player off the road graph
+starts from the nearest supported road cell within three tiles, as for
+find_landmark. When the city's ambient crowd already fills the shared
+pedestrian (512) or vehicle (384) budget, the ambient pedestrian or street
+vehicle furthest from the player leaves traffic to make room; scripted actors
+are never displaced, so a budget full of them still returns quota_exceeded.
 Interactions register proximity prompts. The nearest target wins; exact distance
 ties use pack ID, then interaction key, in lexical order. Dialogue supports at
 most eight choices.

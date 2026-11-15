@@ -118,3 +118,26 @@ func _floor_at(faces: PackedVector3Array, point: Vector3) -> bool:
 		var hit: Variant=Geometry3D.ray_intersects_triangle(point+Vector3.UP*.1,Vector3.DOWN,faces[i],faces[i+1],faces[i+2])
 		if hit!=null and absf(hit.y-point.y)<.1: return true
 	return false
+
+## A rail route hides no station model and opens no portal, so preparing it
+## keeps the view's static batches exactly as the city built them; rebuilding
+## every batch in the city there was a long stall near each station.
+func test_rail_route_keeps_the_city_batches() -> void:
+	await _setup()
+	# Trees on both sides of the line give the batcher real groups to keep.
+	for x: int in range(8,40,2):
+		for y: int in [8,30]: view.city.building.put(x,y,Buildings.TREES_1)
+	view.buildings.rebuild(view.city,view.catalog)
+	view.mesh_batches.rebuild([view.buildings,view.networks])
+	var before: Array[int] = []
+	for child: Node in view.mesh_batches.get_children(): before.append(child.get_instance_id())
+	check(not before.is_empty(),"the fixture city has static batches")
+	check(not service.route_data.is_empty(),"a rail route is prepared")
+	service.world.build(service.route_data)
+	var after: Array[int] = []
+	for child: Node in view.mesh_batches.get_children(): after.append(child.get_instance_id())
+	check_eq(after,before,"preparing the route leaves every batch in place")
+	service.world.clear()
+	var cleared: Array[int] = []
+	for child: Node in view.mesh_batches.get_children(): cleared.append(child.get_instance_id())
+	check_eq(cleared,before,"and clearing it has nothing to restore")

@@ -944,7 +944,10 @@ func request_interaction() -> bool:
 		var exhibit := _zoo_exhibit()
 		if not exhibit.is_empty():
 			_message = view.zoo.perform(exhibit)
-			_message_hold = PLAQUE_SECONDS
+			if not _message.is_empty():
+				_message_hold = PLAQUE_SECONDS
+				# Reading the same plaque again restarts its time.
+				_aged_message = ""
 			_publish_status()
 			return true
 		_message = "Walk closer to a vehicle, or choose one from the Explore menu (%s)." % ("Menu" if _touch_enabled else "Esc")

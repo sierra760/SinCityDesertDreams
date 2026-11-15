@@ -766,6 +766,7 @@ func _render(camera: Camera3D) -> void:
 		_prepare_coarse_cull(camera_state if not camera_state.is_empty() else _camera_state(camera))
 	var revision := graph.revision
 	var weight := clampf(_accumulator/_step_interval,0,1)
+	var promoted_ambient := _ambient_ids(promoted.keys())
 	for a: Dictionary in actors:
 		if _claims.has(a.id): continue
 		if _camera_scope and _coarse_culled_cell(a.cell,a.domain,camera): continue
@@ -815,8 +816,12 @@ func _render(camera: Camera3D) -> void:
 		if group == null:
 			group = {"name":str(a.kind)+":"+str(variant)+":"+str(low),"kind":a.kind,"variant":variant,"low":low,"poses":[],"custom":[]}
 			groups[group_key] = group
-		var detail_id := String(a.get("mod_handle","ambient:"+str(a.id)))
-		if promoted.has(detail_id):
+		var detail_id := ""
+		if a.has("mod_handle") or not a.id is int:
+			detail_id = String(a.get("mod_handle","ambient:"+str(a.id)))
+			if not promoted.has(detail_id): detail_id = ""
+		elif promoted_ambient.has(a.id): detail_id = "ambient:"+str(a.id)
+		if not detail_id.is_empty():
 			promoted[detail_id].transform=pose
 			# Keep the same batch slot/capacity; only this promoted slot is hidden.
 			group.poses.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO),pose.origin))
@@ -1078,11 +1083,12 @@ func nearest_vehicle_by_body(feet: Vector3, reach: float) -> Dictionary:
 	var gap := reach
 	var scan := reach+1.5
 	for a: Dictionary in actors:
-		if _claims.has(a.id) or not CityTrafficCatalog.is_drivable(a.kind): continue
-		if a.has("mod_owner") and not a.get("mod_enterable",false): continue
+		# The cheap tile bound first; it rejects nearly the whole city.
 		if a.domain != &"air":
 			var cell: Vector2i = a.cell
 			if absf(cell.x+.5-feet.x) > scan or absf(cell.y+.5-feet.z) > scan: continue
+		if _claims.has(a.id) or not CityTrafficCatalog.is_drivable(a.kind): continue
+		if a.has("mod_owner") and not a.get("mod_enterable",false): continue
 		var pose := actor_pose(a)
 		var d := ExploreActorProfile.reach_gap(feet,pose,body_bounds(a.kind))
 		if d <= gap:
@@ -1113,10 +1119,12 @@ func collision_candidates(center: Vector3, radius: float, limit: int) -> Array[D
 	var found: Array[Dictionary] = []
 	if not center.is_finite(): return found
 	var reach := radius*radius
+	var bound := radius+1.5
 	for a: Dictionary in actors:
-		if _claims.has(a.id) or a.domain == &"air": continue
+		if a.domain == &"air": continue
 		var cell: Vector2i = a.cell
-		if absf(cell.x+.5-center.x) > radius+1.5 or absf(cell.y+.5-center.z) > radius+1.5: continue
+		if absf(cell.x+.5-center.x) > bound or absf(cell.y+.5-center.z) > bound: continue
+		if _claims.has(a.id): continue
 		var pose := actor_pose(a)
 		var d := Vector2(pose.origin.x-center.x,pose.origin.z-center.z).length_squared()
 		if d <= reach: found.append({"key":"a:"+str(a.id),"kind":a.kind,"pose":pose,"distance":d})
@@ -1381,6 +1389,29 @@ func advance_owned(delta: float) -> void:
 	_paused_camera_ready = false
 	_paused_render_state.clear()
 
+## Free one shared slot for a scripted actor when the ambient crowd fills the
+## pedestrian or vehicle budget: the unclaimed ambient pedestrian (or street
+## vehicle) furthest from `near` leaves traffic. The total stays within the
+## budget, and ambient admission does not refill a slot a scripted actor uses.
+## False when no such ambient actor exists.
+func make_room(pedestrian: bool, near: Vector3) -> bool:
+	if not near.is_finite(): return false
+	var center := Vector2(near.x,near.z)
+	var farthest := -1
+	var distance := -1.0
+	for i: int in actors.size():
+		var a: Dictionary = actors[i]
+		if a.has("mod_owner") or _claims.has(a.id): continue
+		if pedestrian != (a.type == &"pedestrian"): continue
+		if not pedestrian and a.type != &"road" and a.type != &"highway": continue
+		var d := (Vector2(a.cell)+Vector2(.5,.5)).distance_squared_to(center)
+		if d >= distance:
+			distance = d
+			farthest = i
+	if farthest < 0: return false
+	actors.remove_at(farthest)
+	return true
+
 func owned_spawn(owner: String, kind: StringName, cell: Vector2i, variant: int, air_position: Vector3 = Vector3.INF, air_world: CityTraversalWorld3D = null) -> Dictionary:
 	var domain := CityTrafficCatalog.domain(kind)
 	if domain == &"air" and (not ExploreAirWaypoints.clear_segment(air_world,kind,air_position,air_position) or not ExploreAirWaypoints.separated(self,kind,-1,air_position,air_position)): return {}
@@ -1470,12 +1501,20 @@ func _detail_visual_states(camera: Camera3D, selected_only: bool = false, owner_
 	if not selected_only and (not is_instance_valid(camera) or not is_visible_in_tree()): return result
 	var camera_position := camera.global_position if not selected_only else Vector3.ZERO
 	var radii: Dictionary = {}
+	# Exact selection test for prepared poses: states update() would reject
+	# under either radius are not built (most of a street's broad candidates).
+	var frustum: Array[Plane] = []
+	if not selected_only and prepared != null: frustum = camera.get_frustum()
+	var selected_radii: Dictionary = {}
+	# Selected ambient actors by number; no per-actor id string is built.
+	var selected_ambient: Dictionary = _ambient_ids(detail_manager.selected_ids()) if selected_only else {}
 	for actor: Dictionary in actors:
 		if _claims.has(actor.id): continue
 		if owner_filter>=0 and actor.has("mod_owner")!=(owner_filter==1): continue
 		if selected_only:
-			var id := String(actor.get("mod_handle","ambient:"+str(actor.id)))
-			if not detail_manager.contains(id): continue
+			if actor.has("mod_handle") or not actor.id is int:
+				if not detail_manager.contains(String(actor.get("mod_handle","ambient:"+str(actor.id)))): continue
+			elif not selected_ambient.has(actor.id): continue
 		else:
 			if not radii.has(actor.kind): radii[actor.kind] = ExploreActorDetailManager.detail_radius(actor.kind,camera,true,true)
 			if not _detail_may_be_near(actor,camera_position,radii[actor.kind]): continue
@@ -1484,6 +1523,10 @@ func _detail_visual_states(camera: Camera3D, selected_only: bool = false, owner_
 		else:
 			var pose := actor_pose(actor)
 			prepared[actor.id] = pose
+			if not frustum.is_empty():
+				var kind := StringName(String(actor.kind))
+				if not selected_radii.has(kind): selected_radii[kind] = ExploreActorDetailManager.detail_radius(kind,camera,true)
+				if not ExploreActorDetailManager.may_select(kind,pose.origin,pose.basis.get_euler().y,camera,frustum,selected_radii[kind]): continue
 			result.append(_visual_state(actor,pose))
 	if not selected_only:
 		for record: Dictionary in _external:
@@ -1495,6 +1538,16 @@ func _detail_visual_states(camera: Camera3D, selected_only: bool = false, owner_
 			if camera_position.distance_squared_to(point)>radius*radius: continue
 			result.append({"id":"external:"+str(record.presentation_id),"kind":String(record.kind),"variant":0,"position":point,"yaw":float(record.presentation_yaw),"speed":0.0,"steering":0.0,"airborne":CityTrafficCatalog.domain(record.kind)==&"air","phase":0.0,"visual_time":_elapsed})
 	return result
+
+## The actor numbers of "ambient:<id>" detail ids, written exactly as
+## "ambient:"+str(id) writes them, so membership matches the string test.
+static func _ambient_ids(detail_ids: Array) -> Dictionary:
+	var ids: Dictionary = {}
+	for id: String in detail_ids:
+		if id.begins_with("ambient:"):
+			var number := id.substr(8)
+			if number.is_valid_int() and str(number.to_int()) == number: ids[number.to_int()] = true
+	return ids
 
 func _detail_may_be_near(actor: Dictionary, camera_position: Vector3, radius: float = -1.0) -> bool:
 	if radius < 0.0: radius = ExploreActorDetailManager.EXIT if actor.kind==&"pedestrian" else ExploreActorDetailManager.VEHICLE_EXIT

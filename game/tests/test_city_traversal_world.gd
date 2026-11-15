@@ -223,3 +223,50 @@ func test_retained_geometry_detects_in_place_packed_array_mutation() -> void:
 	check(replacement.get_instance_id()!=prior_id,"caller in-place packed-array edit invalidates retained collision")
 	var shape: ConcavePolygonShape3D = replacement.get_child(0).shape
 	check_eq(shape.get_faces()[0],points[0],"physics uses the changed vertex rather than stale cached faces")
+
+## A long city-wide network surface: a strip of flat 0.01-tile triangles.
+func _strip(triangles: int, height: float) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for i: int in triangles:
+		var x := 1.0+float(i%12000)*.01
+		var z := 1.0+float(i/12000)*.02
+		points.append_array([Vector3(x,height,z),Vector3(x+.01,height,z),Vector3(x,height,z+.01)])
+	return points
+
+func _segment_faces(record: Dictionary) -> PackedVector3Array:
+	var joined := PackedVector3Array()
+	for part: Dictionary in record.parts:
+		var shape: ConcavePolygonShape3D = part.body.get_child(0).shape
+		joined.append_array(shape.get_faces())
+	return joined
+
+func test_network_edit_rebuilds_only_the_changed_segment() -> void:
+	if not setup(flat_city()): return
+	var chunks: Array[Dictionary] = fixture.get_meta("chunks")
+	var floors := _strip(100000,GROUND+.3)
+	world.rebuild(flat_city(),chunks,{"physical_floor_faces":floors},2)
+	var record: Dictionary = world._retained[Vector2i(-1,0)]
+	check(record.parts.size()>1,"a long network surface is held in several segments")
+	check_eq(_segment_faces(record),floors,"segments hold exactly the network triangles, in order")
+	var ids: Array[int] = []
+	for part: Dictionary in record.parts: ids.append(part.body.get_instance_id())
+	# An edit in the middle shortens the list by one triangle and lifts another.
+	var edited := floors.duplicate()
+	var middle := (edited.size()/6)*3
+	edited.remove_at(middle)
+	edited.remove_at(middle)
+	edited.remove_at(middle)
+	edited[middle+30] = edited[middle+30]+Vector3.UP*.1
+	world.rebuild(flat_city(),chunks,{"physical_floor_faces":edited},3)
+	record = world._retained[Vector2i(-1,0)]
+	check_eq(_segment_faces(record),edited,"after the edit the segments still hold exactly the new triangles")
+	var kept := 0
+	for part: Dictionary in record.parts: if part.body.get_instance_id() in ids: kept += 1
+	check(kept>=record.parts.size()-2,"only the changed stretch gets new shapes (%d of %d kept)" % [kept,record.parts.size()])
+	await physics_frame
+	var hit: Dictionary = world.support_near(Vector3(1.005,GROUND+.32,1.002),.045,.08,no_exclusions)
+	check(not hit.is_empty() and absf(hit.position.y-(GROUND+.3))<.0001,"unchanged segments still support feet")
+	# Clearing the surface removes every segment body.
+	world.rebuild(flat_city(),chunks,{},4)
+	check(not world._retained.has(Vector2i(-1,0)),"an empty network surface leaves no segment")
+	for id: int in ids: check(not is_instance_id_valid(id),"segment bodies are freed")
