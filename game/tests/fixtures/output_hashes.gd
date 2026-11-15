@@ -39,7 +39,8 @@ const HASHES := {
 	"ramp/32_12": "fe985d8c5553d782681a1c3ed9fb97e15f680df1b8632b5f27569b75ca846a56",
 	"world_quad/random_quads": "e2539e14c565442ce3230c3a363c869041b4bffebd576a8db4c09929d3ca8afb",
 	# Model subtrees include the prepared-night source tag; view refreshes also
-	# include the current casino signs and Mayor's House model.
+	# include the current casino signs and Mayor's House model, power lines
+	# strung under highway decks and the walk-through zoo.
 	"growth_lots/La Presa": "22d0e7c9309bb6bd17ab639ac8e746f1f33d5caaa6d6f412406c907c2cff046f",
 	"growth_lots/Foothills Ranch": "85e4e76e84c18c5b5eefd7d0b5624176b2151be192b3eb171f1ab2d8218680df",
 	"growth_lots/Valle del Mar": "37a964213d0cbfb6175eeb92f10d95ee37b8df98940e8b69cf38814b73de6b6d",
@@ -48,9 +49,9 @@ const HASHES := {
 	"growth_lots/Grant Pass - Soledad": "641fcd2d0fb8d06e43c8724d6e6e29ed6dc1db2f62f8721d5ca3329df5400a52",
 	"growth_lots/Lawndale": "efddd3755d6c27ec6199a5f940985d0703f5b1ed984cf04623fa4a9cf990aba1",
 	"growth_lots/Salton Shores": "19c0580a659d90193b5e2e60fdc27d2dd1925698b621b1a17d12b5258fc0258e",
-	"growth_view/La Presa": "88295c7489b10ff78859fc1f915736b618a7e93359575b3ed47fbb548fc53056",
-	"growth_view/Foothills Ranch": "9c0c0fcd9e2fb0e45a47b5baba5c74d53feaf5a0532e9eccf0c6047e7f2e6fca",
-	"growth_view/Valle del Mar": "56fe98aba7fa48a0fc30bd92d12695967a7583ca22d613c0ea5d3aacc1a8f525",
+	"growth_view/La Presa": "e12c9c8be28a831b2027062250f8caf1a2b08952f59dfc81dbc962daeafe00b7",
+	"growth_view/Foothills Ranch": "61518d41319c08b15482814a45e91674e8ecbd447c3a5245612eabab968f176b",
+	"growth_view/Valle del Mar": "a4730f4fef87dd2498d3130c9161c3f79aa807ff85abb7de2dd14422dbd6ffb0",
 	"growth_batcher/synthetic": "8dcae3a61c329ba42deaede987e93462214ae1def30a8021b45d84d5a1d2e365",
 }
 
