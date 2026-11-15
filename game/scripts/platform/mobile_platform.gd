@@ -23,6 +23,17 @@ static func uses_touch(environment: Dictionary = {}) -> bool:
 	if is_mobile(environment): return true
 	return is_mobile_web(environment)
 
+## Any Web export. Environment keys os_name/features inject readings.
+static func is_web(environment: Dictionary = {}) -> bool:
+	if String(environment.get("os_name",OS.get_name())) == "Web": return true
+	var features: Array = environment.get("features",_running_web_features())
+	return features.has("web")
+
+## iOS keeps applications alive, and a browser tab cannot close itself (the
+## engine stops and leaves a frozen page). Those builds close the city instead.
+static func can_quit_application(environment: Dictionary = {}) -> bool:
+	return not is_ios(environment) and not is_web(environment)
+
 ## A Web export running in a phone or tablet browser.
 static func is_mobile_web(environment: Dictionary = {}) -> bool:
 	var features: Array = environment.get("features",_running_web_features())
@@ -59,6 +70,14 @@ static func configure_file_picker(picker: FileDialog, environment: Dictionary = 
 	# Prefer the OS picker on every display server that provides one.
 	var native_supported := bool(environment.get("native_file_dialog",DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)))
 	picker.use_native_dialog = native_supported
+	if is_web(environment) and not native_supported:
+		# A browser's filesystem root is the engine's virtual one (/dev, /proc,
+		# the game's index.pck); only user:// is the player's own storage.
+		picker.access = FileDialog.ACCESS_USERDATA
+		picker.current_dir = "user://"
+		picker.show_hidden_files = false
+		picker.hidden_files_toggle_enabled = false
+		return
 	if not is_mobile(environment):
 		return
 	# Godot 4.6.1 iOS does not provide FEATURE_NATIVE_DIALOG_FILE. Its user://
@@ -76,10 +95,10 @@ static func configure_file_picker(picker: FileDialog, environment: Dictionary = 
 
 ## Where a desktop city picker first opens: Downloads (shared and downloaded
 ## cities arrive there), then Documents, then home. "" when none exists, which
-## leaves the picker's own default. Mobile pickers are set up by
+## leaves the picker's own default. Mobile and browser pickers are set up by
 ## configure_file_picker instead. Environment key system_dirs injects readings.
 static func desktop_picker_start_dir(environment: Dictionary = {}) -> String:
-	if is_mobile(environment): return ""
+	if is_mobile(environment) or is_web(environment): return ""
 	var candidates: Array = environment.get("system_dirs",[OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS),OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS),OS.get_environment("USERPROFILE" if OS.get_name() == "Windows" else "HOME")])
 	for path: String in candidates:
 		if not path.is_empty() and DirAccess.dir_exists_absolute(path): return path
