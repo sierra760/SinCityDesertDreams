@@ -62,7 +62,7 @@ def validate_product(*, info, entitlements, profile, native, signed,
     if distribution == 'ios':
         require(info.get('MinimumOSVersion') == '17.0', 'Wrong application minimum OS')
     else:
-        require(info.get('LSMinimumSystemVersionByArchitecture') == {'arm64': '12.0', 'x86_64': '12.0'}, 'Wrong application minimum OS by architecture')
+        require(info.get('LSMinimumSystemVersionByArchitecture') == APP_MINIMUM, 'Wrong application minimum OS by architecture')
     if environment == 'Production':
         require(not entitlements.get('get-task-allow', False) and not entitlements.get('com.apple.security.get-task-allow', False), 'Production app must not allow debugging')
     if distribution == 'mac-app-store':
@@ -79,6 +79,11 @@ def validate_product(*, info, entitlements, profile, native, signed,
             value = native.get('minimum_os', {}).get(arch, '')
             require(value in (str(minimum), str(int(minimum)), str(minimum) + '.0'), f'Wrong native minimum OS for {arch}: {value}')
     return errors
+
+
+# Advertised Mac minimums: Godot 4.8's Apple Silicon slice targets macOS 13; the
+# Intel slice and the native libraries target macOS 12.
+APP_MINIMUM = {'arm64': '13.0', 'x86_64': '12.0'}
 
 
 def sections(path):
@@ -111,7 +116,7 @@ def check_source(root=ROOT):
             require(options.get('codesign/entitlements/custom_file', '""') == '""', 'Never point Godot cleanup at a tracked custom entitlement file')
             require(options.get('binary_format/architecture') == '"universal"', 'Mac requires universal architecture')
             for arch in ['arm64', 'x86_64']:
-                require(options.get('application/min_macos_version_' + arch) == '"12.0"', 'Mac plist minimum must match native minimum 12.0')
+                require(options.get('application/min_macos_version_' + arch) == '"%s"' % APP_MINIMUM[arch], f'Mac {arch} plist minimum must be {APP_MINIMUM[arch]} (engine and native minimums)')
         if preset.get('platform') in ['"macOS"', '"iOS"']:
             fragment = json.loads(options.get('application/additional_plist_content', '""'))
             try: info = plistlib.loads(('<plist><dict>' + fragment + '</dict></plist>').encode())

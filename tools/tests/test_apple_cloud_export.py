@@ -55,7 +55,7 @@ class ExportTests(unittest.TestCase):
         self.profile = {'Entitlements': copy.deepcopy(self.ent), 'TeamIdentifier': [TEAM],
                         'ExpirationDate': dt.datetime(2099, 1, 1)}
         self.info = {'CFBundleIdentifier': BUNDLE, 'SCDDCloudKitEnabled': True,
-                     'SCDDCloudKitContainer': CONTAINER, 'LSMinimumSystemVersionByArchitecture': {'arm64': '12.0', 'x86_64': '12.0'}}
+                     'SCDDCloudKitContainer': CONTAINER, 'LSMinimumSystemVersionByArchitecture': {'arm64': '13.0', 'x86_64': '12.0'}}
         self.native = {'architectures': ['arm64', 'x86_64'],
                        'minimum_os': {'arm64': '12.0', 'x86_64': '12.0'}, 'platform': 'MACOS'}
 
@@ -209,6 +209,8 @@ class ExportTests(unittest.TestCase):
     def test_release_rejects_debug_entitlement_and_wrong_app_minimum(self):
         self.assertTrue(self.errors(entitlements=dict(self.ent, **{'get-task-allow': True})))
         self.assertTrue(self.errors(info=dict(self.info, LSMinimumSystemVersionByArchitecture={'arm64': '10.15', 'x86_64': '12.0'})))
+        # Godot 4.8's Apple Silicon slice cannot launch on macOS 12.
+        self.assertTrue(self.errors(info=dict(self.info, LSMinimumSystemVersionByArchitecture={'arm64': '12.0', 'x86_64': '12.0'})))
         self.assertTrue(self.errors(info=dict(self.info, LSMinimumSystemVersionByArchitecture={'arm64': '14.0', 'x86_64': '12.0'})))
 
     def test_store_requires_sandbox_and_development_is_explicit(self):

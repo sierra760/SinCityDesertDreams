@@ -46,6 +46,12 @@ func test_minimum_systems_can_start_the_renderer() -> void:
 		var intel := String(presets.get_value(section + ".options", "application/min_macos_version_x86_64", ""))
 		# The Mobile renderer runs through Vulkan/MoltenVK on Intel Macs.
 		check(intel.naturalnocasecmp_to("10.15") >= 0, "Intel macOS minimum is at least 10.15, not " + intel)
+		# The bundled native libraries (geometry, Lua, sharing, iCloud) are built
+		# for macOS 12, and Godot 4.8's Apple Silicon slice for macOS 13. A lower
+		# advertised minimum installs on systems where the app cannot launch.
+		check(intel.naturalnocasecmp_to("12.0") >= 0, "Intel macOS minimum covers the native libraries (12.0), not " + intel)
+		var silicon := String(presets.get_value(section + ".options", "application/min_macos_version_arm64", ""))
+		check(silicon.naturalnocasecmp_to("13.0") >= 0, "%s Apple Silicon minimum covers the Godot 4.8 engine (13.0), not %s" % [presets.get_value(section, "name", ""), silicon])
 
 
 func test_platform_project_settings() -> void:
