@@ -17,8 +17,13 @@ static func _mask(city: City, cell: Vector2i) -> int:
 
 static func profiles(city: City) -> Dictionary:
 	var crossing := {}
+	var codes := city.building.data
 	for y: int in City.HEIGHT:
 		for x: int in City.WIDTH:
+			# Most cells hold no straight highway: skip them without a call.
+			var code: int = codes[y*City.WIDTH+x]
+			if code!=NetworkShapes.HIGHWAY_NS and code!=NetworkShapes.HIGHWAY_SLOPE_N and code!=NetworkShapes.HIGHWAY_SLOPE_S \
+					and code!=NetworkShapes.HIGHWAY_EW and code!=NetworkShapes.HIGHWAY_SLOPE_W and code!=NetworkShapes.HIGHWAY_SLOPE_E: continue
 			var cell := Vector2i(x,y)
 			var mask := _mask(city,cell)
 			# Temporary flood overlays do not construct permanent bridge decks.

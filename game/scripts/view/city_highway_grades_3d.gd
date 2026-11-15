@@ -12,12 +12,15 @@ static func profiles(city: City, decks: Dictionary) -> Dictionary:
 	var result := {}
 	var blocks := {}
 	var straight := {}
+	var codes := city.building.data
 	for y: int in City.HEIGHT:
 		for x: int in City.WIDTH:
+			var code: int = codes[y*City.WIDTH+x]
+			# NetworkShapes.is_highway, inline: this scan visits every cell.
+			if not ((code>=Buildings.HIGHWAY_FIRST and code<=Buildings.HIGHWAY_LAST) or (code>=Buildings.HIGHWAY_PIECE_FIRST and code<=Buildings.HIGHWAY_PIECE_LAST)): continue
 			var cell := Vector2i(x,y)
-			var code := city.building.atv(cell)
-			if not NetworkShapes.is_highway(code) or NetworkShapes.is_onramp(code) or decks.has(cell): continue
-			if code in range(101,106):
+			if NetworkShapes.is_onramp(code) or decks.has(cell): continue
+			if code>=101 and code<106:
 				var anchor := CityNetworks3D.highway_footprint(city,cell,code)
 				if anchor.x>=0: blocks[anchor]=code
 			else:
@@ -159,23 +162,33 @@ static func _join(city: City, cells: Array[Vector2i], ew: bool, start: int, leng
 		if index<0 or index>=length: continue
 		for corner: Vector3 in CityGeometry3D.ground_corners(city,cell):
 			ceiling=maxf(ceiling,corner.y+CityNetworks3D.HIGHWAY_ELEVATION)
+	# The cells of each longitudinal slice in `cells` order, and each cell's
+	# ground facets, read once instead of at every one of the slice's steps.
+	var slices := {}
+	var facets := {}
+	for cell: Vector2i in cells:
+		var slice := cell.x if ew else cell.y
+		if slice<start or slice>=start+length: continue
+		if not slices.has(slice): slices[slice] = []
+		slices[slice].append(cell)
+		var corners := CityGeometry3D.ground_corners(city,cell)
+		facets[cell] = [corners,CityGeometry3D.uses_nw_se_diagonal(corners)]
 	for step: int in range(1,length*32):
 		var along := start+step/32.0
 		var u := step/float(length*32)
-		var baseline_cell := Vector2i.ZERO
-		for candidate: Vector2i in cells:
-			if (candidate.x if ew else candidate.y)==floori(along): baseline_cell=candidate;break
+		var slice: Array = slices.get(floori(along),[])
+		var baseline_cell: Vector2i = slice[0] if not slice.is_empty() else Vector2i.ZERO
 		var baseline_offset := Vector2(along-baseline_cell.x,.5) if ew else Vector2(.5,along-baseline_cell.y)
 		var baseline := Approaches.height(result[baseline_cell],baseline_offset)
 		var smooth := Approaches.highway_blend(near.x,far.x,baseline,u,near_fixed,far_fixed)
 		# Sample each highway cell's own terrain, including its boundary
 		# facets. Flooring an outer edge selects the neighboring lot instead
 		# and can turn a discontinuous imported bank into an enormous cap.
-		for cell: Vector2i in cells:
-			if (cell.x if ew else cell.y)!=floori(along): continue
+		for cell: Vector2i in slice:
+			var facet: Array = facets[cell]
 			for across_step: int in 5:
 				var offset := Vector2(along-cell.x,across_step/4.0) if ew else Vector2(across_step/4.0,along-cell.y)
-				var required := CityGeometry3D.point_on_ground(city,cell,offset).y+.12
+				var required := CityGeometry3D.point_over_facet(facet[0],facet[1],cell,offset).y+.12
 				if required>smooth:
 					# Bound a clearance bump by the real terrain/bank envelope.
 					# An unconstrained quartic fitted near an endpoint can create
