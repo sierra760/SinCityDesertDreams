@@ -403,7 +403,8 @@ static func load(path: String) -> Dictionary:
 	result["stage"] = stage
 	var generator: Variant = doc.get("generator", {})
 	result["generator"] = generator if typeof(generator) == TYPE_DICTIONARY else {}
-	if result["generator"].get("source") == "real_world":
+	var source: Variant = result["generator"].get("source")
+	if source is String and source == "real_world":
 		result["generator"]["terrain_origin"] = RealWorldManifest.sanitize_origin(generator.get("terrain_origin"))
 	var progress := ExploreModProgress.new()
 	var restored := progress.restore(doc.get("explore_mods", {}))

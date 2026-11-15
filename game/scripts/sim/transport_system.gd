@@ -238,6 +238,10 @@ func load(data: Dictionary) -> void:
 	_unreachable = float(data.get("unreachable", 0.0))
 	_attempted = int(data.get("attempted", 0))
 	_completed = int(data.get("completed", 0))
+	if _attempted > 0 and _completed >= 0 and _completed <= _attempted:
+		# The pass derives the share from these counts. Saved JSON keeps only
+		# about fifteen digits of the float, and zone growth truncates with it.
+		_unreachable = float(_attempted - _completed) / float(_attempted)
 	_cursor = int(data.get("cursor", 0))
 	_jam_cooldown = int(data.get("jam_cooldown", 0))
 

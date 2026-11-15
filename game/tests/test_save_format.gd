@@ -524,3 +524,19 @@ func test_parcel_references_rejected_before_save_replacement() -> void:
 	for ids in [[1],[1.5],[true],[2147483648]]:
 		check_eq(SaveFormat.save(path,city,{"systems":{"agriculture":{"schema":2,"parcel_ids":ids}}}),ERR_INVALID_DATA)
 		check_eq(FileAccess.get_file_as_bytes(path),original)
+
+
+## A shared file is untrusted: a generator record with a source of the wrong
+## kind loads as an ordinary city, without script errors on the way.
+func test_a_generator_source_of_the_wrong_kind_loads_as_ordinary() -> void:
+	var path := DIR.path_join("generator-source.sc2d")
+	check_eq(SaveFormat.save(path, _sample_city(), {}, SaveFormat.STAGE_PLAY, {"source": "generated"}), OK)
+	var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	for value: Variant in [5, [], {}]:
+		doc["generator"]["source"] = value
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(doc))
+		file.close()
+		var result := SaveFormat.load(path)
+		check(bool(result["ok"]), "loads with generator source %s" % str(value))
+		check(not (result["generator"] as Dictionary).has("terrain_origin"), "no real-world origin is read")

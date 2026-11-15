@@ -57,14 +57,15 @@ func _init() -> void:
 
 func setup(ctx: SimContext) -> void:
 	_refresh_visitors(ctx)
-	_refresh_conduction(ctx.city, Rect2i(0, 0, W, H))
 	if ctx.city.restored_layers.has("flags"):
 		# A saved city keeps the service and tower contents it was saved with
 		# until the next scheduled pass; distributing now would use weather the
-		# environment has not restored yet.
+		# environment has not restored yet. Its network flags stay as saved too:
+		# growth between passes leaves them for the next pass to refresh.
 		_restored_stats = ctx.stats
 		_summarize_saved(ctx.city, ctx.stats)
 	else:
+		_refresh_conduction(ctx.city, Rect2i(0, 0, W, H))
 		_restored_stats = null
 		_distribute(ctx)
 

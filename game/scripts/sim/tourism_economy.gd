@@ -92,7 +92,7 @@ static func decode(value: Dictionary, block: Dictionary, month: int) -> Dictiona
 	for field in ["resident_workers","non_tourism_jobs"]:
 		if not TourismState._integer(value.get(field),0,TourismParams.MAX_COUNT): return {"ok":false}
 	if not TourismState._integer(value.get("incoming_allowance"),0,MAX_INCOMING): return {"ok":false}
-	if value.get("profile") != "staffing_20261015": return {"ok":false}
+	if not value.get("profile") is String or value.profile != "staffing_20261015": return {"ok":false}
 	# Feature validation precedes the state installer at both public save
 	# boundaries. Raw source rows are untrusted here, including their keys,
 	# identities and operating flags. Reuse the detached row codec and only

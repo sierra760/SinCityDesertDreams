@@ -108,6 +108,33 @@ func test_reload_on_an_ordinary_day_continues_like_the_running_city() -> void:
 	_check_continuation("La Presa", &"")
 
 
+## Save `days` into a bundled city and compare the reloaded city at once.
+func _check_load_matches(city_name: String, days: int) -> void:
+	var a := _sim_from("res://assets/cities/%s.sc2d" % city_name)
+	for day in days:
+		a.advance_day()
+		if a.budget_review_pending:
+			a.finish_budget_review()
+	var path := DIR.path_join("at-once.sc2d")
+	check(SaveFormat.save(path, a.city, a.snapshot()) == OK, "saves")
+	var b := _sim_from(path)
+	check_eq(_differences(a, b), [], "%s right after a load on day %d" % [city_name, days])
+	a.free()
+	b.free()
+
+
+## The ordinance totals are recomputed on the budget day from that day's
+## population. A load in between shows the figures the city was saved with.
+func test_loaded_ordinance_totals_are_the_saved_ones() -> void:
+	_check_load_matches("Juniper Basin", 24)
+
+
+## Port growth can lay tarmac after the month's water pass. The reloaded city
+## keeps the saved water network flags until the next pass, as a running one does.
+func test_loaded_water_network_flags_are_the_saved_ones() -> void:
+	_check_load_matches("Harbor Palms", 21)
+
+
 func test_loaded_growth_and_density_maps_are_the_saved_ones() -> void:
 	var a := _sim_from("res://assets/cities/Oro Canyon.sc2d")
 	a.advance_days(20)
@@ -216,3 +243,21 @@ func test_legacy_pasture_lifecycle_is_saved_once() -> void:
 		check_eq(restored.stats.jobs,sim.stats.jobs)
 		restored.free()
 	sim.free()
+
+
+## The share of failed commutes scales next month's residential growth with an
+## integer truncation, so it must come back from a save bit for bit. Saved
+## JSON keeps about fifteen digits; the trip counts it came from are exact.
+func test_failed_commute_share_survives_a_save_exactly() -> void:
+	for counts in [[3, 1], [7, 2], [61, 37], [997, 874], [9, 0]]:
+		var running := TransportSystem.new()
+		running._attempted = counts[0]
+		running._completed = counts[1]
+		running._unreachable = float(counts[0] - counts[1]) / float(counts[0])
+		var saved: Dictionary = JSON.parse_string(JSON.stringify(running.save(), "", false))
+		var loaded := TransportSystem.new()
+		loaded.load(saved)
+		check_eq(loaded.unreachable_ratio(), running.unreachable_ratio(), "%d of %d trips failed" % [counts[0] - counts[1], counts[0]])
+	var none := TransportSystem.new()
+	none.load(JSON.parse_string(JSON.stringify(none.save())))
+	check_eq(none.unreachable_ratio(), 0.0, "no trips attempted")

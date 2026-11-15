@@ -112,9 +112,10 @@ func save() -> Dictionary:
 
 
 func load(_data: Dictionary) -> void:
+	# The saved totals stay as the budget day published them: the population
+	# may have moved since, and the next budget day recomputes them.
 	if _ctx != null:
 		_ensure_flags(_ctx.stats)
-		_refresh_totals(_ctx.stats)
 
 
 # ── Rules ────────────────────────────────────────────────────────────────

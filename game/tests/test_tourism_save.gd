@@ -100,6 +100,31 @@ func test_malformed_tourism_is_rejected_structurally() -> void:
 	bad_activity.systems.tourism.activity.rows[0].guest_half_months = -1
 	check_ne(SaveFormat.validate_snapshot(bad_activity), "", "activity count bounds")
 
+## A shared file is untrusted: a version marker or flag of the wrong type is
+## refused with a reason, without script errors on the way.
+func test_wrongly_typed_markers_are_rejected_cleanly() -> void:
+	var ctx := start()
+	ctx.clock.day = 17
+	ctx.system(&"budget").monthly(ctx)
+	var good := snap(ctx)
+	check_eq(SaveFormat.validate_snapshot(good), "")
+	check(not good.systems.budget.tourism_booking.is_empty(), "the fixture has booked a month")
+	for value: Variant in [5, 1.0e18, [], {}]:
+		for feature in ["calendar", "reputation", "staffing", "utilities"]:
+			var bad := good.duplicate(true)
+			bad.systems.tourism.features[feature].profile = value
+			var problem: Variant = SaveFormat.validate_snapshot(bad)
+			check(problem is String and problem != "", "reject %s profile %s" % [feature, str(value)])
+		var booking := good.duplicate(true)
+		booking.systems.budget.tourism_booking.profile = value
+		var booking_problem: Variant = SaveFormat.validate_snapshot(booking)
+		check(booking_problem is String and booking_problem != "", "reject booking profile %s" % str(value))
+	for value: Variant in ["yes", [], {}]:
+		var flag := good.duplicate(true)
+		flag.budget_review_pending = value
+		var flag_problem: Variant = SaveFormat.validate_snapshot(flag)
+		check(flag_problem is String and flag_problem != "", "reject review flag %s" % str(value))
+
 func test_financial_fields_are_bounded_integral_and_agree() -> void:
 	var ctx := start()
 	ctx.system(&"budget").monthly(ctx)
