@@ -53,8 +53,8 @@ func rebuild(_city: City, chunks: Array[Dictionary], networks: Dictionary, revis
 			var cell: Vector2i = region.cell
 			if not _water.has(cell): _water[cell] = []
 			_water[cell].append(region.duplicate(true))
-	highest = maxf(highest,_retained_faces(Vector2i(-1,0),networks.get("physical_floor_faces",PackedVector3Array()),ExploreActorProfile.FLOOR))
-	highest = maxf(highest,_retained_faces(Vector2i(-1,1),networks.get("physical_obstacle_faces",PackedVector3Array()),ExploreActorProfile.OBSTACLE))
+	highest = maxf(highest,_retained_segments(Vector2i(-1,0),networks.get("physical_floor_faces",PackedVector3Array()),ExploreActorProfile.FLOOR))
+	highest = maxf(highest,_retained_segments(Vector2i(-1,1),networks.get("physical_obstacle_faces",PackedVector3Array()),ExploreActorProfile.OBSTACLE))
 	var boxes: Array = networks.get("physical_boxes",[])
 	for index: int in boxes.size():
 		var record: Dictionary = boxes[index]
@@ -86,10 +86,72 @@ func rebuild(_city: City, chunks: Array[Dictionary], networks: Dictionary, revis
 
 func _remove_retained(key: Vector2i) -> void:
 	if not _retained.has(key): return
-	var body: Node = _retained[key].body
-	remove_child(body)
-	body.free()
+	var record: Dictionary = _retained[key]
+	for part: Dictionary in record.get("parts",[{"body":record.body}]):
+		var body: Node = part.body
+		remove_child(body)
+		body.free()
 	_retained.erase(key)
+
+## The city-wide network surfaces are one long triangle list in a stable
+## order, and an edit changes only a short stretch of it. They are held as
+## consecutive whole-triangle segments, each its own concave shape. A rebuild
+## keeps every leading and trailing segment whose triangles are unchanged and
+## builds shapes only for the changed stretch between them, instead of the
+## whole city's surface. The union of the segments is always exactly `points`.
+const SEGMENT_POINTS := 98304
+
+func _retained_segments(key: Vector2i, points: PackedVector3Array, layer: int) -> float:
+	if points.is_empty(): return 0.0
+	_used[key] = true
+	var retained: Dictionary = _retained.get(key,{})
+	if not retained.is_empty() and retained.points==points: return retained.top
+	# Parts record their stretch of the previous list as start and size; the
+	# list itself is the retained (copy-on-write) array, not per-part copies.
+	var previous: PackedVector3Array = retained.get("points",PackedVector3Array())
+	var parts: Array = retained.get("parts",[])
+	var front := 0
+	var front_points := 0
+	while front < parts.size():
+		var part: Dictionary = parts[front]
+		if front_points+part.size > points.size() or points.slice(front_points,front_points+part.size) != previous.slice(part.start,part.start+part.size): break
+		front_points += part.size
+		front += 1
+	var back := 0
+	var back_points := 0
+	while back < parts.size()-front:
+		var part: Dictionary = parts[parts.size()-1-back]
+		var end := points.size()-back_points
+		if front_points+back_points+part.size > points.size() or points.slice(end-part.size,end) != previous.slice(part.start,part.start+part.size): break
+		back_points += part.size
+		back += 1
+	# Repeated small edits leave short segments; past twice the ideal count
+	# the whole list is split afresh.
+	var middle_size := points.size()-front_points-back_points
+	if front+back+ceili(float(middle_size)/SEGMENT_POINTS) > 2*ceili(float(points.size())/SEGMENT_POINTS)+4:
+		front = 0
+		back = 0
+		front_points = 0
+		back_points = 0
+		middle_size = points.size()
+	for index: int in range(front,parts.size()-back):
+		remove_child(parts[index].body)
+		parts[index].body.free()
+	var result: Array = parts.slice(0,front)
+	for start: int in range(front_points,front_points+middle_size,SEGMENT_POINTS):
+		var size := mini(SEGMENT_POINTS,front_points+middle_size-start)
+		var top := _faces(points.slice(start,start+size),layer)
+		result.append({"start":start,"size":size,"top":top,"body":get_child(get_child_count()-1)})
+	# Trailing parts keep their triangles; only their place in the list moves.
+	var shift := points.size()-previous.size()
+	for part: Dictionary in parts.slice(parts.size()-back):
+		var moved := part.duplicate()
+		moved.start += shift
+		result.append(moved)
+	var highest := 0.0
+	for part: Dictionary in result: highest = maxf(highest,part.top)
+	_retained[key] = {"points":points.duplicate(),"top":highest,"body":result[0].body,"parts":result}
+	return highest
 
 func _retained_faces(key: Vector2i, points: PackedVector3Array, layer: int) -> float:
 	if points.is_empty(): return 0.0

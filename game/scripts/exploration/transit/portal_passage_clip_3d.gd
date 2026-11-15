@@ -8,11 +8,33 @@ extends RefCounted
 
 static func triangle(a: Vector3, b: Vector3, c: Vector3, passage: Dictionary) -> PackedVector3Array:
 	var inverse: Transform3D = passage.inverse
-	var remaining: Array[Vector3] = [inverse*a,inverse*b,inverse*c]
+	var p0 := inverse*a
+	var p1 := inverse*b
+	var p2 := inverse*c
 	var bounds: AABB = passage.bounds
 	var planes: Array[Plane] = [Plane(Vector3.RIGHT,bounds.end.x),Plane(Vector3.LEFT,-bounds.position.x),
 		Plane(Vector3.UP,bounds.end.y),Plane(Vector3.DOWN,-bounds.position.y),
 		Plane(Vector3.BACK,bounds.end.z),Plane(Vector3.FORWARD,-bounds.position.z)]
+	# Most triangles are strictly inside some planes and strictly beyond one,
+	# or wholly inside the opening. The general clip leaves both cases
+	# unsplit, so they are answered directly with the same arithmetic.
+	for plane: Plane in planes:
+		var d0 := plane.distance_to(p0)
+		var d1 := plane.distance_to(p1)
+		var d2 := plane.distance_to(p2)
+		if d0<0.0 and d1<0.0 and d2<0.0: continue
+		if d0>0.0 and d1>0.0 and d2>0.0:
+			var to: Transform3D = passage.at
+			var x: Vector3 = to*p0
+			var y: Vector3 = to*p1
+			var z: Vector3 = to*p2
+			if (y-x).cross(z-x).length_squared()>1e-14: return PackedVector3Array([x,y,z])
+			return PackedVector3Array()
+		return _clip(p0,p1,p2,planes,passage)
+	return PackedVector3Array()
+
+static func _clip(p0: Vector3, p1: Vector3, p2: Vector3, planes: Array[Plane], passage: Dictionary) -> PackedVector3Array:
+	var remaining: Array[Vector3] = [p0,p1,p2]
 	var outside: Array = []
 	for plane: Plane in planes:
 		if remaining.is_empty(): break

@@ -127,14 +127,25 @@ static func detail_radius(kind: StringName, camera: Camera3D, selected: bool, br
 ## Test its oriented envelope against each camera plane, keeping the existing
 ## distance hysteresis and pool caps independent of this visibility decision.
 func _body_in_frustum(state: Dictionary, frustum: Array[Plane]) -> bool:
-	var bounds := CityTrafficCatalog.visual_bounds(StringName(state.kind))
-	var basis := Basis(Vector3.UP,float(state.yaw))
-	var center: Vector3=state.position+basis*bounds.get_center()
+	return body_in_frustum(StringName(state.kind),state.position,float(state.yaw),frustum)
+
+static func body_in_frustum(kind: StringName, position: Vector3, yaw: float, frustum: Array[Plane]) -> bool:
+	var bounds := CityTrafficCatalog.visual_bounds(kind)
+	var basis := Basis(Vector3.UP,yaw)
+	var center: Vector3=position+basis*bounds.get_center()
 	var half := bounds.size*.5
 	for plane in frustum:
 		var reach := absf(plane.normal.dot(basis.x))*half.x+absf(plane.normal.dot(basis.y))*half.y+absf(plane.normal.dot(basis.z))*half.z
 		if plane.distance_to(center)>reach: return false
 	return true
+
+## False only where update() would reject the state for either hysteresis
+## radius: beyond the selected (larger) radius, or with its body outside the
+## frustum. Owners may skip building such states; the selection is unchanged.
+static func may_select(kind: StringName, position: Vector3, yaw: float, camera: Camera3D, frustum: Array[Plane], selected_radius: float) -> bool:
+	var distance: float=camera.global_position.distance_squared_to(position)
+	var depth := sqrt(distance) if String(kind)=="pedestrian" else maxf(0.0,-camera.to_local(position).z)
+	return depth<=selected_radius and body_in_frustum(kind,position,yaw,frustum)
 
 func _key(state: Dictionary) -> String:
 	return String(state.kind)+":"+str(posmod(int(state.variant),16) if String(state.kind)=="pedestrian" else 0)
@@ -166,3 +177,6 @@ func debug_state() -> Dictionary:
 	for visual: ExploreActorVisual in _selected.values():
 		if visual.has_meta("nearby_pedestrian"): rigs+=1
 	return {"detailed_count":_selected.size(),"pedestrian_rigs":rigs,"allocated":_pool.size(),"created":_created,"reused":_reused,"owner_updates":_updates,"ids":_selected.keys().duplicate()}
+## The detail ids currently shown, for owners that index their own records.
+func selected_ids() -> Array:
+	return _selected.keys()

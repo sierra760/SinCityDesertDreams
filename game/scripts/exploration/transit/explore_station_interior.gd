@@ -32,9 +32,7 @@ static func _material(key: String) -> StandardMaterial3D:
 
 ## Append the collision triangles of a box to `faces`.
 static func add_solid_box(faces: PackedVector3Array, at: Transform3D, center: Vector3, size: Vector3) -> void:
-	var box := BoxMesh.new()
-	box.size = size
-	for vertex: Vector3 in box.get_faces(): faces.append(at*(center+vertex))
+	for vertex: Vector3 in ExploreTransitWorld3D.box_faces(size): faces.append(at*(center+vertex))
 
 ## Add flat unshaded station lettering under `parent` and record its text in
 ## the parent's "station_signs" metadata.

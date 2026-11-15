@@ -16,6 +16,9 @@ var network: ExploreTransitNetwork
 var route_data: Dictionary = {}
 var supports: Array[Dictionary] = []
 var _hidden: Array[Dictionary] = []
+## The view's static batches were rebuilt around hidden station models or
+## opened portal meshes and still show that; otherwise they match the city.
+var _batches_cut := false
 var _terrain: Array[Dictionary] = []
 var _portal_openings: Dictionary = {}
 var _portal_passages: Dictionary = {}
@@ -74,7 +77,8 @@ func build(path: Dictionary) -> void:
 		clear()
 		route_data = path
 		return
-	# _apply_cutouts always rebuilds the view batches, and re-projects physics
+	# _apply_cutouts rebuilds the view batches when this route hides a station
+	# or opens a portal, or they were cut for an earlier route, and re-projects physics
 	# whenever this route cuts a station or portal. Restoring either from the
 	# previous route first would only be replaced again with the same result.
 	var profiles := {}
@@ -769,14 +773,46 @@ func _access_passage(from: Vector3, to: Vector3, stairwell_space: Dictionary = {
 	ShellFinish.finish_passage(self,at,face_start)
 	supports.append({"at":at,"bounds":AABB(Vector3(-.10,-.003,-length*.5),Vector3(.20,.25,length)),"floor":0.0})
 
+## The triangles BoxMesh.get_faces() returns for `size`. Each primitive mesh
+## creates and frees a renderer mesh to answer get_faces() (about a quarter of
+## a millisecond with a GPU), and a route emits thousands of boxes of a few
+## dozen sizes, so each size's faces are asked for once and reused.
+static var _box_faces: Dictionary = {}
+static var _cylinder_faces: Dictionary = {}
+const FACE_CACHE_LIMIT := 4096
+
+static func box_faces(size: Vector3) -> PackedVector3Array:
+	var faces: Variant = _box_faces.get(size)
+	if faces == null:
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		faces = mesh.get_faces()
+		if _box_faces.size() >= FACE_CACHE_LIMIT: _box_faces.clear()
+		_box_faces[size] = faces
+	return faces
+
+## The triangles of a CylinderMesh with equal top and bottom radius.
+static func cylinder_faces(radius: float, height: float, radial_segments: int, rings: int) -> PackedVector3Array:
+	var key := [radius,height,radial_segments,rings]
+	var faces: Variant = _cylinder_faces.get(key)
+	if faces == null:
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = radius
+		cylinder.bottom_radius = radius
+		cylinder.height = height
+		cylinder.radial_segments = radial_segments
+		cylinder.rings = rings
+		faces = cylinder.get_faces()
+		if _cylinder_faces.size() >= FACE_CACHE_LIMIT: _cylinder_faces.clear()
+		_cylinder_faces[key] = faces
+	return faces
+
 ## Add a box of `size` centered at `center` in `at` space to the flat-colored
 ## shell; a `solid` box also blocks movement. A running box (`open_ends`)
 ## omits its two Z end caps: those planes are shared with the adjoining
 ## half-edge, whose own geometry continues the surface.
 func add_box(at: Transform3D, center: Vector3, size: Vector3, color: Color, solid: bool, open_ends := false) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var faces := mesh.get_faces()
+	var faces := box_faces(size)
 	for i: int in range(0,faces.size(),3):
 		if open_ends:
 			var normal := (faces[i+2]-faces[i]).cross(faces[i+1]-faces[i])
@@ -790,14 +826,8 @@ func add_box(at: Transform3D, center: Vector3, size: Vector3, color: Color, soli
 ## A brass handrail from `from` to `to` in `at` space, both visible and solid.
 func _rail(at: Transform3D, from: Vector3, to: Vector3, radius := .0016) -> void:
 	var delta := to-from
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius=radius
-	cylinder.bottom_radius=radius
-	cylinder.height=delta.length()
-	cylinder.radial_segments=20
-	cylinder.rings=1
 	var along := Basis(Quaternion(Vector3.UP,delta.normalized()))
-	for point: Vector3 in cylinder.get_faces():
+	for point: Vector3 in cylinder_faces(radius,delta.length(),20,1):
 		var placed: Vector3=at*((from+to)*.5+along*point)
 		_faces.append(placed)
 		_colors.append(ShellFinish.BRASS)
@@ -806,18 +836,22 @@ func _rail(at: Transform3D, from: Vector3, to: Vector3, radius := .0016) -> void
 ## Cut a passage volume out of the shell triangles added since `face_start`
 ## and `physical_start`, keeping each visible triangle's color.
 func _clip_shell(face_start: int, physical_start: int, passage: Dictionary) -> void:
-	var visible: PackedVector3Array = _faces.slice(0,face_start)
-	var colors: PackedColorArray = _colors.slice(0,face_start)
+	# Only the triangles since the start are rewritten; earlier ones stay put.
+	var visible := PackedVector3Array()
+	var colors := PackedColorArray()
 	for triangle: int in range(face_start,_faces.size(),3):
 		var clipped := PassageClip.triangle(_faces[triangle],_faces[triangle+1],_faces[triangle+2],passage)
 		visible.append_array(clipped)
 		for vertex: int in clipped.size(): colors.append(_colors[triangle])
-	_faces=visible
-	_colors=colors
-	var physical: PackedVector3Array = _physical.slice(0,physical_start)
+	_faces.resize(face_start)
+	_faces.append_array(visible)
+	_colors.resize(face_start)
+	_colors.append_array(colors)
+	var physical := PackedVector3Array()
 	for triangle: int in range(physical_start,_physical.size(),3):
 		physical.append_array(PassageClip.triangle(_physical[triangle],_physical[triangle+1],_physical[triangle+2],passage))
-	_physical=physical
+	_physical.resize(physical_start)
+	_physical.append_array(physical)
 
 ## Number of flat-colored shell vertices so far; a start index for take_shell().
 func shell_face_count() -> int:
@@ -902,17 +936,24 @@ func _index_supports() -> void:
 func _apply_cutouts(cuts: Dictionary) -> void:
 	# Remove physical station shells only for prepared service stations. Query
 	# proxies and city layers are left untouched.
-	view.mesh_batches.clear()
+	var hiding: Array[Node3D] = []
 	for model: Node3D in view.buildings.get_children():
 		for station: Dictionary in active_stations:
 			# A rail hall stays exactly as the city shows it; only a subway
 			# entrance is replaced so its shaft can be excavated and worked.
-			if bool(station.subway) and model.get_meta("cell",Vector2i(-1,-1)) == station.anchor:
-				_hidden.append({"node":weakref(model),"visible":model.visible})
-				model.hide()
-				_hide_shells(model)
-	if not _portal_openings.is_empty(): _open_portal_meshes(view.networks)
-	view.mesh_batches.rebuild([view.buildings,view.networks])
+			if bool(station.subway) and model.get_meta("cell",Vector2i(-1,-1)) == station.anchor: hiding.append(model)
+	# A route that hides nothing and opens no portal leaves the batches as
+	# the city built them; rebuilding them would reproduce the same batches.
+	if not hiding.is_empty() or not _portal_openings.is_empty() or _batches_cut:
+		view.mesh_batches.clear()
+		for model: Node3D in hiding:
+			_hidden.append({"node":weakref(model),"visible":model.visible})
+			model.hide()
+			_hide_shells(model)
+		var opened := _terrain.size()
+		if not _portal_openings.is_empty(): _open_portal_meshes(view.networks)
+		view.mesh_batches.rebuild([view.buildings,view.networks])
+		_batches_cut = not hiding.is_empty() or _terrain.size() > opened
 	if cuts.is_empty() and _portal_openings.is_empty(): return
 	var snapshot := view.traversal_snapshot()
 	var terrain_meshes := view.terrain_meshes()
@@ -1018,8 +1059,24 @@ func _filter_portal_faces(faces: PackedVector3Array) -> PackedVector3Array:
 	if _portal_openings.is_empty(): return faces
 	var out := PackedVector3Array()
 	for i in range(0,faces.size(),3):
-		out.append_array(_cut_portal_triangle(faces[i],faces[i+1],faces[i+2]))
+		var a := faces[i]
+		var b := faces[i+1]
+		var c := faces[i+2]
+		# Outside every portal cell _cut_portal_triangle returns the triangle.
+		var midpoint := (a+b+c)/3.0
+		if not _portal_openings.has(Vector2i(floori(midpoint.x),floori(midpoint.z))):
+			out.append(a)
+			out.append(b)
+			out.append(c)
+		else: out.append_array(_cut_portal_triangle(a,b,c))
 	return out
+
+## Whether `bounds` (world space, with a margin) meets any portal cell.
+func _meets_portal_cell(bounds: AABB) -> bool:
+	var area := Rect2(bounds.position.x-.05,bounds.position.z-.05,bounds.size.x+.1,bounds.size.z+.1)
+	for cell: Vector2i in _portal_openings:
+		if area.intersects(Rect2(Vector2(cell),Vector2.ONE),true): return true
+	return false
 
 func _cut_portal_triangle(a: Vector3, b: Vector3, c: Vector3) -> PackedVector3Array:
 	if _is_portal_recess(a,b,c): return PackedVector3Array()
@@ -1033,7 +1090,9 @@ func _cut_portal_triangle(a: Vector3, b: Vector3, c: Vector3) -> PackedVector3Ar
 	return result
 
 func _open_portal_meshes(node: Node) -> void:
-	if node is MeshInstance3D and node.mesh is ArrayMesh:
+	# A triangle changes only when its midpoint lies in a portal cell, so a
+	# mesh whose bounds meet no portal cell is left exactly as it is.
+	if node is MeshInstance3D and node.mesh is ArrayMesh and _meets_portal_cell(node.global_transform*node.mesh.get_aabb()):
 		var faces := PackedVector3Array()
 		var colors := PackedColorArray()
 		var removed := false
@@ -1114,7 +1173,9 @@ func clear(restore_physics: bool = true, restore_batches: bool = true) -> void:
 	elevators.clear()
 	route_data = {}
 	if had_geometry and is_instance_valid(view) and is_instance_valid(traversal):
-		if restore_batches: view.mesh_batches.rebuild([view.buildings,view.networks])
+		if restore_batches and _batches_cut:
+			view.mesh_batches.rebuild([view.buildings,view.networks])
+			_batches_cut = false
 		if restore_physics:
 			var snapshot := view.traversal_snapshot()
 			traversal.rebuild(view.city,snapshot.chunks,snapshot.networks,snapshot.revision)

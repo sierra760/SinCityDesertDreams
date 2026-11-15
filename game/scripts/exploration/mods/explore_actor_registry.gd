@@ -101,8 +101,8 @@ func _spawn(command: Dictionary) -> Dictionary:
 	var shared_count := 0
 	for record in traffic.actors:
 		if (record.type == &"pedestrian") == (kind == &"pedestrian"): shared_count += 1
-	if shared_count >= (512 if kind == &"pedestrian" else 384): return completion(command,"quota_exceeded")
-	var position := ExploreWorldQueries.point(options.get("position",queries.player))
+	var budget_full := shared_count >= (512 if kind == &"pedestrian" else 384)
+	var position := ExploreWorldQueries.point(options.position if options.has("position") else queries.player_anchor(kind,CityTrafficCatalog.domain(kind)))
 	if not position.is_finite(): return completion(command,"no_route")
 	var cell := Vector2i(floori(position.x),floori(position.z))
 	var domain := CityTrafficCatalog.domain(kind)
@@ -114,6 +114,8 @@ func _spawn(command: Dictionary) -> Dictionary:
 	if not variant is int or variant < 0 or variant >= 16: return completion(command,"invalid_argument")
 	var record: Dictionary = {}
 	if kind == &"pedestrian" and bool(options.get("near_player",false)):
+		if budget_full and not _make_room(kind): return completion(command,"quota_exceeded")
+		budget_full = false
 		var admitted := _nearby_pedestrian(owner,cell,position,variant)
 		if admitted.code != "ok": return completion(command,admitted.code)
 		record = admitted.record
@@ -136,6 +138,7 @@ func _spawn(command: Dictionary) -> Dictionary:
 	if record.is_empty():
 		if domain != &"air" and not queries.supported(cell,kind,domain): return completion(command,"no_route")
 		if domain != &"air" and absf(queries.route_point(cell,kind,domain).y-position.y) > .15: return completion(command,"no_route")
+		if budget_full and not _make_room(kind): return completion(command,"quota_exceeded")
 		record = traffic.owned_spawn(owner,kind,cell,variant,position,queries.traversal)
 	if record.is_empty(): return completion(command,"no_route")
 	_serial += 1
@@ -144,6 +147,13 @@ func _spawn(command: Dictionary) -> Dictionary:
 	record["mod_enterable"] = bool(options.get("enterable",false))
 	_actors[id] = {"owner":owner,"key":String(options.get("key","")),"record":record,"revision":traffic.graph.revision}
 	return completion(command,"ok",{"id":id,"position":ExploreWorldQueries.copied_point(traffic.actor_pose(record).origin,traffic.graph.revision)})
+
+## A full ambient crowd gives up its furthest member; scripted actors are
+## never displaced, so the shared budget still bounds them. Called only once a
+## spawn's own arguments and position have been accepted, so a refused spawn
+## never removes anyone.
+func _make_room(kind: StringName) -> bool:
+	return traffic.make_room(kind == &"pedestrian",ExploreWorldQueries.point(queries.player))
 
 func _nearby_pedestrian(owner: String, anchor: Vector2i, position: Vector3, variant: int) -> Dictionary:
 	# Traverse only supported graph connections. Occupied cells remain traversable;
