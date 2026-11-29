@@ -43,7 +43,7 @@ window/handheld/orientation=6
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/apple_share/plugin.cfg", "res://addons/apple_cloud/plugin.cfg", "res://addons/scdd_geometry/plugin.cfg", "res://addons/scdd_explore_lua/plugin.cfg")
+enabled=PackedStringArray("res://addons/apple_share/plugin.cfg", "res://addons/apple_cloud/plugin.cfg", "res://addons/scdd_geometry/plugin.cfg", "res://addons/scdd_explore_lua/plugin.cfg", "res://addons/scdd_qr/plugin.cfg")
 
 [rendering]
 

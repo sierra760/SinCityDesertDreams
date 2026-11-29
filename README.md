@@ -34,7 +34,7 @@ The current version is 0.7. It is an early release; expect rough edges.
 | Platform | Package | Notes |
 | --- | --- | --- |
 | macOS 13 or later on Apple silicon, macOS 12 or later on Intel | `.dmg`, universal (Apple silicon and Intel) | Drag the app to Applications. If macOS says it can't verify the app, open **System Settings → Privacy & Security** and choose **Open Anyway**. |
-| Windows 10/11, 64-bit (x64) | `.zip` holding the `.exe` and two `.dll` files | Unzip everything into one folder and run the `.exe`. The game data is built into the `.exe`. Keep `SCDDGeometry.windows.x86_64.dll` and `SCDDExploreLua.windows.x86_64.dll` beside it: without them the game still starts, but it uses slower fallback code and Explore missions do not run. If SmartScreen appears, choose **More info → Run anyway**. A GPU with Vulkan support is recommended. |
+| Windows 10/11, 64-bit (x64) | `.zip` holding the `.exe` and three `.dll` files | Unzip everything into one folder and run the `.exe`. The game data is built into the `.exe`. Keep `SCDDGeometry.windows.x86_64.dll`, `SCDDExploreLua.windows.x86_64.dll` and `SCDDQr.windows.x86_64.dll` beside it: without them the game still starts, but it uses slower fallback code, Explore missions do not run and QR codes cannot be read. If SmartScreen appears, choose **More info → Run anyway**. A GPU with Vulkan support is recommended. |
 
 The game works offline. It has no game accounts, telemetry, ads or in-app
 purchases. Saves and settings stay on your device. Optional **iCloud saves**
@@ -186,7 +186,9 @@ godot --path game
 
 Prebuilt native libraries are included under `game/addons/*/bin`. The geometry
 kernel and the Lua runtime for Explore missions cover macOS, iOS and Windows
-x64. City sharing and cloud saves are Apple-only. On other platforms the
+x64. The QR code reader the VR headset uses to join a Build device (quirc,
+`native/qr-scan`) covers macOS, Windows x64 and Android arm64. City sharing
+and cloud saves are Apple-only. On other platforms the
 geometry falls back to equivalent GDScript, and Explore missions do not run.
 
 ## Development

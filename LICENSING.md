@@ -107,6 +107,12 @@ Lua.org, PUC-Rio, under the MIT license. The full permission notice is in
 `native/explore-lua/LUA-LICENSE.txt` and is bundled as
 `game/addons/scdd_explore_lua/LUA-LICENSE.txt`.
 
+The VR headset reads QR codes with the upstream quirc 1.2 library, Copyright
+(C) 2010-2012 Daniel Beer, under the ISC license. Its unmodified sources are in
+`native/qr-scan/vendor/quirc/`; the full permission notice is in
+`native/qr-scan/QUIRC-LICENSE.txt` and is bundled as
+`game/addons/scdd_qr/QUIRC-LICENSE.txt`.
+
 Third-party material retains its existing licenses and notices. In particular,
 the bundled BioRhyme, BioRhyme Expanded, Atomic Age and Overpass fonts retain their SIL
 Open Font License notices, and Fontdiner Swanky its Apache License 2.0 notice,
