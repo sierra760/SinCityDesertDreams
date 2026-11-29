@@ -14,6 +14,14 @@ extends RefCounted
 ## The simulation hold Explore keeps from entry until return.
 const HOLD := &"explore"
 
+## Explore ended and Build was restored; `message` says why when Explore
+## ended itself (empty when the player chose to leave).
+signal left(message: String)
+
+## Show "Explore Ended" with the reason after Explore ends itself. The VR
+## companion shows the reason in its lobby instead.
+var show_exit_notice := true
+
 var _host: GameHost
 ## The Build camera, tool and presentation saved on entering Explore.
 var _snapshot: Dictionary = {}
@@ -37,6 +45,14 @@ func enter() -> bool:
 	if not can_enter():
 		return false
 	return _request_start(false)
+
+
+## Enter Explore at a start chosen elsewhere (the VR companion's host picks
+## the current view or the Mayor's House), without asking.
+func enter_at(at_house: bool, loading: bool = false) -> bool:
+	if not can_enter(): return false
+	_choice_token += 1
+	return _start(at_house,loading)
 
 
 ## Enter Explore behind the loading screen.
@@ -134,7 +150,8 @@ func leave() -> void:
 	host.menu_bar.set_checked(&"overlay",true,host.presentation.get_overlay())
 	# Explore ended itself (the route became unsafe or no safe ground remains):
 	# tell the player why once Build is restored.
-	if not exit_message.is_empty(): host.notices.show("Explore Ended", exit_message)
+	if not exit_message.is_empty() and show_exit_notice: host.notices.show("Explore Ended", exit_message)
+	left.emit(exit_message)
 
 
 ## Leave Explore if needed and release its actors and world.

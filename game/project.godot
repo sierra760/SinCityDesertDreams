@@ -40,10 +40,11 @@ window/size/viewport_width=1280
 window/size/viewport_height=800
 window/energy_saving/keep_screen_on=false
 window/handheld/orientation=6
+window/handheld/orientation.vr=0
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/apple_share/plugin.cfg", "res://addons/apple_cloud/plugin.cfg", "res://addons/scdd_geometry/plugin.cfg", "res://addons/scdd_explore_lua/plugin.cfg", "res://addons/scdd_qr/plugin.cfg")
+enabled=PackedStringArray("res://addons/apple_share/plugin.cfg", "res://addons/apple_cloud/plugin.cfg", "res://addons/scdd_geometry/plugin.cfg", "res://addons/scdd_explore_lua/plugin.cfg", "res://addons/scdd_quest/plugin.cfg", "res://addons/scdd_qr/plugin.cfg")
 
 [rendering]
 
@@ -51,7 +52,21 @@ textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 gl_compatibility/item_buffer_size=262144
+driver/threads/thread_model.vr=2
 
 [sincity]
 
 privacy/policy_url="https://github.com/sierra760/SinCityDesertDreams/blob/main/game/legal/PRIVACY.txt"
+
+[xr]
+
+openxr/form_factor=0
+openxr/view_configuration=1
+openxr/reference_space=2
+openxr/foveation_level=2
+openxr/foveation_dynamic=true
+openxr/submit_depth_buffer=true
+openxr/startup_alert=false
+shaders/enabled=true
+openxr/enabled.vr=true
+openxr/extensions/frame_synthesis.vr=true

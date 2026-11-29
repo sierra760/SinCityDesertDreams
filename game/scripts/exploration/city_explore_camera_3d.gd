@@ -388,6 +388,19 @@ func _sweep_camera_move(old_position: Vector3, proposed: Vector3) -> Vector3:
 			high = middle
 	return old_position + motion * maxf(0.0, low - .001)
 
+## Whether a camera sphere at `position` is clear of the world, the followed
+## actor excluded. The headset view uses this to keep the eye out of walls.
+func point_clear(position: Vector3) -> bool:
+	return is_inside_tree() and _point_clear(position)
+
+## The furthest camera-clear point moving from `from` toward `to`.
+func clear_move(from: Vector3, to: Vector3) -> Vector3:
+	return _sweep_camera_move(from,to) if is_inside_tree() else from
+
+## The carriage pose set by set_cabin, while a cabin view is active.
+func cabin_transform() -> Transform3D:
+	return _cabin_at
+
 func _point_clear(position: Vector3) -> bool:
 	if not position.is_finite():
 		return false

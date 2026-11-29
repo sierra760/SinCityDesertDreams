@@ -28,6 +28,8 @@ func build(plan: Dictionary, seed_value: int) -> void:
 	_rng.seed = seed_value
 	_seed_value = seed_value
 	_budget = clampi(int(plan.get("patron_count",3 if plan.key == ResortThemes.STORE_KEY else 16)),0,16)
+	# A headset draws half the visitors (XrSession.crowd_share).
+	_budget = ceili(_budget*XrSession.crowd_share)
 	var bounds: AABB = plan.bounds
 	_floor = Rect2(Vector2(bounds.position.x,bounds.position.z),Vector2(bounds.size.x,bounds.size.z)).grow(-.035)
 	# Visitors stay on the casino floor; the vestibule is kept for arrivals.

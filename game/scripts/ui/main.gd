@@ -52,6 +52,9 @@ var prefs: PreferencesController
 var window_manager: WindowManager
 var notices: NoticeQueue
 var explore_switch: ExploreModeSwitch
+## Hosts this city for a VR headset; created the first time Explore in VR opens.
+var companion_link: CompanionLinkHost
+var companion_marker: CompanionExplorerMarker
 
 var modal_layer: CanvasLayer
 var loading_screen: GameLoadingScreen
@@ -82,6 +85,8 @@ var casino_overlay: CasinoTableOverlay
 ## Music, interface sounds and effects.
 var audio: GameAudio
 var _casino_hid_hud := false
+## The VR Explore companion when this run is one (see VrCompanion); null otherwise.
+var companion: VrCompanion
 var _mod_dialogue: ConstructionChoiceDialog
 
 ## The selected tool, or NO_TOOL.
@@ -174,6 +179,8 @@ func _ready() -> void:
 	_previous_auto_accept_quit = get_tree().auto_accept_quit
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(files.quit_game)
+	# A companion launched beside another copy of the game keeps its own settings.
+	if XrSession.is_companion(): preferences_path = XrSession.user_arg("--vr-prefs=", preferences_path)
 	preferences = Platform.read_view_preferences(preferences_path)
 	controls.configure(preferences.get("control_bindings",{}))
 	display_layout = DisplayLayout.new()
@@ -272,7 +279,8 @@ func _ready() -> void:
 	shell.apply_popups(modal_layer)
 	shell.apply_metrics(display_layout.metrics)
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
-	_show_title()
+	if XrSession.is_companion(): start_companion()
+	else: _show_title()
 
 
 func _build_chrome() -> void:
@@ -373,6 +381,24 @@ func _connect_presentation() -> void:
 		menu_bar.set_checked(&"underground", mode == CityPresentationController.ViewMode.UNDERGROUND)
 		query_panel.underground_view = mode == CityPresentationController.ViewMode.UNDERGROUND
 		if query_panel.is_open() and sim.city != null: query_panel.show_tile(sim.city, sim, query_panel.tile))
+
+
+# ── VR companion ─────────────────────────────────────────────────────────
+
+## Run as the VR Explore companion: a lobby instead of the title screen, and
+## no Build interface, simulation clock or saving. `link` replaces the
+## network client and `options` the headset camera, QR reader and launch
+## arguments (tests use stand-ins).
+func start_companion(link: Node = null, options: Dictionary = {}) -> VrCompanion:
+	if companion != null: return companion
+	companion = VrCompanion.new(self)
+	add_child(companion)
+	companion.start(link, options)
+	return companion
+
+
+func is_companion_session() -> bool:
+	return companion != null
 
 
 func _show_title() -> void:
@@ -484,6 +510,7 @@ func explore_progress_snapshot() -> Dictionary:
 
 ## Write the annual backup. Only a founded city has one.
 func autosave() -> Error:
+	if is_companion_session(): return ERR_UNAVAILABLE
 	if sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
 	if stage != Stage.PLAY:
 		return ERR_UNAVAILABLE
@@ -509,6 +536,7 @@ static func application_can_quit(os_name: String) -> bool:
 ## Only a real move to the background, where the process may be ended, plays
 ## the round out; that call may follow a focus loss that already suspended.
 func suspend_for_background(recovery_path: String = "", resolve_round: bool = true) -> Error:
+	if is_companion_session(): return ERR_UNAVAILABLE
 	if sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
 	if _help_sources_open(): (windows.help as HelpWindow).sources_dialog.close()
 	if is_instance_valid(new_city_dialog) and new_city_dialog.is_open(): new_city_dialog.cancel_online_work()
@@ -1087,6 +1115,7 @@ func toggle_underground() -> void:
 # ── Menus ────────────────────────────────────────────────────────────────
 
 func _on_menu_action(action: StringName, value: Variant) -> void:
+	if is_companion_session(): return
 	if in_game and sim.is_mayor_dismissed(): return
 	if loading_screen.visible: return
 	var view_action := action in [&"zoom_in", &"zoom_out", &"zoom", &"rotate", &"recenter", &"underground", &"overlay"]
@@ -1108,6 +1137,7 @@ func _on_menu_action(action: StringName, value: Variant) -> void:
 		&"street_names": street_names.enter()
 		&"vegetation": window_manager.open("vegetation")
 		&"explore": explore_switch.request()
+		&"explore_vr": open_vr_host_panel()
 		&"city_new": files.request_city_action(&"new")
 		&"city_found": run_loading("Founding city…","Preparing your city for play.",session.found_city)
 		&"city_load": files.request_city_action(&"load")
@@ -1272,6 +1302,7 @@ func is_casino_open() -> bool:
 ## a round in play has its stake refunded.
 func force_close_casino() -> void:
 	if is_casino_open(): casino_overlay.force_close()
+	if is_instance_valid(companion_link): companion_link.city_closing()
 
 
 func _on_casino_closed() -> void:
@@ -1294,6 +1325,9 @@ func _on_casino_closed() -> void:
 ## camera view and hide the Explore HUD (its paused panel) behind the table.
 ## Explore suspends while the table holds input and resumes after it closes.
 func _on_casino_table_requested(resort: StringName, game: StringName, table: Dictionary) -> void:
+	if is_companion_session():
+		companion.decline_casino_table()
+		return
 	if not open_casino_table(resort, game):
 		exploration.release_casino_table_view()
 		return
@@ -1544,6 +1578,7 @@ func refresh_street_menus() -> void:
 	menu_bar.set_enabled(&"street_names",founded and not is_exploring())
 	menu_bar.set_enabled(&"vegetation",in_game and not is_exploring())
 	menu_bar.set_enabled(&"explore",founded and not is_exploring() and not naming)
+	menu_bar.set_enabled(&"explore_vr",founded)
 	for speed: int in GameClock.Speed.values(): menu_bar.set_enabled(&"speed",founded,speed)
 	for window_name: String in GameMenuBar.WINDOW_NAMES: menu_bar.set_enabled(&"window",founded,window_name)
 	for kind: StringName in DisasterParams.KINDS: menu_bar.set_enabled(&"disaster",founded,kind)
@@ -1694,6 +1729,60 @@ func _mods_changed() -> void:
 	exploration.mod_packs = mod_registry.active_packs()
 	if exploration.mod_service != null: exploration.mod_service.configure_packs(exploration.mod_packs)
 	prefs.set_value("explore_enabled_mods",mod_registry.enabled_ids())
+
+
+## The VR headset link for this city, created on first use with the minimap
+## marker that shows where the headset explores.
+func companion_host() -> CompanionLinkHost:
+	if not is_instance_valid(companion_link):
+		companion_link = CompanionLinkHost.new()
+		companion_link.name = "CompanionLink"
+		add_child(companion_link)
+		companion_link.join_requested.connect(_on_vr_join_requested)
+		companion_link.join_request_ended.connect(_on_vr_join_request_ended)
+		companion_marker = CompanionExplorerMarker.new()
+		companion_marker.name = "CompanionExplorerMarker"
+		companion_marker.view = city_view_3d
+		companion_marker.link = companion_link
+		add_child(companion_marker)
+	return companion_link
+
+
+const VR_REQUEST_TITLE := "Headset Wants to Join"
+
+
+## A headset asks to join while the Explore in VR window is closed: ask here.
+func _on_vr_join_requested(info: Dictionary) -> void:
+	var panel := window_manager.windows.get("vr_host") as VrHostPanel
+	if panel != null and panel.visible: return
+	var id := int(info.get("id", 0))
+	notices.queue(VR_REQUEST_TITLE, VrHostPanel.request_text(info),
+		[["Allow", &"allow"], ["Deny", &"deny"]], _answer_vr_join_notice.bind(id), false, "", true)
+
+
+## Answer the request the notice asked about, if it is still the one waiting.
+func _answer_vr_join_notice(choice: StringName, id: int) -> void:
+	if is_instance_valid(companion_link) and int(companion_link.pending_request().get("id", -1)) == id:
+		companion_link.answer_join_request(choice == &"allow")
+
+
+## The request was answered elsewhere, timed out or withdrawn: drop its notice.
+func _on_vr_join_request_ended() -> void:
+	notices.remove_queued(VR_REQUEST_TITLE)
+	if notice_dialog.is_open() and notice_dialog.title_label.text == VR_REQUEST_TITLE:
+		notice_dialog.dismiss(&"deny")
+
+
+## View → Explore in VR…: the panel that hosts this city for a headset.
+func open_vr_host_panel() -> VrHostPanel:
+	if not CompanionLinkHost.supported(): return null
+	if stage != Stage.PLAY:
+		show_message("Found the city first, then explore it in VR.")
+		return null
+	var link := companion_host()
+	var panel := window_manager.open("vr_host") as VrHostPanel
+	if panel != null: panel.bind_link(link, self)
+	return panel
 
 
 ## Explore owns an active world clock even while construction is paused.

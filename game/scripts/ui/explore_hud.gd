@@ -72,6 +72,7 @@ var _destination_header: Label
 ## Full-screen black used for door transitions.
 var _fade: ColorRect
 var _fade_tween: Tween
+var _companion := false
 
 func _ready() -> void:
 	_build()
@@ -86,9 +87,21 @@ func bind_layout(layout: DisplayLayout) -> void:
 		_layout.metrics_changed.connect(_on_metrics_changed)
 	_reflow()
 
+## The VR companion shows this HUD on a world panel. It has no Build to
+## return to and no desktop settings: leaving goes back to the VR lobby.
+func set_companion(on: bool) -> void:
+	_companion = on
+	for button: Button in find_children("*","Button",true,false):
+		if button.text in ["Return to Build","Leave Explore"]: button.text = "Leave Explore" if on else "Return to Build"
+		elif button.text == "Control settings": button.visible = not on
+	# The headset's controllers move and act; the on-screen sticks and
+	# buttons are only for touch screens.
+	if is_instance_valid(touch_controls): touch_controls.set_enabled(_touch_enabled and not on)
+	_reflow()
+
 func set_touch_controls_enabled(on: bool) -> void:
 	_touch_enabled=on
-	if is_instance_valid(touch_controls): touch_controls.set_enabled(on)
+	if is_instance_valid(touch_controls): touch_controls.set_enabled(on and not _companion)
 	_update_hint()
 	_reflow()
 
@@ -480,7 +493,7 @@ func mods_available() -> bool:
 func _reflow() -> void:
 	if not is_instance_valid(_panel) or not is_instance_valid(_status_panel):
 		return
-	_mods_button.visible = mods_available()
+	_mods_button.visible = mods_available() and not _companion
 	var available := _usable_rect()
 	_place_hint()
 	if is_instance_valid(touch_controls): touch_controls.set_usable_rect(available)

@@ -243,7 +243,13 @@ func _build() -> void:
 
 	var view := _menu("View")
 	_item(view, "Explore at Street Level", &"explore")
-	view.add_separator()
+	# A browser cannot accept the headset's connection, so the Web build has no
+	# VR item. The two Explore items share their group without a separator.
+	if CompanionLinkHost.supported():
+		_item(view, "Explore in VR…", &"explore_vr")
+		set_enabled(&"explore_vr", false)
+	else:
+		view.add_separator()
 	var zoom := _submenu(view, "Zoom")
 	_item(zoom, "Zoom In", &"zoom_in")
 	_item(zoom, "Zoom Out", &"zoom_out")
