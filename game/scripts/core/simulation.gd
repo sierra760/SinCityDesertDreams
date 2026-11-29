@@ -88,6 +88,11 @@ const INTERACTIVE_BUDGET_USEC := 4000
 const MAX_DAYS_PER_FRAME := 8
 
 var budget_review_pending := false
+## Called as (op, args, result) after each casino_* call below, when valid:
+## op is &"begin_visit", &"end_visit", &"commit", &"settle" or &"refund", args
+## the call's arguments and result what it returned (null for none). A VR
+## headset uses it to forward its casino play to the Build device.
+var casino_observer: Callable
 ## True while _process admits this frame's days; direct advance_day calls are
 ## never batched.
 var batching := false
@@ -340,12 +345,14 @@ func casino_begin_visit(resort: StringName) -> void:
 	if city != null and casino() != null:
 		casino().recall.begin_visit(_ctx, resort)
 		_drain_events()
+	_observe_casino(&"begin_visit", [resort], null)
 
 
 func casino_end_visit() -> void:
 	if city != null and casino() != null:
 		casino().recall.end_visit(_ctx)
 		_drain_events()
+	_observe_casino(&"end_visit", [], null)
 
 
 ## Debit a casino round's stake from the treasury. Publishes the new balance
@@ -353,31 +360,38 @@ func casino_end_visit() -> void:
 func casino_commit(resort: StringName, game: StringName, staked: int) -> bool:
 	var system := casino()
 	if system == null or city == null or is_mayor_dismissed():
+		_observe_casino(&"commit", [resort, game, staked], false)
 		return false
 	var ok := system.commit_round(_ctx, resort, game, staked)
 	_emit_scalars()
 	_drain_events()
+	_observe_casino(&"commit", [resort, game, staked], ok)
 	return ok
 
 
 ## Credit what a settled round returned and record it in the ledger.
 func casino_settle(resort: StringName, game: StringName, staked: int, returned: int) -> void:
 	var system := casino()
-	if system == null or city == null:
-		return
-	system.settle_round(_ctx, resort, game, staked, returned)
-	_emit_scalars()
-	_drain_events()
+	if system != null and city != null:
+		system.settle_round(_ctx, resort, game, staked, returned)
+		_emit_scalars()
+		_drain_events()
+	_observe_casino(&"settle", [resort, game, staked, returned], null)
 
 
 ## Return a committed stake whose round was abandoned (the city is closing).
 func casino_refund(resort: StringName, game: StringName, staked: int) -> void:
 	var system := casino()
-	if system == null or city == null:
-		return
-	system.refund_round(_ctx, resort, game, staked)
-	_emit_scalars()
-	_drain_events()
+	if system != null and city != null:
+		system.refund_round(_ctx, resort, game, staked)
+		_emit_scalars()
+		_drain_events()
+	_observe_casino(&"refund", [resort, game, staked], null)
+
+
+func _observe_casino(op: StringName, args: Array, result: Variant) -> void:
+	if casino_observer.is_valid():
+		casino_observer.call(op, args, result)
 
 
 func adjust_funds(delta: int) -> void:

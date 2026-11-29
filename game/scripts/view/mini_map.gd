@@ -31,6 +31,8 @@ const ZONE_ALPHA := 0.35
 const EXPLORE_MARKER_GROUP := &"explore_minimap_marker"
 const MARKER_FILL := Color(0.10, 0.36, 0.36)
 const MARKER_EDGE := Color(1.0, 0.98, 0.92)
+## A VR headset's explorer, shown beside the Build viewport outline.
+const REMOTE_MARKER_FILL := Color(0.72, 0.45, 0.12)
 
 var city: City
 var view_3d: CityView3D
@@ -257,36 +259,47 @@ func frame_rect() -> Rect2:
 	return _margin.get_global_rect() if is_instance_valid(_margin) else Rect2()
 
 
-## The Explore player's marker in display pixels: {"point", "heading"} with a
-## unit heading on screen, or {} when no session is active on the bound view.
+## The Explore player's marker in display pixels: {"point", "heading",
+## "remote"} with a unit heading on screen, or {} when no session is active on
+## the bound view. A remote marker is an explorer on a VR headset while this
+## device stays in Build; a local Explore session wins over it.
 func explore_marker() -> Dictionary:
 	if view_3d == null or _texture_rect == null or not is_inside_tree(): return {}
+	var found: Dictionary = {}
 	for source: Node in get_tree().get_nodes_in_group(EXPLORE_MARKER_GROUP):
 		if source.get("view") != view_3d or not source.has_method("minimap_marker"): continue
-		var marker: Dictionary = source.call("minimap_marker")
-		if marker.is_empty(): continue
+		var candidate: Dictionary = source.call("minimap_marker")
+		if candidate.is_empty(): continue
+		if found.is_empty() or (bool(found.get("remote", false)) and not bool(candidate.get("remote", false))):
+			found = candidate
+	if not found.is_empty():
+		var marker := found
 		var scale := _texture_rect.size.x / IMAGE_SIZE
 		var rotation := display_rotation()
 		var at: Vector2 = marker.position
 		var point := (RotationMapper.data_to_screen(at - Vector2(.5, .5), rotation) + Vector2(.5, .5)) * scale
 		var ahead := RotationMapper.data_to_screen(at - Vector2(.5, .5) + Vector2(marker.heading), rotation) \
 			- RotationMapper.data_to_screen(at - Vector2(.5, .5), rotation)
-		return {"point": point, "heading": ahead.normalized()}
+		return {"point": point, "heading": ahead.normalized(), "remote": bool(marker.get("remote", false))}
 	return {}
 
 
+## Draw the Explore marker. True when it stands for this device's own Explore
+## session, which replaces the Build viewport outline.
 func _draw_explore_marker() -> bool:
 	var marker := explore_marker()
 	if marker.is_empty(): return false
 	var point: Vector2 = marker.point
 	var heading: Vector2 = marker.heading
+	var remote := bool(marker.remote)
+	var fill := REMOTE_MARKER_FILL if remote else MARKER_FILL
 	var tip := point + heading * 8.0
 	var side := heading.orthogonal() * 3.5
 	_overlay.draw_colored_polygon(PackedVector2Array([tip, point + side, point - side]), MARKER_EDGE)
 	_overlay.draw_circle(point, 4.5, MARKER_EDGE)
-	_overlay.draw_circle(point, 3.0, MARKER_FILL)
-	_overlay.draw_line(point, point + heading * 6.5, MARKER_FILL, 1.5)
-	return true
+	_overlay.draw_circle(point, 3.0, fill)
+	_overlay.draw_line(point, point + heading * 6.5, fill, 1.5)
+	return not remote
 
 
 func _draw_viewport_rect() -> void:
