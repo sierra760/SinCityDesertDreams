@@ -96,6 +96,28 @@ Godot_v4.8-beta3_win64_console.exe --headless --audio-driver Dummy --path game -
 Each must end with `Results: N passed, 0 failed`, and the first must not print
 "native geometry kernel unavailable".
 
+## Android (phones and standalone headsets)
+
+`--platform android` builds `libSCDDGeometry.android.arm64.so` (arm64, API 29,
+the Android 10 minimum of standalone headsets) with the Android NDK's clang,
+`-ffp-contract=off` like the engine's own Android build, and the C++ runtime
+linked statically, so the library needs only the system `libc`, `libm` and
+`libdl`. NDK paths are mapped out of the binary like the checkout paths. The
+export plugin delivers it to `lib/arm64-v8a` for any arm64 Android export (the
+phone preset and the Meta Quest preset); other Android architectures keep the
+GDScript resolver. Build the bindings archive first if it is missing:
+
+```sh
+scons -C /path/to/godot-cpp platform=android target=template_release arch=arm64 android_api_level=29 \
+  ANDROID_HOME=$HOME/Library/Android/sdk ndk_version=26.1.10909125 build_profile="$PWD/native/explore-lua/build_profile.json" -j8
+python3 native/geometry-kernel/build.py --godot-cpp /path/to/godot-cpp --platform android \
+  --android-ndk $HOME/Library/Android/sdk/ndk/26.1.10909125
+```
+
+The Android bindings archive is shared with the Lua runtime, so it is built
+with that profile (a superset of this one). The library has not yet been run on
+a device; check it there with the two kernel suites as for Windows.
+
 ## WebAssembly
 
 The Web preset enables GDExtension support and keeps threads disabled. Its

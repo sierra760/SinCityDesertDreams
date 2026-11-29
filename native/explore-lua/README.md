@@ -39,6 +39,16 @@ scons -C "$SCDD_GODOT_CPP" platform=ios target=template_release arch=arm64 ios_m
 python3 native/explore-lua/build.py --godot-cpp "$SCDD_GODOT_CPP" --platform ios
 ```
 
+Android (phones and standalone headsets): an arm64 shared library for API 29,
+built with the Android NDK's clang and a static C++ runtime (it needs only the
+system `libc`, `libm` and `libdl`), delivered to `lib/arm64-v8a` by the export
+plugin. It shares the Android bindings archive with the geometry kernel.
+
+```sh
+scons -C "$SCDD_GODOT_CPP" platform=android target=template_release arch=arm64 android_api_level=29 ANDROID_HOME="$HOME/Library/Android/sdk" ndk_version=26.1.10909125 build_profile="$PWD/native/explore-lua/build_profile.json" -j4
+python3 native/explore-lua/build.py --godot-cpp "$SCDD_GODOT_CPP" --platform android --android-ndk "$HOME/Library/Android/sdk/ndk/26.1.10909125"
+```
+
 `--platform` is repeatable. macOS uses Xcode clang and produces an unsigned
 universal arm64/x86_64 dylib, deployment target 12.0. Windows uses the existing
 MinGW-w64 compiler and produces an unsigned x86_64 DLL with static C++ runtime

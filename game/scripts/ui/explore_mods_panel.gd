@@ -293,7 +293,7 @@ func _result(result: Dictionary, title: String, turning_on := false) -> void:
 		"pause_required": _say("Pause Explore before reloading a pack.")
 		"duplicate_id": _say("That pack is already installed. Open its Details and choose Reload to pick up changes.")
 		"installed_limit": _say("There's no room for more packs. Remove some from the mods folder first.")
-		"bundled_only": _say("On iPhone and iPad, Explore uses its built-in packs only.")
+		"bundled_only": _say("On this device, Explore uses its built-in packs only.")
 		_: _say("Couldn't do that: %s." % code.replace("_"," "))
 
 func _name_at(path: String) -> String:

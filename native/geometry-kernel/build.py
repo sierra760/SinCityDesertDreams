@@ -6,7 +6,9 @@
 """Build the unsigned geometry-kernel libraries into game/addons/scdd_geometry/bin:
 a universal macOS dylib, an arm64 iOS framework and an x86_64 Windows DLL.
 An explicit --platform web builds the single-threaded WebAssembly side module
-with Emscripten on PATH; the default desktop/Apple build remains unchanged.
+with Emscripten on PATH, and --platform android the arm64 shared library for
+Android and standalone headsets with the Android NDK (--android-ndk or
+ANDROID_NDK_ROOT); the default desktop/Apple build remains unchanged.
 Requires macOS with Xcode, MinGW-w64 (`brew install mingw-w64`) and the pinned
 godot-cpp checkout with its template_release static libraries (built with
 native/apple-share/build_profile.json; Windows with use_mingw=yes).
@@ -15,6 +17,7 @@ uncontracted expressions, so native and GDScript results match bit for bit; the
 Windows build also targets baseline x86_64 (no FMA instructions exist to contract).
 """
 import argparse
+import os
 import pathlib
 import plistlib
 import re
@@ -25,12 +28,16 @@ import subprocess
 # its API (compatibility_minimum 4.5) load unchanged in Godot 4.8.
 GODOT_CPP_REVISION = 'e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77'  # godot-4.5-stable
 WEB_EMSCRIPTEN_VERSION = '6.0.12'  # Official Godot 4.8 Web templates.
+# Standalone headsets run Android 10 (API 29) or later.
+ANDROID_API_LEVEL = 29
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--godot-cpp', type=pathlib.Path, required=True)
 parser.add_argument('--scons',
                     help='Only used to build a missing godot-cpp static library with the shared build profile.')
-parser.add_argument('--platform', action='append', choices=['macos', 'ios', 'windows', 'web'],
+parser.add_argument('--android-ndk', type=pathlib.Path, default=os.environ.get('ANDROID_NDK_ROOT'),
+                    help='Android NDK root for --platform android (default: ANDROID_NDK_ROOT).')
+parser.add_argument('--platform', action='append', choices=['macos', 'ios', 'windows', 'web', 'android'],
                     help='Build only these libraries (repeatable); default builds macos, ios and windows.')
 args = parser.parse_args()
 platforms = args.platform or ['macos', 'ios', 'windows']
@@ -138,6 +145,30 @@ if 'windows' in platforms:
     subprocess.run([mingw, '-std=c++17', '-O2', '-ffp-contract=off', '-fvisibility=hidden', *prefix_maps, '-shared', *includes,
                     str(source / 'geometry_kernel.cpp'), str(library), '-static', '-static-libgcc', '-static-libstdc++',
                     '-s', '-Wl,--no-insert-timestamp', '-o', str(out / 'SCDDGeometry.windows.x86_64.dll')], check=True)
+
+# Android arm64 (standalone headsets): NDK clang, C++ runtime linked statically
+# so the library depends only on the system libc, libm and libdl. The engine's
+# Android build also uses -ffp-contract=off, so results match the GDScript path.
+if 'android' in platforms:
+    if args.android_ndk is None:
+        raise SystemExit('Pass --android-ndk (or set ANDROID_NDK_ROOT) to build for Android.')
+    ndk = pathlib.Path(args.android_ndk).resolve()
+    library = cpp / 'bin' / 'libgodot-cpp.android.template_release.arm64.a'
+    if not library.exists():
+        if not args.scons:
+            raise SystemExit(f'Missing {library}; pass --scons to build it with {profile}.')
+        subprocess.run([args.scons, '-C', str(cpp), 'platform=android', 'target=template_release', 'arch=arm64',
+                        f'android_api_level={ANDROID_API_LEVEL}', f'build_profile={profile}', '-j4'], check=True,
+                       env={**os.environ, 'ANDROID_NDK_ROOT': str(ndk)})
+    host = 'darwin-x86_64' if os.uname().sysname == 'Darwin' else 'linux-x86_64'
+    toolchain = ndk / 'toolchains/llvm/prebuilt' / host / 'bin'
+    includes = ['-I' + str(cpp / x) for x in ['include', 'gen/include', 'gdextension']]
+    subprocess.run([str(toolchain / 'clang++'), f'--target=aarch64-linux-android{ANDROID_API_LEVEL}', '-march=armv8-a',
+                    '-std=c++17', '-O2', '-ffp-contract=off', '-fno-exceptions', '-fvisibility=hidden', '-fPIC',
+                    *prefix_maps, f'-ffile-prefix-map={ndk}=ndk', '-shared', *includes,
+                    str(source / 'geometry_kernel.cpp'), str(library), '-static-libstdc++', '-s',
+                    '-Wl,--build-id=none', '-Wl,-z,max-page-size=16384',
+                    '-o', str(out / 'libSCDDGeometry.android.arm64.so')], check=True)
 
 for notice in [source / 'GODOT-CPP-LICENSE.md', source.parents[1] / 'game/addons/scdd_geometry/GODOT-CPP-LICENSE.md']:
     shutil.copyfile(cpp / 'LICENSE.md', notice)

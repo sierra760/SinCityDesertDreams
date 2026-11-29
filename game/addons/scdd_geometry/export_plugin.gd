@@ -14,6 +14,8 @@ static func export_plan(features: PackedStringArray) -> Dictionary:
 		return {"library": "res://addons/scdd_geometry/bin/SCDDGeometry.framework", "tags": PackedStringArray(["ios"]), "embedded_framework": true}
 	if "windows" in features and "x86_64" in features:
 		return {"library": "res://addons/scdd_geometry/bin/SCDDGeometry.windows.x86_64.dll", "tags": PackedStringArray(["windows", "x86_64"]), "embedded_framework": false}
+	if "android" in features and "arm64" in features:
+		return {"library": "res://addons/scdd_geometry/bin/libSCDDGeometry.android.arm64.so", "tags": PackedStringArray(["android", "arm64"]), "embedded_framework": false}
 	if "macos" in features:
 		return {"library": "res://addons/scdd_geometry/bin/libSCDDGeometry.dylib", "tags": PackedStringArray(["macos"]), "embedded_framework": false}
 	if "web" in features and "web_extensions" in features and "nothreads" in features \
