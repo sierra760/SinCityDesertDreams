@@ -47,7 +47,8 @@ var chunks: Node3D
 var ground_ignores_occlusion := false:
 	set(value):
 		ground_ignores_occlusion = value
-		_apply_ground_occlusion(true)
+		# On: only what is drawn unbatched. Off: every source, hidden or not.
+		_apply_ground_occlusion(not value)
 
 
 ## Set the flag on the terrain and the network meshes drawn unbatched (`all`
@@ -60,10 +61,59 @@ func _apply_ground_occlusion(all: bool = false) -> void:
 	for node: Node in networks.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := node as GeometryInstance3D
 		if all or geometry.visible: geometry.ignore_occlusion_culling = ground_ignores_occlusion
+## Explore on a screen hides what stands wholly behind buildings (their
+## occluder boxes), except while the explorer is inside one.
+var _explore_occlusion := false
+var _explore_indoors := false
+
+
+## Turn Explore's occlusion culling on or off (RenderQuality.apply_explore_tier).
+## Lots keep their boxes afterwards; without culling they do nothing.
+func set_explore_occlusion(on: bool) -> void:
+	on = on and occlusion_culling_supported()
+	if on:
+		if buildings != null: buildings.set_occluders(true, catalog)
+		if not ground_ignores_occlusion: ground_ignores_occlusion = true
+	var was := _explore_occlusion
+	_explore_occlusion = on
+	if on or was: _apply_explore_occlusion()
+
+
+## Inside a building's interior or a station, its own box must not hide the room.
+func set_explore_indoors(indoors: bool) -> void:
+	if indoors == _explore_indoors: return
+	_explore_indoors = indoors
+	if _explore_occlusion: _apply_explore_occlusion()
+
+
+func _apply_explore_occlusion() -> void:
+	if viewport == null: return
+	var wanted := _explore_occlusion and not _explore_indoors
+	if viewport.use_occlusion_culling != wanted: viewport.use_occlusion_culling = wanted
+
+
+## The engine's occlusion culling is not built into Web exports.
+static func occlusion_culling_supported() -> bool:
+	return not OS.has_feature("web")
+
+
+## Night mode retints the haze that ends a Balanced or Performance Explore view.
+func update_explore_haze() -> void:
+	if is_instance_valid(_exploration_camera): RenderQuality.apply_explore_haze(self, _exploration_camera.environment)
 var buildings: CityBuildings3D
 var agriculture: CityAgriculture3D
 var networks: CityNetworks3D
 var mesh_batches: MeshBatcher
+## The same batches in 16-tile chunks, drawn instead of them at close aerial
+## zooms and around the explorer in Explore (CityLocalBatches3D).
+var local_batches: CityLocalBatches3D
+## Tiles of ground in view below which the finer layout is asked for, and
+## above which the ordinary one returns. Between them the current one stays.
+const LOCAL_LAYOUT_AREA_IN := 2400.0
+const LOCAL_LAYOUT_AREA_OUT := 3200.0
+## True while the aerial view shows that little ground. The finer batch layout
+## and the short depth range (RenderQuality.apply_shadow_focus) follow it.
+var close_view := false
 var cursor: Node3D
 var query_feedback: CityQueryFeedback3D
 ## Candidate on-ramp tiles while the player is asked whether to add one.
@@ -220,6 +270,10 @@ func _ready() -> void:
 	mesh_batches = MeshBatcher.new()
 	mesh_batches.name = "StaticMeshBatches"
 	world.add_child(mesh_batches)
+	local_batches = CityLocalBatches3D.new()
+	local_batches.name = "LocalMeshBatches"
+	world.add_child(local_batches)
+	local_batches.bind(mesh_batches)
 	agriculture.changed_regions.connect(_agriculture_changed)
 	agriculture.bind_city(city,catalog)
 	cursor = Node3D.new()
@@ -828,6 +882,11 @@ func set_exploration_camera(value: Camera3D) -> void:
 	value.environment.ambient_light_sky_contribution = 0.0
 	value.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_exploration_camera = value
+	# Explore draws the regions around the explorer in the finer batch layout
+	# from its first frame.
+	if local_batches != null:
+		_update_explore_layout()
+		local_batches.ensure_built()
 	aerial_controls_enabled = false
 	_panning = false
 	clear_cursor()
@@ -849,6 +908,8 @@ func clear_exploration_camera() -> void:
 	RenderQuality.apply(self, render_quality)
 	if night != null and is_instance_valid(night.spheroid): night.spheroid.sync_exploration()
 	_labels.show()
+	camera.size = camera_size
+	_update_local_layout(true)
 	_update_camera()
 
 
@@ -879,9 +940,41 @@ func _update_camera() -> void:
 	var distance := 160.0
 	camera.position = center + Vector3(cos(angle) * distance, tan(PI / 6.0) * distance, sin(angle) * distance)
 	camera.look_at(center)
+	_update_local_layout()
 	RenderQuality.apply_shadow_focus(self)
 	_update_labels()
 	view_changed.emit()
+
+
+## The finer batch layout draws every region when little of the city is in
+## view. At 30 degrees a view `size` tall shows ground twice that deep. Between
+## the two thresholds the current choice stays; `fresh` (returning from
+## Explore) decides by their midpoint instead. In Explore it draws the regions
+## around the explorer (_update_explore_layout).
+func _update_local_layout(fresh: bool = false) -> void:
+	if local_batches == null or camera == null: return
+	if is_instance_valid(_exploration_camera): return
+	var screen := Vector2(viewport.size)
+	var aspect := screen.x / maxf(screen.y, 1.0)
+	var height: float = camera.size / aspect if camera.keep_aspect == Camera3D.KEEP_WIDTH else camera.size
+	var area := 2.0 * height * height * aspect
+	if fresh: close_view = area < (LOCAL_LAYOUT_AREA_IN + LOCAL_LAYOUT_AREA_OUT) * 0.5
+	elif area <= LOCAL_LAYOUT_AREA_IN: close_view = true
+	elif area >= LOCAL_LAYOUT_AREA_OUT: close_view = false
+	if close_view: local_batches.show_all()
+	else: local_batches.show_none()
+
+
+## Regions within EXPLORE_LOCAL_IN tiles of the explorer are drawn in the
+## finer layout (and leave it beyond EXPLORE_LOCAL_OUT); farther regions keep
+## their ordinary batches, where more pieces would only be more draw calls.
+const EXPLORE_LOCAL_IN := 16.0
+const EXPLORE_LOCAL_OUT := 24.0
+
+func _update_explore_layout() -> void:
+	if local_batches == null or not is_instance_valid(_exploration_camera) or not _exploration_camera.is_inside_tree(): return
+	var eye := _exploration_camera.global_position
+	local_batches.show_near(Vector2(eye.x, eye.z), EXPLORE_LOCAL_IN, EXPLORE_LOCAL_OUT)
 
 
 ## Resolve visible text before ray-picking the ground behind it. Labels are
@@ -1123,6 +1216,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_exploration_camera): _update_explore_layout()
 	if active:
 		water_style.advance(delta)
 		if street_lamps != null and traffic != null: street_lamps.sync(traffic.graph)
@@ -1332,6 +1426,10 @@ func _update_display_metrics(_metrics: Dictionary) -> void:
 	var native_size := display_layout.drawable_size() if display_layout != null else Vector2i(bounds.size)
 	viewport.set_meta(&"native_drawable_size", native_size)
 	viewport.size = RenderQuality.scaled_size(native_size, render_scale)
+	# The interface's default texture filter is nearest, for its pixel art. A
+	# 3D image rendered below native size is enlarged smoothly instead: nearest
+	# sampling repeats every third or second pixel and stair-steps every edge.
+	container.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if viewport.size == native_size else CanvasItem.TEXTURE_FILTER_LINEAR
 	if world != null: RenderQuality.apply_mesh_detail(self, render_quality)
 	_update_camera()
 
@@ -1384,6 +1482,9 @@ func _apply_analytics_visibility() -> void:
 	if mesh_batches != null:
 		mesh_batches.set_domain_visible(&"buildings", surface_visible)
 		mesh_batches.set_domain_visible(&"networks", surface_visible)
+	if local_batches != null:
+		local_batches.set_domain_visible(&"buildings", surface_visible)
+		local_batches.set_domain_visible(&"networks", surface_visible)
 	if livestock != null:
 		livestock.visible = surface_visible
 	if zoo != null:

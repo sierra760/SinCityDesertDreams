@@ -34,6 +34,7 @@ var errors: PackedStringArray = []
 ## building, so nothing in view is hidden. Stale entries are ignored.
 const OCCLUDERS := ROOT + "occluders.json"
 var occluder_boxes: Dictionary = {}
+var _occluder_shapes: Dictionary = {}
 
 
 ## Validate the model identity, transform and lot dimensions before loading.
@@ -74,6 +75,7 @@ func load_manifest(path: String) -> Error:
 	runtime_scenes.clear()
 	errors.clear()
 	occluder_boxes.clear()
+	_occluder_shapes.clear()
 	if not FileAccess.file_exists(path):
 		return ERR_FILE_NOT_FOUND
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -125,8 +127,12 @@ func add_occluders(code: int, lot: Node3D) -> int:
 	for box: AABB in boxes:
 		var occluder := OccluderInstance3D.new()
 		occluder.name = "ModelOccluder"
-		var shape := BoxOccluder3D.new()
-		shape.size = box.size
+		# One shape per box size, shared by every lot that carries it.
+		var shape: BoxOccluder3D = _occluder_shapes.get(box.size)
+		if shape == null:
+			shape = BoxOccluder3D.new()
+			shape.size = box.size
+			_occluder_shapes[box.size] = shape
 		occluder.occluder = shape
 		occluder.transform = model_transform * Transform3D(Basis.IDENTITY, box.get_center())
 		lot.add_child(occluder)

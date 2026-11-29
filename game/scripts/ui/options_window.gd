@@ -215,7 +215,7 @@ func _build() -> void:
 	quality_button = OptionButton.new()
 	quality_button.custom_minimum_size.y = 44
 	quality_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	quality_button.tooltip_text = "High retains full shadows. Balanced reduces detail at a distance. Performance turns off shadows."
+	quality_button.tooltip_text = "High retains full shadows. Balanced reduces detail at a distance. Performance turns off shadows and ends the Explore view in haze."
 	for quality: String in QUALITY_VALUES:
 		quality_button.add_item(quality.capitalize())
 	quality_button.item_selected.connect(func(index: int) -> void: _changed(&"render_quality", QUALITY_VALUES[index]))

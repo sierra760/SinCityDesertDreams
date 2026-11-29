@@ -243,7 +243,9 @@ func _apply_environment() -> void:
 		elif _night_sky != null and explore.sky == _night_sky:
 			explore.sky = preload("res://assets/environment/desert_day_sky.tres")
 		_applied_explore = explore if amount > 0.0 else null
-	# A headset tier keeps glow off and tints its haze with the night.
+	# A headset tier keeps glow off and tints its haze with the night; so does
+	# the haze that ends a Balanced or Performance Explore view on a screen.
+	if _view.has_method("update_explore_haze"): _view.update_explore_haze()
 	VrRenderProfile.reimpose(_view)
 
 func _apply_shared(environment: Environment, mobile: bool) -> void:

@@ -26,6 +26,9 @@ func test_resolution_preserves_ui_camera_city_and_live_picking() -> void:
 			await process_frame
 			check_eq(view.viewport.size,Vector2i(2560*scale/100,1600*scale/100))
 			check_eq(view.container.size,logical_size,"UI dimensions unchanged")
+			# The interface's default filter is nearest (pixel art). A 3D image
+			# rendered below native size must be enlarged smoothly instead.
+			check_eq(view.container.texture_filter,CanvasItem.TEXTURE_FILTER_NEAREST if scale == 100 else CanvasItem.TEXTURE_FILTER_LINEAR,"a scaled 3D image is filtered")
 			check_eq([view.center,view.camera_size,view.quarter_turn],camera_state)
 			check_eq(view.traversal_snapshot().revision,geometry.revision,"no geometry rebuild")
 			for cell: Vector2i in [Vector2i(64,64),Vector2i(66,65)]:
