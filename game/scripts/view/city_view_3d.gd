@@ -1236,11 +1236,73 @@ func _pan(offset: Vector3, by_player := true) -> void:
 	center += offset
 	center.x = clampf(center.x, 0.0, City.WIDTH)
 	center.z = clampf(center.z, 0.0, City.HEIGHT)
-	var cell := Vector2i(clampi(int(center.x), 0, City.WIDTH - 1), clampi(int(center.z), 0, City.HEIGHT - 1))
-	center.y = CityGeometry3D.surface_height(city, cell)
+	_rest_on_ground()
 	_update_camera()
 	if by_player:
 		camera_moved_by_player.emit()
+
+
+## Move the camera target onto the ground along the view direction. The
+## orthographic picture depends only on that line, so the view does not move:
+## panning over hills slides as evenly as over flat ground, while rotation and
+## zoom still pivot on the ground in the middle of the view. (Setting the
+## height from the tile under the target made the picture hop at tile edges.)
+func _rest_on_ground() -> void:
+	if city == null:
+		return
+	var angle := PI / 4.0 + quarter_turn * PI / 2.0
+	var along := -Vector3(cos(angle), tan(PI / 6.0), sin(angle)).normalized()
+	var start := center
+	var gap := func(t: float) -> float:
+		var point: Vector3 = start + along * t
+		return point.y - _surface_height_at(point.x, point.z)
+	# Step a quarter tile at a time toward the ground to bracket the crossing,
+	# then close in by false position (exact within one terrain facet).
+	var step := 0.25 / Vector2(along.x, along.z).length() * (1.0 if float(gap.call(0.0)) > 0.0 else -1.0)
+	var a := 0.0
+	var ga: float = gap.call(a)
+	if absf(ga) > 0.00001:
+		var b := a
+		var gb := ga
+		var limit := (City.ALT_MASK + 2) * CityGeometry3D.HEIGHT / absf(along.y) / absf(step) + 2.0
+		var steps := 0
+		while signf(gb) == signf(ga) and steps < int(limit):
+			a = b
+			ga = gb
+			b += step
+			gb = gap.call(b)
+			steps += 1
+		if signf(gb) != signf(ga):
+			var side := 0
+			var t := b
+			for i: int in 30:
+				t = (a * gb - b * ga) / (gb - ga)
+				var gt: float = gap.call(t)
+				if absf(gt) < 0.00001:
+					break
+				if signf(gt) == signf(gb):
+					b = t
+					gb = gt
+					if side == -1: ga *= 0.5
+					side = -1
+				else:
+					a = t
+					ga = gt
+					if side == 1: gb *= 0.5
+					side = 1
+			center = start + along * t
+	# At the map edge the target stays inside the map, on its ground.
+	if center.x < 0.0 or center.x > City.WIDTH or center.z < 0.0 or center.z > City.HEIGHT:
+		center.x = clampf(center.x, 0.0, City.WIDTH)
+		center.z = clampf(center.z, 0.0, City.HEIGHT)
+		center.y = _surface_height_at(center.x, center.z)
+
+
+## Ground (or water) height at a map point, continuous across tile edges.
+func _surface_height_at(x: float, z: float) -> float:
+	var cell := Vector2i(clampi(floori(x), 0, City.WIDTH - 1), clampi(floori(z), 0, City.HEIGHT - 1))
+	var offset := Vector2(clampf(x - cell.x, 0.0, 1.0), clampf(z - cell.y, 0.0, 1.0))
+	return CityGeometry3D.point_over_corners(CityGeometry3D.surface_corners(city, cell), cell, offset).y
 
 
 ## Ease the camera toward `point`, such as a moving disaster, keeping the
