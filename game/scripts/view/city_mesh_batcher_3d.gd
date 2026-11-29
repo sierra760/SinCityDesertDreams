@@ -26,6 +26,18 @@ var reused_instances := 0
 var _mesh_material_support: Dictionary = {}
 var _domain_visibility: Dictionary = {}
 var _chunk_size := DEFAULT_CHUNK_SIZE
+## The chunk size callers asked for; spatial mode replaces it while on.
+var _requested_chunk_size := DEFAULT_CHUNK_SIZE
+## Spatial mode (headsets): batches per smaller chunk so frustum, far-plane and
+## distance culling can skip whole batches, every batch gets this visibility
+## range, and single meshes are batched too so they share it. 0 is off.
+var _spatial_chunk_size := 0
+var _spatial_visibility_end := 0.0
+## With a size factor, a batch of small models ends sooner: at its members'
+## largest dimension times this factor (so models that would fill fewer than
+## about 1/factor radians are dropped), never nearer than a chunk and a half
+## and never beyond the visibility range.
+var _spatial_size_factor := 0.0
 ## Source roots of the completed batching, in their given order.
 var _roots: Array[Node3D] = []
 ## One weakly owned inventory per direct child of a root (a "branch"): its root
@@ -104,7 +116,8 @@ func rebuild(roots: Array[Node3D], chunk_size: int = DEFAULT_CHUNK_SIZE) -> Dict
 	clear()
 	if not is_inside_tree() or chunk_size <= 0:
 		return statistics.duplicate()
-	_chunk_size = chunk_size
+	_requested_chunk_size = chunk_size
+	_chunk_size = _spatial_chunk_size if _spatial_chunk_size > 0 else chunk_size
 	_roots = roots.duplicate()
 	_watch_roots()
 	_mesh_material_support.clear()
@@ -235,7 +248,7 @@ func _new_branches(tracked: bool) -> Array:
 ## branches keep their uploaded instances. The result matches a full rebuild.
 func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	if not is_inside_tree() or regions.is_empty(): return statistics.duplicate()
-	if roots != _roots: return rebuild(roots, _chunk_size)
+	if roots != _roots: return rebuild(roots, _requested_chunk_size)
 	var index := RegionIndex.new(regions)
 	# 1. Which branches are gone or touched, and which chunks their meshes occupy
 	# now. A branch with a declared region admits every descendant chunk;
@@ -321,7 +334,7 @@ func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	var singles := 0
 	for chunk: Vector2i in changed_chunks:
 		for key: Array in _chunk_groups.get(chunk, {}):
-			if _groups[key].size() < 2: singles += _groups[key].size()
+			if _groups[key].size() < _min_members(): singles += _groups[key].size()
 	for id: int in touched: scanned += touched[id].size()
 	statistics.scanned_meshes = scanned
 	statistics.eligible_meshes = _hidden.size() + singles
@@ -436,7 +449,7 @@ func _remake_groups(dirty: Dictionary) -> void:
 			var source: Variant = record.ref.get_ref()
 			if not is_instance_valid(source) or not _branches.has(record.branch): continue
 			live.append(record)
-		if live.size() < 2:
+		if live.size() < _min_members():
 			if previous != null:
 				_batches.erase(key)
 				remove_child(previous)
@@ -622,6 +635,8 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 	source_refs.resize(count)
 	var joined := PackedInt32Array()
 	var mesh_bounds := mesh.get_aabb()
+	var largest := 0.0
+	var member_scale := 0.0
 	for i: int in count:
 		var record: Dictionary = live[i]
 		var reference: WeakRef = record.ref
@@ -638,6 +653,10 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 		uploaded_transforms[i] = transform
 		var instance_bounds: AABB = transform * mesh_bounds
 		bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
+		if _spatial_size_factor > 0.0: largest = maxf(largest, instance_bounds.get_longest_axis_size())
+		if _spatial_chunk_size > 0:
+			var axes := transform.basis.get_scale().abs()
+			member_scale = maxf(member_scale, maxf(axes.x, maxf(axes.y, axes.z)))
 		ids[i] = record.id
 		source_refs[i] = reference
 		# Members of one lot are adjacent, so most share the previous region.
@@ -661,6 +680,16 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 		replacement.set_meta("chunk", key[0])
 		replacement.set_meta("domain", domain)
 		replacement.visible = bool(_domain_visibility.get(domain, true))
+		if _spatial_chunk_size > 0: replacement.visibility_range_end = _spatial_visibility_end
+	# The engine picks a mesh LOD from the instance node's scale, not from the
+	# rows' (lots are drawn at 1/16 scale), which keeps far batches at full
+	# detail. Spatial batches carry their largest row scale in the LOD bias.
+	if _spatial_chunk_size > 0 and member_scale > 0.0:
+		replacement.lod_bias = maxf(0.001, first.lod_bias * member_scale)
+	if _spatial_chunk_size > 0 and _spatial_size_factor > 0.0 and largest > 0.0:
+		# Ranges are measured to the batch's centre: never less than a chunk and a half.
+		var reach := maxf(largest * _spatial_size_factor, _spatial_chunk_size * 1.5)
+		replacement.visibility_range_end = minf(_spatial_visibility_end, reach) if _spatial_visibility_end > 0.0 else reach
 	replacement.set_meta("source_ids", ids)
 	replacement.set_meta("source_refs", source_refs)
 	replacement.set_meta("source_regions", source_regions)
@@ -744,6 +773,7 @@ func _make_batch(sources: Array, chunk: Vector2i, domain: StringName, key: Array
 		replacement.set_meta("chunk", chunk)
 		replacement.set_meta("domain", domain)
 		replacement.visible = bool(_domain_visibility.get(domain, true))
+		if _spatial_chunk_size > 0: replacement.visibility_range_end = _spatial_visibility_end
 	replacement.set_meta("source_ids", ids)
 	replacement.set_meta("source_refs", source_refs)
 	replacement.set_meta("source_regions", source_regions)
@@ -775,6 +805,31 @@ static func _effective_mesh(source: MeshInstance3D) -> Mesh:
 	for surface: int in mesh.get_surface_count():
 		mesh.surface_set_material(surface, source.get_active_material(surface))
 	return mesh
+
+
+## Switch spatial mode on (chunk size in tiles, visibility range in world
+## units, 0 for none, and an optional size factor for small models) or off
+## (chunk size 0) and rebuild what is batched. Off, batching is exactly the
+## ordinary path.
+func set_spatial_mode(chunk_size: int, visibility_end: float = 0.0, size_factor: float = 0.0) -> void:
+	var size := maxi(chunk_size, 0)
+	var end := maxf(visibility_end, 0.0) if size > 0 else 0.0
+	var factor := maxf(size_factor, 0.0) if size > 0 else 0.0
+	if size == _spatial_chunk_size and end == _spatial_visibility_end and factor == _spatial_size_factor: return
+	_spatial_chunk_size = size
+	_spatial_visibility_end = end
+	_spatial_size_factor = factor
+	if not _roots.is_empty() and is_inside_tree(): rebuild(_roots, _requested_chunk_size)
+
+
+func spatial_chunk_size() -> int:
+	return _spatial_chunk_size
+
+
+## Ordinary batching leaves a lone mesh as it is; spatial mode batches it so
+## its visibility range applies.
+func _min_members() -> int:
+	return 1 if _spatial_chunk_size > 0 else 2
 
 
 ## Visibility changes keep all uploaded geometry and physics bodies.

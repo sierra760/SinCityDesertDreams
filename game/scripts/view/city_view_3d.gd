@@ -37,6 +37,29 @@ var viewport: SubViewport
 var world: Node3D
 var camera: Camera3D
 var chunks: Node3D
+## Terrain chunks and unbatched network meshes skip occlusion culling while
+## this is on (a headset turns it on with culling). They are sixteen tiles
+## across and have no distance limit, so toward the edges of a wide view they
+## reach past the camera's far distance; Godot's culling counts anything past
+## that distance as hidden, and distant hillsides and roads blinked out as the
+## head turned. They are rarely hidden whole behind buildings anyway. Batched
+## buildings and roads end by distance and keep being culled.
+var ground_ignores_occlusion := false:
+	set(value):
+		ground_ignores_occlusion = value
+		_apply_ground_occlusion(true)
+
+
+## Set the flag on the terrain and the network meshes drawn unbatched (`all`
+## also clears it from the hidden batch sources when turning it off).
+func _apply_ground_occlusion(all: bool = false) -> void:
+	if chunks == null or networks == null: return
+	if not ground_ignores_occlusion and not all: return
+	for child: Node in chunks.get_children():
+		if child is GeometryInstance3D: (child as GeometryInstance3D).ignore_occlusion_culling = ground_ignores_occlusion
+	for node: Node in networks.find_children("*", "GeometryInstance3D", true, false):
+		var geometry := node as GeometryInstance3D
+		if all or geometry.visible: geometry.ignore_occlusion_culling = ground_ignores_occlusion
 var buildings: CityBuildings3D
 var agriculture: CityAgriculture3D
 var networks: CityNetworks3D
@@ -84,6 +107,14 @@ var underground_legend: Label
 var _overlay_kind: StringName = &""
 var _underground := false
 var aerial_controls_enabled := true
+## Pick bodies let the aerial tools find the tile under the pointer. A view
+## that is only explored (the headset companion) never picks, so it can leave
+## them out and save their memory. Applies to terrain and lots built afterward.
+var pick_bodies := true:
+	set(value):
+		pick_bodies = value
+		if buildings != null: buildings.query_bodies = value
+		if agriculture != null: agriculture.query_bodies = value
 var _exploration_camera: Camera3D
 var _environment: Environment
 var _traversal_chunks: Array[Dictionary] = []
@@ -174,10 +205,12 @@ func _ready() -> void:
 	world.add_child(chunks)
 	buildings = CityBuildings3D.new()
 	buildings.name = "Buildings"
+	buildings.query_bodies = pick_bodies
 	buildings.set_meta("batch_domain", &"buildings")
 	world.add_child(buildings)
 	agriculture = CityAgriculture3D.new()
 	agriculture.name = "Agriculture"
+	agriculture.query_bodies = pick_bodies
 	agriculture.set_meta("batch_domain", &"buildings")
 	world.add_child(agriculture)
 	networks = CityNetworks3D.new()
@@ -409,6 +442,7 @@ func refresh(force_full: bool = false) -> void:
 	else:
 		mesh_batches.update_regions([buildings, agriculture, networks], batch_regions)
 	var batches_us := Time.get_ticks_usec()-batches_started
+	_apply_ground_occlusion()
 	_apply_analytics_visibility()
 	_update_notice()
 	_update_camera()
@@ -700,8 +734,12 @@ func _replace_terrain_chunk(region: Rect2i) -> void:
 	mesh.mesh = data.mesh
 	if mesh.mesh.get_surface_count() > 0:
 		mesh.mesh.surface_set_material(0,water_style.material)
+	mesh.ignore_occlusion_culling = ground_ignores_occlusion
 	chunks.add_child(mesh)
 	chunks.move_child(mesh, order)
+	if not pick_bodies:
+		_terrain_nodes[origin] = [mesh]
+		return
 	var body := StaticBody3D.new()
 	body.name = "TerrainQuery"
 	body.collision_layer = TERRAIN_LAYER
