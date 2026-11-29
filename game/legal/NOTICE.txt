@@ -45,3 +45,8 @@ scope.
 Lua 5.4.9 — Copyright (C) 1994-2026 Lua.org, PUC-Rio.
 Explore mods use the MIT-licensed upstream Lua library; full permission notice
 is in native/explore-lua/LUA-LICENSE.txt and game/addons/scdd_explore_lua/LUA-LICENSE.txt.
+
+quirc 1.2 — Copyright (C) 2010-2012 Daniel Beer.
+The VR headset reads the Build device's QR code with the ISC-licensed quirc
+library; full permission notice is in native/qr-scan/QUIRC-LICENSE.txt and
+game/addons/scdd_qr/QUIRC-LICENSE.txt.

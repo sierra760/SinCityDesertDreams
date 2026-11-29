@@ -17,6 +17,7 @@ func test_engine_licenses_come_from_the_running_engine() -> void:
 	check(text.contains("FONT: BioRhyme"), "font license notices are listed")
 	check(text.contains("SIL OPEN FONT LICENSE"), "the OFL text itself is included")
 	check(text.contains("GODOT-CPP"), "native extensions' godot-cpp license is listed where bundled")
+	check(text.contains("QUIRC 1.2") and text.contains("Daniel Beer") and text.contains("ISC License"), "the QR reader's license is listed")
 
 
 func test_window_shows_engine_licenses_on_request() -> void:

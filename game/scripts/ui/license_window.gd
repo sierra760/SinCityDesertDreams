@@ -124,6 +124,10 @@ static func third_party_notices() -> String:
 	if FileAccess.file_exists(lua_notice):
 		lines.append("\nLUA 5.4.9 (Explore mods)")
 		lines.append(FileAccess.get_file_as_string(lua_notice).strip_edges())
+	var quirc_notice := "res://addons/scdd_qr/QUIRC-LICENSE.txt"
+	if FileAccess.file_exists(quirc_notice):
+		lines.append("\nQUIRC 1.2 (QR code scanning)")
+		lines.append(FileAccess.get_file_as_string(quirc_notice).strip_edges())
 	return "\n".join(lines)
 
 func close() -> void:
