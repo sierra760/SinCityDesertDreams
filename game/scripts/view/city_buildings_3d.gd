@@ -14,6 +14,9 @@ static var _pier_join_mesh: BoxMesh
 static var _marina_sources: Dictionary = {}
 static var _lot_scan_margin := 0
 var missing: Dictionary = {}
+## Each lot gets a box on QUERY_LAYER for aerial picking unless this is off
+## (see CityView3D.pick_bodies).
+var query_bodies := true
 var last_updated_lots := 0
 var last_retained_lots := 0
 var _names_city: City
@@ -33,6 +36,10 @@ var _missing_lots := 0
 ## removed, so the zoo's animals can follow without walking every lot.
 var zoo_lots: Dictionary = {}
 var zoo_revision := 0
+## Lots carry their model's occluder boxes (CityModelCatalog.add_occluders)
+## while this is on; a headset turns it on with occlusion culling.
+var occluders := false
+var _occluder_catalog: CityModelCatalog
 
 
 ## Resolve adjacent and rotated lots through City's shared footprint contract.
@@ -348,6 +355,23 @@ static func _touches(rect: Rect2i, regions: Array[Rect2i]) -> bool:
 	return false
 
 
+## Give every lot its occluder boxes, or take them all away. New lots follow
+## the setting. Returns the number of boxes added.
+func set_occluders(on: bool, catalog: CityModelCatalog) -> int:
+	if on == occluders and (not on or catalog == _occluder_catalog): return 0
+	occluders = on
+	_occluder_catalog = catalog
+	var added := 0
+	for lot: Node in get_children():
+		for child: Node in lot.get_children():
+			if child is OccluderInstance3D:
+				lot.remove_child(child)
+				child.queue_free()
+		if on and catalog != null and lot is Node3D and lot.has_meta("code") and not lot.get_meta("missing_model", true):
+			added += catalog.add_occluders(int(lot.get_meta("code")), lot)
+	return added
+
+
 func _add_record(city: City, catalog: CityModelCatalog, record: Dictionary) -> void:
 	_names_city = city
 	last_updated_lots += 1
@@ -386,6 +410,7 @@ func _add_record(city: City, catalog: CityModelCatalog, record: Dictionary) -> v
 			str(code)+":"+str(catalog.entries[code]))
 	if code == Buildings.RAIL_STATION:
 		ExploreTransitWorld3D.add_rail_platforms(model,city,rect)
+	if occluders and not missing_model: catalog.add_occluders(code, model)
 	# Retain the authored metre transform before the compiler removes meshes.
 	if (Buildings.is_agricultural(code) or code == Buildings.ZOO) and not missing_model:
 		model.set_meta("authored_transform", model.transform * (model.get_child(0) as Node3D).transform)
@@ -399,6 +424,9 @@ func _add_record(city: City, catalog: CityModelCatalog, record: Dictionary) -> v
 	model.set_meta("batch_immutable", true)
 	add_child(model)
 	_register_lot(model)
+	if not query_bodies:
+		if code == Buildings.PIER: _add_pier_join(city, record.anchor, model, null)
+		return
 	var body := StaticBody3D.new()
 	body.name = "BuildingQuery"
 	body.collision_layer = QUERY_LAYER
@@ -666,7 +694,7 @@ func _add_pier_join(city: City, cell: Vector2i, model: Node3D, query: StaticBody
 	query_shape.name = "PierJoinQuery"
 	query_shape.shape = volume
 	query_shape.position = join.position
-	query.add_child(query_shape)
+	if query != null: query.add_child(query_shape)
 	var shell := StaticBody3D.new()
 	shell.collision_layer = CityModelCatalog.SHELL_LAYER
 	shell.collision_mask = 0

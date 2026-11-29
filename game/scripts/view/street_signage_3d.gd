@@ -22,6 +22,26 @@ var _batches: Batcher
 var _signature: Array = []
 ## Hidden aerial signage defers its rebuild until Explore shows it again.
 var _deferred := false
+## A headset builds only the signs within this many tiles of the explorer and
+## rebuilds them once the explorer has moved a quarter of it; 0 is the whole
+## city (the ordinary behaviour). Lettering for a whole city is millions of
+## triangles a headset never draws: Valle del Mar's signs hold about 190 MB.
+var focus_radius := 0.0:
+	set(value):
+		value = maxf(value, 0.0)
+		if value == focus_radius: return
+		focus_radius = value
+		_focus = Vector2.INF
+		set_process(focus_radius > 0.0)
+		refresh()
+var _focus := Vector2.INF
+# The whole city's sign plan, kept so re-centring only filters it.
+var _plan_signature: Array = []
+var _plan: Dictionary = {}
+## Signs a re-centred headset still has to build, nearest first: [key, record].
+## They enter beyond the drawing range, so a few per frame is soon enough.
+var _queue: Array = []
+const BUILD_BUDGET_USEC := 1500
 ## The junction list of the last refresh and what it was computed from: the
 ## topology, its projection snapshot and graph (both replaced whenever the
 ## topology reprojects, fully or incrementally), its revision and the link
@@ -32,6 +52,30 @@ var _junction_inputs: Array = []
 var _junction_list: Array[Dictionary] = []
 ## Tests may disable reuse to compare with a fresh junction list.
 static var junction_reuse := true
+
+func _ready() -> void:
+	set_process(focus_radius > 0.0)
+
+func _process(_delta: float) -> void:
+	if not _explore or not is_instance_valid(_view): return
+	var camera := _view.exploration_camera()
+	if not is_instance_valid(camera): return
+	var seen := Vector2(camera.global_position.x, camera.global_position.z)
+	if not _focus.is_finite() or seen.distance_to(_focus) > focus_radius * .25:
+		_focus = seen
+		refresh()
+	if not _queue.is_empty(): _build_queued(BUILD_BUDGET_USEC)
+
+## Build queued signs until `budget_usec` has been spent (at least one), then
+## merge just those into the batches.
+func _build_queued(budget_usec: int) -> void:
+	var started := Time.get_ticks_usec()
+	var regions: Array[Rect2i] = []
+	while not _queue.is_empty() and (regions.is_empty() or Time.get_ticks_usec() - started < budget_usec):
+		var entry: Array = _queue.pop_front()
+		_make(entry[0], entry[1])
+		regions.append(_sources.get_child(_sources.get_child_count() - 1).get_meta("batch_region"))
+	_update_batches(regions)
 
 func bind(view: CityView3D, topology: StreetTopology, names: StreetNamingService) -> void:
 	if _names!=null and _names.changed.is_connected(_names_changed): _names.changed.disconnect(_names_changed)
@@ -55,6 +99,10 @@ func _names_changed(_revision: int, affected: Dictionary) -> void:
 func _geometry_changed(_revision: int) -> void:
 	refresh()
 
+## The sign batcher (null before the first bind); headsets switch its spatial mode.
+func batches() -> Node3D:
+	return _batches
+
 func set_explore_active(on: bool) -> void:
 	_explore=on
 	visible=_explore and _labels
@@ -72,6 +120,9 @@ func clear() -> void:
 			node.free()
 	diagnostics.clear()
 	_signature=[]
+	_plan_signature=[]
+	_plan={}
+	_queue=[]
 	_deferred=false
 	_junction_inputs=[]
 	_junction_list=[]
@@ -90,12 +141,24 @@ func refresh(_affected: Dictionary = {}) -> void:
 	# Event-driven snapshots, never a process callback. Naming-only changes
 	# retain all city/network/transit batches and all unchanged sign instances.
 	var geometry: Array=[city.get_instance_id(),city.building.data.duplicate(),city.altitude.data.duplicate(),city.terrain.data.duplicate(),city.flags.data.duplicate(),city.underground.data.duplicate(),city.terrain_surface.vertices.duplicate() if city.terrain_surface is TerrainSurface else PackedByteArray()]
-	var signature: Array=[geometry,city.street_naming.duplicate(true),_view.geometry_revision()]
+	var plan_signature: Array=[geometry,city.street_naming.duplicate(true),_view.geometry_revision()]
+	var signature: Array=plan_signature+[focus_radius,_focus if focus_radius>0.0 else Vector2.ZERO]
 	if signature==_signature: return
 	if not _topology.is_bound_to(city):
 		clear()
 		return
-	if _signature.is_empty() or geometry!=_signature[0]: _topology.rebuild(city)
+	var replanned:=plan_signature!=_plan_signature
+	if replanned:
+		if _plan_signature.is_empty() or geometry!=_plan_signature[0]: _topology.rebuild(city)
+		_plan=_whole_plan(city)
+		_plan_signature=plan_signature
+	var desired: Dictionary=_plan if focus_radius<=0.0 else _near(_plan)
+	# Only re-centring is spread over frames; a city or naming edit shows at once.
+	_retain_and_batch(desired,signature,not replanned)
+
+## Every sign the whole city calls for, by key, with placement failures in
+## diagnostics.
+func _whole_plan(city: City) -> Dictionary:
 	if _contract.is_empty(): _contract=JSON.parse_string(FileAccess.get_file_as_string(BASE+"templates.json"))
 	var desired: Dictionary={}
 	diagnostics.clear()
@@ -130,20 +193,44 @@ func refresh(_affected: Dictionary = {}) -> void:
 	var gantries: Dictionary=Gantries.plan(city,_topology.traffic_graph(),exits)
 	diagnostics.append_array(gantries.diagnostics)
 	for key: String in gantries.gantries: desired[key]=gantries.gantries[key]
+	return desired
+
+## The planned signs standing within focus_radius tiles of the explorer
+## (none until the explorer has been seen).
+func _near(plan: Dictionary) -> Dictionary:
+	var near: Dictionary={}
+	if not _focus.is_finite(): return near
+	for key: String in plan:
+		var origin: Vector3=plan[key].placed.transform.origin
+		if Vector2(origin.x,origin.z).distance_to(_focus)<=focus_radius: near[key]=plan[key]
+	return near
+
+func _retain_and_batch(desired: Dictionary, signature: Array, recentred: bool = false) -> void:
 	var retained: Dictionary={}
 	var changed:=false
+	# A re-centred headset: release far signs now and queue the near ones.
+	var streaming:=recentred and focus_radius>0.0 and _batches.get_child_count()>0
+	var regions: Array[Rect2i]=[]
 	for child: Node in _sources.get_children():
 		var key: String=child.get_meta("sign_key")
 		if desired.has(key) and child.get_meta("record")==desired[key]: retained[key]=true
 		else:
+			regions.append(child.get_meta("batch_region"))
 			_sources.remove_child(child)
 			child.free()
 			changed=true
+	_queue=[]
 	for key: String in desired:
-		if not retained.has(key):
+		if retained.has(key): continue
+		if streaming: _queue.append([key,desired[key]])
+		else:
 			_make(key,desired[key])
 			changed=true
 	_signature=signature
+	if streaming:
+		_queue.sort_custom(func(a: Array, b: Array) -> bool: return _distance(a[1])<_distance(b[1]))
+		if not regions.is_empty(): _update_batches(regions)
+		return
 	# Identical assemblies produce identical batches; keep the uploaded ones.
 	if not changed and (_batches.get_child_count()>0 or _sources.get_child_count()==0): return
 	_batches.clear()
@@ -152,6 +239,19 @@ func refresh(_affected: Dictionary = {}) -> void:
 	visible=true
 	_batches.rebuild([_sources],32)
 	visible=_explore and _labels
+
+## Remake only the batches whose signs changed in `regions`; the batcher
+## guarantees the same result as a full rebuild.
+func _update_batches(regions: Array[Rect2i]) -> void:
+	if regions.is_empty(): return
+	visible=true
+	var roots: Array[Node3D]=[_sources]
+	_batches.update_regions(roots,regions)
+	visible=_explore and _labels
+
+func _distance(record: Dictionary) -> float:
+	var origin: Vector3=record.placed.transform.origin
+	return Vector2(origin.x,origin.z).distance_to(_focus)
 
 ## Shallow copies of the current junction records; refresh() annotates them.
 func _junctions(links: Dictionary) -> Array[Dictionary]:

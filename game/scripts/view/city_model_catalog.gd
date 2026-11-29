@@ -28,6 +28,12 @@ var entries: Dictionary = {}
 var revision := 0
 var scenes: Dictionary = {}
 var errors: PackedStringArray = []
+## Boxes, by model code, that lie inside the model's solid walls
+## (tools/model_occluders.py), in the model's own space. A headset hides what
+## is wholly behind them (occlusion culling); a box is never larger than its
+## building, so nothing in view is hidden. Stale entries are ignored.
+const OCCLUDERS := ROOT + "occluders.json"
+var occluder_boxes: Dictionary = {}
 
 
 ## Validate the model identity, transform and lot dimensions before loading.
@@ -67,6 +73,7 @@ func load_manifest(path: String) -> Error:
 	scenes.clear()
 	runtime_scenes.clear()
 	errors.clear()
+	occluder_boxes.clear()
 	if not FileAccess.file_exists(path):
 		return ERR_FILE_NOT_FOUND
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -87,7 +94,43 @@ func load_manifest(path: String) -> Error:
 			errors.append("Missing model %d" % code)
 			continue
 		entries[code] = entry.duplicate(true)
+	_load_occluders(path.get_base_dir().path_join(OCCLUDERS.get_file()))
 	return OK
+
+
+func _load_occluders(path: String) -> void:
+	if not FileAccess.file_exists(path): return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not parsed is Dictionary or not parsed.get("models") is Dictionary: return
+	for key: Variant in parsed.models:
+		var record: Variant = parsed.models[key]
+		if not str(key).is_valid_int() or not record is Dictionary or not record.get("boxes") is Array: continue
+		var code := int(str(key))
+		if not entries.has(code) or str(entries[code].get("glb_sha256", "")) != str(record.get("glb_sha256", "")): continue
+		var boxes: Array[AABB] = []
+		for box: Variant in record.boxes:
+			if not box is Array or box.size() != 6: continue
+			var size := Vector3(float(box[3]), float(box[4]), float(box[5]))
+			if size.x <= 0.0 or size.y <= 0.0 or size.z <= 0.0: continue
+			boxes.append(AABB(Vector3(float(box[0]), float(box[1]), float(box[2])) - size * 0.5, size))
+		if not boxes.is_empty(): occluder_boxes[code] = boxes
+
+
+## Add the model's occluder boxes to a lot made by instantiate_model. The
+## boxes sit beside the model, not below it, so its meshes stay batchable.
+func add_occluders(code: int, lot: Node3D) -> int:
+	var boxes: Array = occluder_boxes.get(code, [])
+	if boxes.is_empty() or lot.get_child_count() == 0 or not lot.get_child(0) is Node3D: return 0
+	var model_transform := (lot.get_child(0) as Node3D).transform
+	for box: AABB in boxes:
+		var occluder := OccluderInstance3D.new()
+		occluder.name = "ModelOccluder"
+		var shape := BoxOccluder3D.new()
+		shape.size = box.size
+		occluder.occluder = shape
+		occluder.transform = model_transform * Transform3D(Basis.IDENTITY, box.get_center())
+		lot.add_child(occluder)
+	return boxes.size()
 
 
 ## Instantiate a transformed model with isolated exterior collision shells.

@@ -11,6 +11,8 @@ static func scaled_size(native_size: Vector2i, percent: int) -> Vector2i:
 
 static func apply(view: Node, quality: String) -> void:
 	if view.viewport == null: return
+	# A headset tier sees every value written here, even one equal to its own.
+	VrRenderProfile.lift(view)
 	var balanced := quality == "balanced"
 	var performance := quality == "performance"
 	var mobile := RenderingServer.get_current_rendering_method() == "mobile"
@@ -33,6 +35,8 @@ static func apply(view: Node, quality: String) -> void:
 	if is_instance_valid(explore_camera) and explore_camera.environment != null:
 		explore_camera.environment.ambient_light_energy = (0.4 if mobile else 0.195) * ambient_scale
 	apply_shadow_focus(view)
+	# A headset keeps its own tier over these settings until it is restored.
+	VrRenderProfile.reimpose(view, true)
 
 
 ## Explore targets at most one native pixel of mesh detail error, even when
@@ -42,6 +46,7 @@ static func apply_mesh_detail(view: Node, quality: String) -> void:
 	if is_instance_valid(view.exploration_camera()):
 		threshold = (1.0 if quality == "performance" else 0.5 if quality == "balanced" else 0.25) * view.render_scale / 100.0
 	view.viewport.mesh_lod_threshold = threshold
+	VrRenderProfile.reimpose(view)
 
 
 static func apply_shadow_focus(view: Node) -> void:

@@ -9,6 +9,9 @@ signal changed_regions(regions: Array[Rect2i])
 const G := preload("res://scripts/core/agricultural_parcel_geometry.gd")
 const P := preload("res://scripts/core/agricultural_parcels.gd")
 const SCALE := 1.0 / 16.0
+## Field tiles get boxes on QUERY_LAYER for aerial picking unless this is off
+## (see CityView3D.pick_bodies).
+var query_bodies := true
 var _city: City
 var _catalog: CityModelCatalog
 var _nodes: Dictionary = {}
@@ -219,7 +222,7 @@ func _build(record: Dictionary,at: Transform3D,fences: Array) -> Node3D:
 		if record.state == &"active" and record.archetype in [&"grain",&"alfalfa",&"vegetables"]: _rows(node,record)
 		_fence_meshes(node,fences)
 		if record.state == &"active" and record.archetype in [&"cattle_range",&"sheep_pasture"]: _pasture_cover(node,record)
-	_queries(node,record)
+	if query_bodies: _queries(node,record)
 	return node
 
 func _module(key: String) -> PackedScene:

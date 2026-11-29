@@ -79,6 +79,33 @@ var day_seconds := 0.8
 var records_held := false
 var _targets: Dictionary = {}
 var _dirty := true
+## Share of the ordinary road, highway and pedestrian targets and caps
+## admitted (a headset draws fewer). 1.0 is the ordinary city; changing it
+## re-plans.
+var actor_share := 1.0:
+	set(value):
+		if value == actor_share: return
+		actor_share = clampf(value, 0.0, 1.0)
+		_dirty = true
+## A headset keeps ambient actors around the player: only cells within this
+## many tiles of the camera are counted, admitted and kept. 0 is the whole
+## city (the ordinary behaviour).
+var focus_radius := 0.0:
+	set(value):
+		if value == focus_radius: return
+		focus_radius = maxf(value, 0.0)
+		_focus = Vector2.INF
+		_dirty = true
+var _focus := Vector2.INF
+## How often the nearby actors shown as detailed models are chosen again, in
+## seconds; 0 chooses every frame. Between choices the chosen models still
+## move and animate every frame. A headset spaces the choice out: it is a
+## large share of a frame and a few hundredths of a second never show.
+var detail_interval := 0.0
+var _detail_wait := 0.0
+## Logic step for perspective (Explore) views; a headset steps less often and
+## interpolates between steps as usual.
+var explore_step := STEP
 var _reserved_rail: Dictionary = {}
 ## Explore's physical actors as oriented boxes {"transform": box centre pose,
 ## "half": half extents}. Ambient traffic holds rather than drive into one.
@@ -138,6 +165,12 @@ func advance(delta: float, paused: bool, records: Array = [], camera: Camera3D =
 	visible = enabled
 	if graph.city == null: return
 	_refresh_left -= maxf(0, delta)
+	if focus_radius > 0.0 and camera != null:
+		# Re-plan once the camera has moved a quarter of the radius.
+		var seen := Vector2(camera.global_position.x, camera.global_position.z)
+		if not _focus.is_finite() or seen.distance_to(_focus) > focus_radius * .25:
+			_focus = seen
+			_dirty = true
 	if _dirty or _refresh_left <= 0:
 		graph.refresh()
 		_reconcile()
@@ -192,7 +225,7 @@ func advance(delta: float, paused: bool, records: Array = [], camera: Camera3D =
 			"altitude":float(flight.altitude),"frame":flight.frame,"presentation_position":flight.position,
 			"presentation_yaw":flight.yaw,"presentation_basis":CityAirFlights.basis_of(flight),
 			"presentation_id":-1-CityTrafficCatalog.vehicle_kind_index(flight.kind)*MAX_EXTERNAL-posmod(flight.serial,MAX_EXTERNAL)})
-	var interval := .1 if camera != null and camera.projection == Camera3D.PROJECTION_ORTHOGONAL and camera.size >= 32.0 else STEP
+	var interval := .1 if camera != null and camera.projection == Camera3D.PROJECTION_ORTHOGONAL and camera.size >= 32.0 else explore_step
 	# Keep the displayed interpolation phase when switching Build/Explore cadence.
 	if interval != _step_interval:
 		for a: Dictionary in actors:
@@ -228,17 +261,25 @@ func _reconcile() -> void:
 		# its owner releases it, and it is judged again once it is free.
 		if _claims.has(a.id): continue
 		if not (_choice_continues(a.cell,a.domain,a.previous,int(a.get(&"lane",0)),a.next) or _exit_choice(a.cell,a.domain,a.previous,int(a.get(&"lane",0))) == a.next) or not (_route_has(a.previous,a.domain) or (a.domain in [&"road",&"highway"] and _route_has(a.previous,&"road"))) or (a.domain == &"rail" and (_reserved_rail.has(a.cell) or _reserved_rail.has(a.next))): actors.remove_at(i)
+		elif _focused_out(a.cell) and not a.has("mod_owner"): actors.remove_at(i)
 	var cars := 0.0
 	var people := 0.0
 	var highway_cars := 0.0
 	for cell: Vector2i in graph.cells(&"road"):
+		if _focused_out(cell): continue
 		var demand := graph.demand(cell)
 		if not _upper_road(cell): cars += float(demand.cars) * .5
 		people += float(demand.people) * .7
-	for cell: Vector2i in graph.cells(&"highway"): highway_cars += float(graph.demand(cell).cars)*.5
-	var road_budget := mini(MAX_VEHICLES-24,ceili(cars+highway_cars))
+	for cell: Vector2i in graph.cells(&"highway"):
+		if not _focused_out(cell): highway_cars += float(graph.demand(cell).cars)*.5
+	if actor_share < 1.0:
+		cars *= actor_share
+		highway_cars *= actor_share
+		people *= actor_share
+	var vehicle_cap := _cap(MAX_VEHICLES)
+	var road_budget := mini(maxi(0,vehicle_cap-24),ceili(cars+highway_cars))
 	var road_target := clampi(roundi(road_budget*cars/maxf(.001,cars+highway_cars)),0,road_budget)
-	_targets = {&"road": road_target, &"highway":road_budget-road_target, &"pedestrian": mini(MAX_PEDESTRIANS, ceili(people)),
+	_targets = {&"road": road_target, &"highway":road_budget-road_target, &"pedestrian": mini(_cap(MAX_PEDESTRIANS), ceili(people)),
 		&"rail": mini(12, ceili(float(riders.get(&"rail",0)) / 80.0)),
 		&"water": mini(8, int(graph.facilities.get(Buildings.MARINA,0)))}
 	# Each type's pass removes and admits only its own type, so every type's
@@ -267,8 +308,9 @@ func _reconcile() -> void:
 		for other: Dictionary in actors: admission[_admission_key(other.type,other.cell,other.next,other.get("lane",0))] = true
 		var attempts := mini(2048, choices.size()*4)
 		for attempt: int in attempts:
-			if count >= target or (type != &"pedestrian" and vehicle_total >= MAX_VEHICLES): break
+			if count >= target or (type != &"pedestrian" and vehicle_total >= vehicle_cap): break
 			var cell: Vector2i = choices[posmod(_next_id*37 + attempt*17, choices.size())]
+			if _focused_out(cell): continue
 			if type == &"road" and _upper_road(cell): continue
 			# Same predicate as graph.allows_pedestrians(cell).
 			if type == &"pedestrian" and not (_route_has(cell,&"road") and not _upper_road(cell) and not _ramp(cell)): continue
@@ -305,6 +347,14 @@ func _reconcile() -> void:
 			_next_id += 1
 			count += 1
 			if type != &"pedestrian": vehicle_total += 1
+
+## An ordinary cap, scaled by the actor share on a headset.
+func _cap(maximum: int) -> int:
+	return maximum if actor_share >= 1.0 else maxi(8, roundi(maximum * actor_share))
+
+## True when a headset's focus leaves this cell out of the ambient traffic.
+func _focused_out(cell: Vector2i) -> bool:
+	return _focus.is_finite() and Vector2(cell).distance_squared_to(_focus) > focus_radius * focus_radius
 
 ## One admission slot per ramp cell, otherwise per type/cell/next/lane. Common
 ## values use an integer key; anything else keeps the equivalent string key.
@@ -750,7 +800,15 @@ func _render(camera: Camera3D) -> void:
 	# Share exact target poses between detail preparation and batch rendering.
 	# This table lives only for this invocation; raw edits stay live next frame.
 	var prepared: Dictionary = {}
-	var promoted: Dictionary = detail_manager.update(_detail_visual_states(camera,false,-1,prepared),camera) if detail_manager != null else {}
+	var promoted: Dictionary = {}
+	if detail_manager != null:
+		_detail_wait -= _render_delta
+		if detail_interval <= 0.0 or _detail_wait <= 0.0 or detail_manager.is_empty():
+			promoted = detail_manager.update(_detail_visual_states(camera,false,-1,prepared),camera)
+			_detail_wait = detail_interval
+		else:
+			promoted = detail_manager.current()
+			detail_manager.advance(_detail_visual_states(camera,true),maxf(_render_delta,.000001))
 	var groups: Dictionary = {}
 	var visible_count := 0
 	# Camera/display ownership may change between renders. Capture only for this

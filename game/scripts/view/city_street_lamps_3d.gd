@@ -32,6 +32,12 @@ var _median_lamps: Dictionary = {}
 var last_sync_incremental := false
 var _image: Image
 var _texture: ImageTexture
+## Spatial mode (headsets): lamps drawn per chunk of this many tiles, each
+## chunk ending at the visibility range, so culling skips distant lamps. The
+## city-wide batches stay as they are and are hidden meanwhile. 0 is off.
+var _spatial_chunk := 0
+var _spatial_range := 0.0
+var _spatial_root: Node3D
 
 func _ready() -> void:
 	Globals.ensure()
@@ -241,6 +247,7 @@ func _publish(records: Array[Dictionary]) -> void:
 		var transforms: Array = grouped.get(kind,[])
 		batch.instance_count = transforms.size()
 		for i: int in transforms.size(): batch.set_instance_transform(i,transforms[i])
+	_publish_spatial()
 	if _image == null: _image = Image.create(City.WIDTH,City.HEIGHT,false,Image.FORMAT_RGBAF)
 	_image.fill(Color(0,0,0,0))
 	for record: Dictionary in records:
@@ -252,3 +259,59 @@ func _publish(records: Array[Dictionary]) -> void:
 	if _texture == null: _texture = ImageTexture.create_from_image(_image)
 	else: _texture.update(_image)
 	_publish_pools()
+
+
+## Draw lamps per chunk (chunk size in tiles, visibility range in world units)
+## or, with chunk size 0, through the ordinary city-wide batches again.
+func set_spatial_mode(chunk_size: int, visibility_end: float = 0.0) -> void:
+	var size := maxi(chunk_size, 0)
+	var end := maxf(visibility_end, 0.0) if size > 0 else 0.0
+	if size == _spatial_chunk and end == _spatial_range: return
+	_spatial_chunk = size
+	_spatial_range = end
+	_publish_spatial()
+
+
+func spatial_chunk_size() -> int:
+	return _spatial_chunk
+
+
+func _publish_spatial() -> void:
+	for kind: String in _batches: _batches[kind].visible = _spatial_chunk <= 0
+	if _spatial_root != null:
+		remove_child(_spatial_root)
+		_spatial_root.free()
+		_spatial_root = null
+	if _spatial_chunk <= 0: return
+	_spatial_root = Node3D.new()
+	_spatial_root.name = "LampChunks"
+	add_child(_spatial_root)
+	var grouped: Dictionary = {}
+	for record: Dictionary in placements:
+		var origin: Vector3 = record.transform.origin
+		var key := [String(record.kind), floori(origin.x / _spatial_chunk), floori(origin.z / _spatial_chunk)]
+		if not grouped.has(key): grouped[key] = []
+		grouped[key].append(record.transform)
+	for key: Array in grouped:
+		var transforms: Array = grouped[key]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = _meshes[key[0]]
+		batch.instance_count = transforms.size()
+		var scale := 0.0
+		for i: int in transforms.size():
+			var transform: Transform3D = transforms[i]
+			batch.set_instance_transform(i, transform)
+			var axes := transform.basis.get_scale().abs()
+			scale = maxf(scale, maxf(axes.x, maxf(axes.y, axes.z)))
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "Lamps_%s_%d_%d" % key
+		instance.multimesh = batch
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		instance.visibility_range_end = _spatial_range
+		# LODs follow the lamps' own scale, not the unscaled instance node.
+		instance.lod_bias = maxf(0.001, scale)
+		instance.set_meta("kind", key[0])
+		instance.set_meta("chunk", Vector2i(key[1], key[2]))
+		instance.set_meta("rows", transforms)
+		_spatial_root.add_child(instance)
