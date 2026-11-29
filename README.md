@@ -29,7 +29,7 @@ any of those cars.
 
 Builds for **macOS** and **Windows** are on the
 [Releases page](https://github.com/sierra760/SinCityDesertDreams/releases).
-The current version is 0.7. It is an early release; expect rough edges.
+The current version is 0.8.0. It is an early release; expect rough edges.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ The current version is 0.7. It is an early release; expect rough edges.
 
 The game works offline. It has no game accounts, telemetry, ads or in-app
 purchases. Saves and settings stay on your device. Optional **iCloud saves**
-for Apple builds are in the source but are switched off in the 0.7 builds; see
+for Apple builds are in the source but are switched off in the 0.8.0 builds; see
 [cloud saves](docs/design/cloud-saves.md).
 
 The optional real-world terrain chooser contacts its configured street-map
