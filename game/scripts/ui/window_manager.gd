@@ -24,6 +24,7 @@ const SCRIPTS := {
 	"ordinances": preload("res://scripts/ui/ordinances_window.gd"),
 	"population": preload("res://scripts/ui/population_window.gd"),
 	"vegetation": preload("res://scripts/ui/vegetation_window.gd"),
+	"vr_host": preload("res://scripts/ui/vr_host_panel.gd"),
 }
 ## Windows that can open before the city is founded.
 const EDITING_WINDOWS: Array[String] = ["options", "help", "license", "privacy", "explore_mods", "vegetation"]

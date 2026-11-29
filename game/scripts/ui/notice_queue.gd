@@ -202,5 +202,13 @@ func pending() -> int:
 
 
 ## Drop the notices waiting behind the one on screen.
+## Drop notices titled `title` that are still waiting to be shown. Returns
+## how many were dropped.
+func remove_queued(title: String) -> int:
+	var before := _queue.size()
+	_queue = _queue.filter(func(spec: Dictionary) -> bool: return String(spec.title) != title)
+	return before - _queue.size()
+
+
 func clear_pending() -> void:
 	_queue.clear()

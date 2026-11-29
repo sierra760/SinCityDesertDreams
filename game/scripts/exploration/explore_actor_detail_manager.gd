@@ -40,16 +40,19 @@ func update(candidates: Array[Dictionary], camera: Camera3D) -> Dictionary:
 		return String(a.state.id)<String(b.state.id) if a.distance==b.distance else a.distance<b.distance)
 	var wanted: Dictionary={}
 	var rigs:=0
+	# A headset draws a smaller crowd (XrSession.crowd_share); 1.0 keeps the desktop limits.
+	var rig_limit := ceili(RIG_LIMIT*XrSession.crowd_share)
+	var limit := ceili(LIMIT*XrSession.crowd_share)
 	for entry in eligible:
 		var state: Dictionary=entry.state
 		if wanted.has(state.id): continue
 		if String(state.kind)=="pedestrian":
-			if rigs>=RIG_LIMIT: continue
+			if rigs>=rig_limit: continue
 			rigs+=1
 		wanted[state.id]=state
 		# Vehicles have their own population bound in CityTraffic3D. A nearby
 		# crowd or a changing nearest-first order must never demote a vehicle.
-	var capacity := maxi(LIMIT,wanted.size()+RIG_LIMIT)
+	var capacity := maxi(limit,wanted.size()+rig_limit)
 	var next: Dictionary={}
 	var used: Dictionary={}
 	for slot in _pool:
@@ -70,10 +73,10 @@ func update(candidates: Array[Dictionary], camera: Camera3D) -> Dictionary:
 			var rig_count:=0
 			for slot in _pool:
 				if slot.pedestrian: rig_count+=1
-			if _pool.size()>=capacity or (String(wanted[id].kind)=="pedestrian" and rig_count>=RIG_LIMIT):
+			if _pool.size()>=capacity or (String(wanted[id].kind)=="pedestrian" and rig_count>=rig_limit):
 				for slot in _pool:
 					if used.has(slot.visual): continue
-					if String(wanted[id].kind)=="pedestrian" and rig_count>=RIG_LIMIT and not slot.pedestrian: continue
+					if String(wanted[id].kind)=="pedestrian" and rig_count>=rig_limit and not slot.pedestrian: continue
 					slot.visual.free()
 					_pool.erase(slot)
 					break
@@ -177,6 +180,9 @@ func debug_state() -> Dictionary:
 	for visual: ExploreActorVisual in _selected.values():
 		if visual.has_meta("nearby_pedestrian"): rigs+=1
 	return {"detailed_count":_selected.size(),"pedestrian_rigs":rigs,"allocated":_pool.size(),"created":_created,"reused":_reused,"owner_updates":_updates,"ids":_selected.keys().duplicate()}
+## The detailed models currently shown, by id, as update() returns them.
+func current() -> Dictionary:
+	return _selected.duplicate()
 ## The detail ids currently shown, for owners that index their own records.
 func selected_ids() -> Array:
 	return _selected.keys()

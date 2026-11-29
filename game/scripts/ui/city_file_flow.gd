@@ -474,6 +474,10 @@ func reset() -> void:
 ## Leave the current city (New, Load, Import, Regenerate or Quit), first
 ## offering to save unsaved changes.
 func request_city_action(action: StringName) -> void:
+	# The VR companion holds no city of its own to save: it only quits.
+	if _host.is_companion_session():
+		if action == &"quit": _quit_now()
+		return
 	# A removed mayor can only quit or answer the recall notice. Once back at
 	# the title that city is closed, and the title's actions work as usual.
 	if _host.in_game and _host.sim.is_mayor_dismissed():
@@ -629,7 +633,7 @@ func save_city_as(save_name: String) -> String:
 ## simulation snapshot and marked as still being shaped, with its generator
 ## settings.
 func write_save(path: String) -> Error:
-	if _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
+	if _host.is_companion_session() or _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
 	var sim := _host.sim
 	var err: Error
 	if _host.stage == GameHost.Stage.EDITING:

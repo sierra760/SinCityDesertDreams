@@ -304,7 +304,7 @@ func capture_background(recovery_path: String = "") -> Error:
 	return error
 
 func _capture(_reason: StringName, force: bool) -> Error:
-	if _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
+	if _host.is_companion_session() or _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
 	if not _current(): return ERR_UNAVAILABLE
 	if not _pending_recovery.is_empty() and owner == coordinator.status().owner:
 		var recovered := _resume_recovery()

@@ -201,7 +201,7 @@ func _free_spot(layout: Dictionary, prefer_bench: bool) -> int:
 	return free[_rng.randi_range(0,free.size()-1)]
 
 func _spawn(at: Vector3, in_train: bool) -> Dictionary:
-	if _people.size()>=LIMIT: return {}
+	if _people.size()>=ceili(LIMIT*XrSession.crowd_share): return {}
 	var visual := Visual.new()
 	visual.name = "TransitRider_%02d"%_serial
 	# Step through the whole roster so neighbours rarely share an outfit.

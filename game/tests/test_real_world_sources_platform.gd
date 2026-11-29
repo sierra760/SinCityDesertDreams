@@ -131,7 +131,8 @@ func test_export_network_permissions_and_source_notice() -> void:
   if platform=="iOS":
    for key in cfg.get_section_keys(opts):
     check(not str(cfg.get_value(opts,key,"")).contains("NSAllowsArbitraryLoads") and not str(cfg.get_value(opts,key,"")).contains("NSExceptionAllowsInsecureHTTPLoads"),"no insecure HTTP exception")
- check_eq(presets,7)
+ # Seven platform builds plus the Meta Quest headset build.
+ check_eq(presets,8)
 
 func test_notice_uses_shared_scroll_and_safe_done() -> void:
  var notice: Variant=load(DIALOG).new()

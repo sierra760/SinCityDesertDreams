@@ -105,6 +105,8 @@ var _touch_enabled := MobilePlatform.uses_touch()
 ## tablets and mobile browsers always use touch.
 var follow_pointer_kind := not MobilePlatform.uses_touch()
 var _touch_hardware_quarantine: Dictionary = {}
+## The headset rig when Explore runs in VR (first person); null otherwise.
+var vr_rig: VrPlayerRig
 
 func _enter_tree() -> void:
 	# The corner minimap reads the player's position and heading from here.
@@ -469,6 +471,12 @@ func _check_auto_resume() -> void:
 	if window_open.is_valid() and bool(window_open.call()): return
 	resume()
 
+## Show `text` as Explore's transient message for `seconds` of play.
+func show_message(text: String, seconds: float = MESSAGE_SECONDS) -> void:
+	_message = text
+	_message_hold = seconds if seconds != MESSAGE_SECONDS else 0.0
+	_publish_status()
+
 ## Why the last session ended, when the controller ended it itself.
 func last_exit_message() -> String:
 	return _exit_message
@@ -630,6 +638,7 @@ func _physics_process(delta: float) -> void:
 		_check_auto_resume()
 		if _suspended:
 			if mod_service != null: mod_service.step(0,true)
+			if vr_rig != null: vr_rig.poll_paused(self)
 			return
 	_tick_message(delta)
 	if not _reconcile_revision(): return
@@ -658,6 +667,7 @@ func _physics_process(delta: float) -> void:
 	frame.next_weapon = frame.next_weapon or _mouse_weapon
 	_mouse_attack = false
 	_mouse_weapon = false
+	if vr_rig != null: frame = ExploreInputFrame.combined(frame,vr_rig.apply_input(self))
 	if frame.interact:
 		var previous_mode := mode
 		request_interaction()
@@ -689,6 +699,7 @@ func _physics_process(delta: float) -> void:
 	var transit_status: Dictionary=transit_service.status() if is_instance_valid(transit_service) else {}
 	_update_camera_space(transit_status)
 	camera_rig.update_follow(delta)
+	if vr_rig != null: vr_rig.follow(self,delta)
 	_publish_status(transit_status)
 
 ## Weapons are for walking: switching names the new one; a swing needs one
