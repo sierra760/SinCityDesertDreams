@@ -227,6 +227,9 @@ func test_physical_mouse_still_places_with_its_original_target() -> void:
 	check(Buildings.is_road_like(city.building.at(40, 40)))
 
 func test_pan_uses_logical_height_despite_double_native_resolution() -> void:
+	# Start on the flat ground so the pan is measured without the target
+	# settling onto it along the view direction.
+	view.set_camera_state(Vector3(64, 4 * CityGeometry3D.HEIGHT, 64), 0, 64.0)
 	if view.has_method("pan_screen"):
 		view.call("pan_screen", Vector2(100, 0))
 	check(absf(view.center.x - (64.0 - 8.0 / sqrt(2.0))) < 0.001)
