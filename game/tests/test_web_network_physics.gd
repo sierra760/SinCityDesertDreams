@@ -34,7 +34,8 @@ func test_existing_platform_selection_is_preserved() -> void:
 	check(_supported("Windows", ["x86_64"]), "Windows x86_64 kernel remains enabled")
 	check(not _supported("Windows", ["arm64"]), "Windows ARM remains on GDScript")
 	check(not _supported("Linux", ["x86_64"]), "Linux remains on GDScript")
-	check(not _supported("Android", ["arm64"]), "Android remains on GDScript")
+	check(_supported("Android", ["arm64"]), "arm64 Android (phones and headsets) uses the kernel")
+	check(not _supported("Android", ["x86_64"]), "other Android architectures remain on GDScript")
 
 func test_forced_fallback_does_not_attempt_to_load() -> void:
 	var attempted: bool = Native._load_attempted

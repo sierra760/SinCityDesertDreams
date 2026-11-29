@@ -240,7 +240,7 @@ void SCDDExploreLua::begin(const Dictionary &budget){
 void SCDDExploreLua::close(){metered=false;if(vm){lua_close(vm);vm=nullptr;--active_vms;}memory=0;handlers=api=LUA_NOREF;handler_names.clear();compiled.clear();cached.clear();loading.clear();context.clear();payload.clear();modules.clear();source="";}
 Dictionary SCDDExploreLua::fail(const String &code,const String &detail){
  Dictionary r;r["ok"]=false;r["fault"]=code;r["diagnostic"]=detail;r["commands"]=Array();r["progress_writes"]=Dictionary();r["logs"]=Array();r["instructions"]=std::min(allowance,instructions);r["invalid_calls"]=invalid_calls;r["active_vms"]=active_vms;
- r["elapsed_usec"]=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-begun).count();r["bytes_used"]=(int64_t)memory;close();return r;
+ r["elapsed_usec"]=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-begun).count();r["bytes_used"]=(int64_t)memory;close();return r;
 }
 Dictionary SCDDExploreLua::finish(int status){
  metered=false;
@@ -257,7 +257,7 @@ Dictionary SCDDExploreLua::finish(int status){
  // not appear free to the aggregate tick scheduler. Never exceed allowance.
  instructions=std::min(allowance,instructions+hook_interval);
  Dictionary r;r["ok"]=true;r["fault"]="";r["commands"]=commands.duplicate(true);r["progress_writes"]=writes.duplicate(true);r["logs"]=logs.duplicate(true);r["instructions"]=instructions;r["invalid_calls"]=invalid_calls;r["active_vms"]=active_vms;
- r["elapsed_usec"]=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-begun).count();r["bytes_used"]=(int64_t)memory;lua_settop(vm,0);
+ r["elapsed_usec"]=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-begun).count();r["bytes_used"]=(int64_t)memory;lua_settop(vm,0);
  if(const char*why=time_fault())return fail("deadline",why);return r;
 }
 bool SCDDExploreLua::copy_context(const Dictionary &input){
@@ -400,7 +400,7 @@ Dictionary SCDDExploreLua::dispatch(const String &name,const Dictionary &event,c
   Dictionary deferred;deferred["ok"]=true;deferred["deferred"]=true;deferred["fault"]="";
   deferred["commands"]=Array();deferred["progress_writes"]=Dictionary();deferred["logs"]=Array();
   deferred["instructions"]=0;deferred["invalid_calls"]=0;deferred["active_vms"]=active_vms;
-  deferred["elapsed_usec"]=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-entered).count();deferred["bytes_used"]=(int64_t)memory;
+  deferred["elapsed_usec"]=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-entered).count();deferred["bytes_used"]=(int64_t)memory;
   return deferred;
  }
  lua_pushcfunction(vm,invoke);int status=lua_pcall(vm,0,0,0);
@@ -410,7 +410,7 @@ Dictionary SCDDExploreLua::dispatch(const String &name,const Dictionary &event,c
  timing["validation_usec"]=std::max(int64_t(0),int64_t(std::chrono::duration_cast<std::chrono::microseconds>(validated-validation_started).count())-context_copy_usec);
  timing["context_copy_usec"]=context_copy_usec;
  timing["lua_copy_usec"]=lua_copy_usec;
- timing["payload_copy_usec"]=std::chrono::duration_cast<std::chrono::microseconds>(copied-validated).count();
+ timing["payload_copy_usec"]=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(copied-validated).count();
  timing["invocation_usec"]=std::max(int64_t(0),int64_t(std::chrono::duration_cast<std::chrono::microseconds>(invoked-copied).count())-lua_copy_usec);
  const auto cpu_end=thread_cpu_usec();timing["thread_cpu_usec"]=cpu_entered<0 || cpu_end<0 ? int64_t(-1):cpu_end-cpu_entered;
  result["timing"]=timing;

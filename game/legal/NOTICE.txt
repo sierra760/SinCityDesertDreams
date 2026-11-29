@@ -26,8 +26,8 @@ libraries (among them FreeType, HarfBuzz, ICU, Mbed TLS, ENet, libpng and
 zlib) under their own licenses. The complete Godot license, every engine
 component's copyright notice and the full text of each of their licenses are
 shown in the game under License and Credits, Engine licenses, generated from
-the engine itself. Builds with native extensions (macOS, iOS and Windows) also
-include godot-cpp under the MIT license.
+the engine itself. Builds with native extensions (macOS, iOS, Windows and
+Android) also include godot-cpp under the MIT license.
 
 Fonts, real-world terrain and map data and other third-party material retain
 their own terms. Font license notices are bundled under assets/fonts/ and are

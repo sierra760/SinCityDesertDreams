@@ -13,19 +13,21 @@ static func platform_name() -> String:
 	return platform_override if not platform_override.is_empty() else OS.get_name()
 static func supported_platform() -> bool:
 	return supported_environment(platform_name(),OS.has_feature("x86_64"))
-static func supported_environment(os_name: String, windows_x64: bool) -> bool:
-	return os_name in ["macOS","iOS"] or (os_name == "Windows" and windows_x64)
+static func supported_environment(os_name: String, windows_x64: bool, arm64: bool = OS.has_feature("arm64")) -> bool:
+	return os_name in ["macOS","iOS"] or (os_name == "Windows" and windows_x64) or (os_name == "Android" and arm64)
 ## iOS runs only the packs bundled inside the app. Packs cannot be added or
 ## reloaded there: the App Store does not allow downloaded code that changes
 ## an app's features, while interpreted scripts shipped in the bundle are fine.
+## Android (headsets and phones) keeps to the built-in packs too, for now.
 static func bundled_only(os_name: String = "") -> bool:
-	return (platform_name() if os_name.is_empty() else os_name) == "iOS"
+	return (platform_name() if os_name.is_empty() else os_name) in ["iOS","Android"]
 static func available() -> bool:
 	if not supported_platform(): return false
 	if ClassDB.class_exists(NATIVE_CLASS): return true
-	if OS.get_name() == "iOS":
-		# The export plugin embeds the framework in the app bundle, outside
-		# res://. Its config resolves the "ios" library entry, as for geometry.
+	if OS.get_name() in ["iOS","Android"]:
+		# The export embeds the library in the app bundle (iOS) or the APK
+		# (Android), outside res://. The config resolves its library entry, as
+		# for geometry.
 		if not FileAccess.file_exists(CONFIG): return false
 		var ios_status := GDExtensionManager.load_extension(CONFIG)
 		return ios_status in [GDExtensionManager.LOAD_STATUS_OK, GDExtensionManager.LOAD_STATUS_ALREADY_LOADED] and ClassDB.class_exists(NATIVE_CLASS)
