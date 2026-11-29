@@ -86,22 +86,40 @@ static func default_dir() -> String:
 ## unfounded map (STAGE_EDITING) whose `generator` settings are kept so the
 ## map can be regenerated after loading.
 static func save(path: String, city: City, sim_snapshot: Dictionary = {}, stage: String = STAGE_PLAY, generator: Dictionary = {}, explore_mods: Dictionary = {}) -> Error:
-	if city == null:
-		return ERR_INVALID_PARAMETER
-	# Reject invalid applied metadata before staging or replacing any save.
-	if not StreetNamingCodec.validate(city.street_naming).ok:
-		return ERR_INVALID_DATA
-	if validate_snapshot(sim_snapshot) != "" or TourismSaveCodec.problem(sim_snapshot, city) != "":
-		return ERR_INVALID_DATA
-
-	if not AgriculturalParcels.validate(city,city.agricultural_parcels.records()).ok or not AgriculturalParcels.coverage(city,city.agricultural_parcels):
-		return ERR_INVALID_DATA
-	if not _parcel_references_valid(sim_snapshot,city) or not _parcel_migration_valid(sim_snapshot,city): return ERR_INVALID_DATA
+	var built := _document(city, sim_snapshot, stage, generator, explore_mods)
+	if built.error != OK:
+		return built.error
 	var dir := path.get_base_dir()
 	if dir != "" and not DirAccess.dir_exists_absolute(dir):
 		var made := DirAccess.make_dir_recursive_absolute(dir)
 		if made != OK:
 			return made
+	return _write_replacement(path, _document_bytes(built.doc))
+
+
+## The document `save` would write, as bytes, without touching any file. Empty
+## when `save` would refuse the city or its snapshot.
+static func to_bytes(city: City, sim_snapshot: Dictionary = {}, stage: String = STAGE_PLAY, generator: Dictionary = {}, explore_mods: Dictionary = {}) -> PackedByteArray:
+	var built := _document(city, sim_snapshot, stage, generator, explore_mods)
+	if built.error != OK:
+		return PackedByteArray()
+	return _document_bytes(built.doc)
+
+
+## {error, doc}: the checked save document. `error` is OK, or the reason `save`
+## refuses to write it.
+static func _document(city: City, sim_snapshot: Dictionary, stage: String, generator: Dictionary, explore_mods: Dictionary) -> Dictionary:
+	if city == null:
+		return {"error": ERR_INVALID_PARAMETER, "doc": {}}
+	# Reject invalid applied metadata before staging or replacing any save.
+	if not StreetNamingCodec.validate(city.street_naming).ok:
+		return {"error": ERR_INVALID_DATA, "doc": {}}
+	if validate_snapshot(sim_snapshot) != "" or TourismSaveCodec.problem(sim_snapshot, city) != "":
+		return {"error": ERR_INVALID_DATA, "doc": {}}
+
+	if not AgriculturalParcels.validate(city,city.agricultural_parcels.records()).ok or not AgriculturalParcels.coverage(city,city.agricultural_parcels):
+		return {"error": ERR_INVALID_DATA, "doc": {}}
+	if not _parcel_references_valid(sim_snapshot,city) or not _parcel_migration_valid(sim_snapshot,city): return {"error": ERR_INVALID_DATA, "doc": {}}
 	var doc := {
 		"format": FORMAT,
 		"version": VERSION,
@@ -119,9 +137,13 @@ static func save(path: String, city: City, sim_snapshot: Dictionary = {}, stage:
 		if stored_generator.get("source") == "real_world":
 			stored_generator["terrain_origin"] = RealWorldManifest.sanitize_origin(generator.get("terrain_origin"))
 		doc["generator"] = stored_generator
+	return {"error": OK, "doc": doc}
+
+
+static func _document_bytes(doc: Dictionary) -> PackedByteArray:
 	# Hazard workers consume RNG in tile-record insertion order. Sorting JSON
 	# keys silently changes their next day after loading the same saved state.
-	return _write_replacement(path, JSON.stringify(doc, "", false).to_utf8_buffer())
+	return JSON.stringify(doc, "", false).to_utf8_buffer()
 
 
 ## Reserve a private sibling directory so an interrupted/parallel save cannot
@@ -317,7 +339,7 @@ const MESSAGE_DAMAGED := "This city file is damaged and can't be opened."
 ## Read a save. Returns {ok, city, snapshot, stage, generator, error, version};
 ## `error` is player-facing, and a technical `detail` may accompany it.
 static func load(path: String) -> Dictionary:
-	var result := {"ok": false, "city": null, "snapshot": {}, "stage": STAGE_PLAY, "generator": {}, "error": "", "version": 0, "topology": null, "explore_mods": {}, "mod_notices": []}
+	var result := _load_result()
 	if not FileAccess.file_exists(path):
 		recover_interrupted_saves(path.get_base_dir())
 	if not FileAccess.file_exists(path):
@@ -335,11 +357,37 @@ static func load(path: String) -> Dictionary:
 		return result
 	var text := file.get_as_text()
 	file.close()
+	return _load_text(text, result)
+
+
+## Read a save document from memory, exactly as `load` reads it from a file.
+static func load_bytes(bytes: PackedByteArray) -> Dictionary:
+	var result := _load_result()
+	if bytes.size() > MAX_DOCUMENT_BYTES:
+		result["error"] = MESSAGE_NOT_A_CITY
+		result["detail"] = "Document is larger than any city save."
+		return result
+	return _load_text(bytes.get_string_from_utf8(), result)
+
+
+## Read an already parsed save document, exactly as `load` reads a file's.
+static func load_document(doc: Dictionary) -> Dictionary:
+	return _load_parsed(doc, _load_result())
+
+
+static func _load_result() -> Dictionary:
+	return {"ok": false, "city": null, "snapshot": {}, "stage": STAGE_PLAY, "generator": {}, "error": "", "version": 0, "topology": null, "explore_mods": {}, "mod_notices": []}
+
+
+static func _load_text(text: String, result: Dictionary) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		result["error"] = MESSAGE_NOT_A_CITY
 		return result
-	var doc: Dictionary = parsed
+	return _load_parsed(parsed, result)
+
+
+static func _load_parsed(doc: Dictionary, result: Dictionary) -> Dictionary:
 	# A shared file is untrusted: check each value's type before converting it.
 	if typeof(doc.get("format", "")) != TYPE_STRING or doc.get("format", "") != FORMAT or not _is_whole(doc.get("version", 0)):
 		result["error"] = MESSAGE_NOT_A_CITY
@@ -841,9 +889,11 @@ static func _header(city: City, snap: Dictionary, stage: String = STAGE_PLAY) ->
 	}
 
 
-## The JSON-safe city document.
-static func encode_city(city: City) -> Dictionary:
-	var layers := {
+## The JSON-safe city document. Without `with_layers` it leaves out the map
+## layers and the terrain vertices, and without `with_street_naming` the street
+## naming block (checking it is the costly part); every other field stays.
+static func encode_city(city: City, with_layers: bool = true, with_street_naming: bool = true) -> Dictionary:
+	var layers := {} if not with_layers else {
 		"terrain": encode_bytes(city.terrain.data),
 		"altitude": encode_bytes(city.altitude.to_bytes()),
 		"building": encode_bytes(city.building.to_bytes()),
@@ -879,7 +929,7 @@ static func encode_city(city: City) -> Dictionary:
 		"layers": layers,
 		"facilities": facilities,
 		"signs": signs,
-		"street_naming": _encode_street_naming(city.street_naming),
+		"street_naming": _encode_street_naming(city.street_naming) if with_street_naming else {},
 		"agricultural_parcels": city.agricultural_parcels.to_dict(),
 	}
 	var origin := RealWorldManifest.sanitize_origin(city.terrain_origin)
@@ -894,7 +944,12 @@ static func encode_city(city: City) -> Dictionary:
 		if signature == Vector2i(city.building.data[index], city.zone.data[index] & Zones.KIND_MASK):
 			power_links[str(index)] = [signature.x, signature.y]
 	if not power_links.is_empty(): doc["imported_power_links"] = power_links
-	if city.terrain_surface != null:
+	if not with_street_naming:
+		doc.erase("street_naming")
+	if not with_layers:
+		doc.erase("layers")
+		if city.terrain_surface == null: doc["terrain_model"] = TERRAIN_PER_TILE
+	elif city.terrain_surface != null:
 		doc["terrain_vertices"] = encode_bytes(city.terrain_surface.vertices)
 	else:
 		doc["terrain_model"] = TERRAIN_PER_TILE
@@ -917,22 +972,14 @@ static func decode_city(doc: Dictionary, version: int = VERSION) -> Dictionary:
 			return {"city": null, "error": "Save has conflicting terrain ownership."}
 	elif not doc.has("terrain_vertices"):
 		return {"city": null, "error": "Save has no terrain."}
-	var problem := _field_problem(doc, ["name", "mayor", "terrain_vertices"],
-		["founded_year", "day", "funds", "difficulty", "rotation", "sea_level", "status"])
+	var problem := _field_problem(doc, ["name", "mayor", "terrain_vertices"], CITY_NUMBERS)
 	if problem != "":
 		return {"city": null, "error": problem}
 	var city := City.new()
 	city.terrain_origin = RealWorldManifest.sanitize_origin(doc.get("terrain_origin"))
 	city.vegetation = VegetationZones.sanitize(doc.get("vegetation"))
-	city.name = String(doc.get("name", city.name))
-	city.mayor = String(doc.get("mayor", city.mayor))
-	city.founded_year = int(doc.get("founded_year", city.founded_year))
-	city.day = int(doc.get("day", 0))
-	city.funds = int(doc.get("funds", 0))
-	city.difficulty = clampi(int(doc.get("difficulty", City.Difficulty.EASY)), City.Difficulty.EASY, City.Difficulty.HARD)
-	city.rotation = int(doc.get("rotation", 0)) & 3
-	city.sea_level = int(doc.get("sea_level", -1))
-	city.status = int(doc.get("status", 0))
+	for field: String in CITY_SCALARS:
+		_assign_scalar(city, field, doc.get(field, CITY_SCALARS[field]))
 	var layers: Variant = doc.get("layers", {})
 	if typeof(layers) != TYPE_DICTIONARY:
 		return {"city": null, "error": "Save has no layers."}
@@ -971,53 +1018,15 @@ static func decode_city(doc: Dictionary, version: int = VERSION) -> Dictionary:
 		city.restored_layers[layer_name] = true
 	# A tunnel that lost a portal in an earlier version left its bore marked.
 	city.clear_orphan_tunnels()
-	var power_links: Variant = doc.get("imported_power_links", {})
-	if typeof(power_links) != TYPE_DICTIONARY:
-		return {"city": null, "error": "Save has invalid imported power links."}
-	for key: Variant in power_links:
-		var value: Variant = power_links[key]
-		if not String(key).is_valid_int() or typeof(value) != TYPE_ARRAY or value.size() != 2:
-			return {"city": null, "error": "Save has invalid imported power links."}
-		var index := int(key)
-		if index < 0 or index >= City.WIDTH * City.HEIGHT:
-			return {"city": null, "error": "Save has invalid imported power link position."}
-		for component_index in 2:
-			var component: Variant = value[component_index]
-			var maximum := Buildings.COUNT - 1 if component_index == 0 else 255
-			if typeof(component) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(component)) or float(component) != floorf(float(component)) or component < 0 or component > maximum:
-				return {"city": null, "error": "Save has invalid imported power link signature."}
-		var signature := Vector2i(int(value[0]), int(value[1]))
-		if signature == Vector2i(city.building.data[index], city.zone.data[index] & Zones.KIND_MASK):
-			city.imported_power_links[index] = signature
-	var facilities: Variant = doc.get("facilities", {})
-	if typeof(facilities) == TYPE_DICTIONARY:
-		for k in facilities:
-			var anchor := SimSystem.parse_tile_key(String(k))
-			if anchor.x < 0 or typeof(facilities[k]) != TYPE_DICTIONARY:
-				continue
-			var record: Dictionary = facilities[k]
-			var restored := {}
-			for field in record:
-				var value: Variant = record[field]
-				# Identity must be validated before the generic legacy integer
-				# normalization below; near-integers cannot become valid tokens.
-				if String(field) == "tourism_instance" and not TourismState._integer(value, 1, TourismState.MAX_INSTANCE - 1):
-					return {"city": null, "error": "Invalid facility tourism identity."}
-				if String(field) == "key":
-					if typeof(value) != TYPE_STRING:
-						return {"city": null, "error": "Invalid facility kind."}
-					restored["key"] = StringName(String(value))
-				elif typeof(value) == TYPE_FLOAT and is_equal_approx(value, floorf(value)):
-					restored[String(field)] = int(value)
-				else:
-					restored[String(field)] = value
-			city.facilities[anchor] = restored
-	var signs: Variant = doc.get("signs", {})
-	if typeof(signs) == TYPE_DICTIONARY:
-		for k in signs:
-			var tile := SimSystem.parse_tile_key(String(k))
-			if tile.x >= 0 and typeof(signs[k]) == TYPE_STRING:
-				city.signs[tile] = String(signs[k])
+	var power_links := _decode_power_links(doc.get("imported_power_links", {}), city)
+	if power_links.error != "":
+		return {"city": null, "error": power_links.error}
+	city.imported_power_links = power_links.links
+	var facilities := _decode_facilities(doc.get("facilities", {}))
+	if facilities.error != "":
+		return {"city": null, "error": facilities.error}
+	city.facilities = facilities.facilities
+	city.signs = _decode_signs(doc.get("signs", {}))
 	if doc.has("terrain_vertices"):
 		var verts := decode_bytes(String(doc["terrain_vertices"]), VERTEX_BYTES)
 		if verts.size() != VERTEX_BYTES:
@@ -1036,6 +1045,134 @@ static func decode_city(doc: Dictionary, version: int = VERSION) -> Dictionary:
 	if not reconciled.ok:
 		return {"city": null, "error": "Invalid street naming metadata: " + reconciled.error}
 	return {"city": city, "error": "", "topology": topology}
+
+
+## City scalar fields and the value each takes when a document omits it.
+const CITY_SCALARS := {"name": "New City", "mayor": "Mayor", "founded_year": 1900, "day": 0, "funds": 0,
+	"difficulty": City.Difficulty.EASY, "rotation": 0, "sea_level": -1, "status": 0}
+const CITY_NUMBERS := ["founded_year", "day", "funds", "difficulty", "rotation", "sea_level", "status"]
+## Optional city document fields, absent when they hold nothing.
+const CITY_OPTIONAL := ["terrain_origin", "vegetation", "imported_power_links", "terrain_model"]
+
+
+static func _assign_scalar(city: City, field: String, value: Variant) -> void:
+	match field:
+		"name": city.name = String(value)
+		"mayor": city.mayor = String(value)
+		"founded_year": city.founded_year = int(value)
+		"day": city.day = int(value)
+		"funds": city.funds = int(value)
+		"difficulty": city.difficulty = clampi(int(value), City.Difficulty.EASY, City.Difficulty.HARD)
+		"rotation": city.rotation = int(value) & 3
+		"sea_level": city.sea_level = int(value)
+		"status": city.status = int(value)
+
+
+## {links, error}: imported power links checked against the city's building
+## and zone layers, which must already be in place.
+static func _decode_power_links(value: Variant, city: City) -> Dictionary:
+	var links := {}
+	if typeof(value) != TYPE_DICTIONARY:
+		return {"links": links, "error": "Save has invalid imported power links."}
+	for key: Variant in value:
+		var entry: Variant = value[key]
+		if not String(key).is_valid_int() or typeof(entry) != TYPE_ARRAY or entry.size() != 2:
+			return {"links": links, "error": "Save has invalid imported power links."}
+		var index := int(key)
+		if index < 0 or index >= City.WIDTH * City.HEIGHT:
+			return {"links": links, "error": "Save has invalid imported power link position."}
+		for component_index in 2:
+			var component: Variant = entry[component_index]
+			var maximum := Buildings.COUNT - 1 if component_index == 0 else 255
+			if typeof(component) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(component)) or float(component) != floorf(float(component)) or component < 0 or component > maximum:
+				return {"links": links, "error": "Save has invalid imported power link signature."}
+		var signature := Vector2i(int(entry[0]), int(entry[1]))
+		if signature == Vector2i(city.building.data[index], city.zone.data[index] & Zones.KIND_MASK):
+			links[index] = signature
+	return {"links": links, "error": ""}
+
+
+## {facilities, error}: facility records keyed by anchor tile.
+static func _decode_facilities(value: Variant) -> Dictionary:
+	var out := {}
+	if typeof(value) != TYPE_DICTIONARY:
+		return {"facilities": out, "error": ""}
+	for k in value:
+		var anchor := SimSystem.parse_tile_key(String(k))
+		if anchor.x < 0 or typeof(value[k]) != TYPE_DICTIONARY:
+			continue
+		var record: Dictionary = value[k]
+		var restored := {}
+		for field in record:
+			var item: Variant = record[field]
+			# Identity must be validated before the generic legacy integer
+			# normalization below; near-integers cannot become valid tokens.
+			if String(field) == "tourism_instance" and not TourismState._integer(item, 1, TourismState.MAX_INSTANCE - 1):
+				return {"facilities": {}, "error": "Invalid facility tourism identity."}
+			if String(field) == "key":
+				if typeof(item) != TYPE_STRING:
+					return {"facilities": {}, "error": "Invalid facility kind."}
+				restored["key"] = StringName(String(item))
+			elif typeof(item) == TYPE_FLOAT and is_equal_approx(item, floorf(item)):
+				restored[String(field)] = int(item)
+			else:
+				restored[String(field)] = item
+		out[anchor] = restored
+	return {"facilities": out, "error": ""}
+
+
+static func _decode_signs(value: Variant) -> Dictionary:
+	var out := {}
+	if typeof(value) == TYPE_DICTIONARY:
+		for k in value:
+			var tile := SimSystem.parse_tile_key(String(k))
+			if tile.x >= 0 and typeof(value[k]) == TYPE_STRING:
+				out[tile] = String(value[k])
+	return out
+
+
+## Apply some of a city document's fields (as `encode_city` writes them, after a
+## JSON round trip) to a city whose layers already hold the matching state. A
+## null value stands for an optional field the document no longer carries. The
+## layers themselves and the terrain vertices are not fields. Returns "" or why
+## the fields were refused; a refused field leaves the city's own value.
+static func apply_city_fields(city: City, fields: Dictionary) -> String:
+	var scalars := {}
+	for field: String in CITY_SCALARS:
+		if fields.has(field): scalars[field] = fields[field]
+	var problem := _field_problem(scalars, ["name", "mayor"], CITY_NUMBERS)
+	if problem != "":
+		return problem
+	for field: String in scalars:
+		_assign_scalar(city, field, scalars[field])
+	if fields.has("terrain_origin"):
+		city.terrain_origin = RealWorldManifest.sanitize_origin(fields.terrain_origin)
+	if fields.has("vegetation"):
+		city.vegetation = VegetationZones.sanitize(fields.vegetation)
+	if fields.has("facilities"):
+		var facilities := _decode_facilities(fields.facilities)
+		if facilities.error != "": return facilities.error
+		city.facilities = facilities.facilities
+	if fields.has("signs"):
+		city.signs = _decode_signs(fields.signs)
+	if fields.has("imported_power_links"):
+		var links := _decode_power_links(fields.imported_power_links if fields.imported_power_links != null else {}, city)
+		if links.error != "": return links.error
+		city.imported_power_links = links.links
+	if fields.has("agricultural_parcels"):
+		var parcels := AgriculturalParcels.decode(fields.agricultural_parcels, city)
+		if not parcels.ok: return String(parcels.error)
+		city.agricultural_parcels = parcels.store
+	if fields.has("street_naming"):
+		var naming := _decode_street_naming(fields.street_naming)
+		if not naming.ok: return String(naming.error)
+		city.street_naming = naming.metadata
+		# Reconcile against the city's streets exactly as loading does.
+		var topology := StreetTopology.new()
+		topology.rebuild(city)
+		var reconciled := StreetNamingService.new().bind_city(city, topology)
+		if not reconciled.ok: return "Invalid street naming metadata: " + String(reconciled.error)
+	return ""
 
 
 ## Street IDs and automatic suffixes are written as decimal strings, because
