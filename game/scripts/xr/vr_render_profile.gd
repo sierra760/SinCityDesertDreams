@@ -172,7 +172,10 @@ static func restore(viewport: Viewport, view: CityView3D) -> void:
 	_restore_entries(state.view)
 	view.remove_meta(META)
 	if view.has_meta(PREPARED): _set_layout(view, true)
-	else: _set_layout(view, false)
+	else:
+		_set_layout(view, false)
+		# The screen's own Explore tier stood aside while this one was on.
+		CityView3D.RenderQuality.apply_explore_tier(view)
 
 
 ## Occlusion culling only helps outdoors; a building's own interior pocket or a

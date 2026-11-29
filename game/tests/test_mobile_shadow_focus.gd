@@ -30,14 +30,17 @@ func test_mobile_shadow_focus_and_camera_handoff() -> void:
 			check(sun.directional_shadow_split_3 * view.camera.far > view.camera.position.distance_to(view.center))
 	view.set_render_options("high",100)
 	var close_splits := Vector3(sun.directional_shadow_split_1,sun.directional_shadow_split_2,sun.directional_shadow_split_3)
+	# Splits are shares of the depth range, which is shorter in a close view:
+	# compare the depths they stand for.
+	var close_depths := close_splits * view.camera.far
 	view.set_camera_state(view.center,2,180)
 	if mobile:
-		check(sun.directional_shadow_split_1 < close_splits.x,"overview expands shadow coverage")
-		check(sun.directional_shadow_split_3 > close_splits.z)
+		check(sun.directional_shadow_split_1 * view.camera.far < close_depths.x,"overview expands shadow coverage")
+		check(sun.directional_shadow_split_3 * view.camera.far > close_depths.z)
 	var actor_camera := Camera3D.new()
 	view.world.add_child(actor_camera)
 	view.set_exploration_camera(actor_camera)
-	check_eq(Vector3(sun.directional_shadow_split_1,sun.directional_shadow_split_2,sun.directional_shadow_split_3),Vector3(.1,.2,.5),"exploration restores normal near-camera splits")
+	check_eq(Vector3(sun.directional_shadow_split_1,sun.directional_shadow_split_2,sun.directional_shadow_split_3),Quality.EXPLORE_SHADOW_SPLITS,"exploration uses its own near-camera splits")
 	view.clear_exploration_camera()
 	for size: float in [0.5,10.0,70.0,180.0,2048.0]:
 		view.set_camera_state(view.center,0,size)

@@ -89,6 +89,8 @@ func _preset(channel: String, fallback: String) -> String:
 
 func _render_environment() -> void:
 	if not is_instance_valid(_camera) or _baseline == null: return
+	# The baseline carries the current quality's view-ending haze, if any.
+	if is_instance_valid(_view): CityView3D.RenderQuality.apply_explore_haze(_view,_baseline)
 	_effect = _baseline.duplicate(true) as Environment
 	if not _indoors:
 		if _winners.has("daylight"):
@@ -99,9 +101,18 @@ func _render_environment() -> void:
 			_effect.background_energy_multiplier = lerpf(_baseline.background_energy_multiplier,energy[preset],_intensity("daylight"))
 		if _winners.has("haze"):
 			var preset := _preset("haze","clear")
-			_effect.fog_enabled = preset != "clear"
-			_effect.fog_light_color = Color(.72,.60,.43) if preset == "desert" else Color(.63,.70,.75)
-			_effect.fog_density = (.045 if preset == "desert" else .12)*_intensity("haze")
+			var tint := Color(.72,.60,.43) if preset == "desert" else Color(.63,.70,.75)
+			if _effect.fog_enabled and _effect.fog_mode == Environment.FOG_MODE_DEPTH:
+				# The view already ends in haze (Balanced, Performance or a
+				# headset). A preset tints it and draws it nearer; "clear"
+				# leaves it, so the end of the view never shows.
+				if preset != "clear":
+					_effect.fog_light_color = _effect.fog_light_color.lerp(tint,_intensity("haze"))
+					_effect.fog_depth_begin = lerpf(_effect.fog_depth_begin,_effect.fog_depth_begin*(.5 if preset == "desert" else .15),_intensity("haze"))
+			else:
+				_effect.fog_enabled = preset != "clear"
+				_effect.fog_light_color = tint
+				_effect.fog_density = (.045 if preset == "desert" else .12)*_intensity("haze")
 	_camera.environment = _effect
 
 func step(delta: float, indoors: bool) -> void:
@@ -111,6 +122,8 @@ func step(delta: float, indoors: bool) -> void:
 		_render_environment()
 	var quality: String = _view.render_quality if is_instance_valid(_view) else "high"
 	if quality != _quality:
+		# A mod's lighting is drawn over the new quality's haze.
+		if not _quality.is_empty() and (_winners.has("haze") or _winners.has("daylight")): _render_environment()
 		_quality = quality
 		_dirty = true
 	if _dirty:

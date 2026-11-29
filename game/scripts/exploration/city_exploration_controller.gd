@@ -699,6 +699,7 @@ func _physics_process(delta: float) -> void:
 	var transit_status: Dictionary=transit_service.status() if is_instance_valid(transit_service) else {}
 	_update_camera_space(transit_status)
 	camera_rig.update_follow(delta)
+	view.set_explore_indoors(camera_rig.interior_active or (is_instance_valid(resort_service) and resort_service.is_inside()))
 	if vr_rig != null: vr_rig.follow(self,delta)
 	_publish_status(transit_status)
 

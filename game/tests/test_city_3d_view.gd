@@ -171,8 +171,14 @@ func test_live_picking_and_camera_controls() -> void:
 	for mode: StringName in [&"crime", &""]:
 		view.set_overlay(mode)
 		check(view.buildings.visible == (mode == &"") and view.networks.visible == (mode == &""), "analytical roots cover unbatched models and landscaping")
+		# A region's rows are drawn by its ordinary batches or, in a close view,
+		# by the finer layout's parts: one of them without an overlay, neither with.
 		for batch: Node3D in view.mesh_batches.get_children():
-			check(batch.visible == (mode == &""), "analytical visibility covers both uploaded batch domains")
+			var finer: bool = view.local_batches.is_region_shown(batch.get_meta("chunk"))
+			check(batch.visible == (mode == &"" and not finer), "analytical visibility covers both uploaded batch domains")
+		for part: Node in view.local_batches.find_children("*", "MultiMeshInstance3D", true, false):
+			var finer: bool = view.local_batches.is_region_shown((instance_from_id(int(part.get_meta("source_batch"))) as Node).get_meta("chunk"))
+			check((part as Node3D).is_visible_in_tree() == (mode == &"" and finer), "and the finer layout's parts")
 		check(view.buildings.get_child(0).get_instance_id() == model_id and view.chunks.get_child(0).get_instance_id() == chunk_id, "analytical switches preserve unchanged geometry")
 	view.set_underground(true)
 	await physics_frame

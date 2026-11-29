@@ -137,8 +137,12 @@ func test_small_models_end_sooner_and_lods_follow_the_row_scale() -> void:
 	var ordinary_bias := true
 	for batch: MultiMeshInstance3D in view.mesh_batches.get_children():
 		var source: MeshInstance3D = batch.get_meta("source_refs")[0].get_ref()
-		ordinary_bias = ordinary_bias and batch.lod_bias == source.lod_bias
-	check(ordinary_bias, "ordinary batches keep their sources' LOD bias")
+		var largest_scale := 0.0
+		for row: Transform3D in batch.get_meta("uploaded_transforms"):
+			var axes := row.basis.get_scale().abs()
+			largest_scale = maxf(largest_scale, maxf(axes.x, maxf(axes.y, axes.z)))
+		ordinary_bias = ordinary_bias and is_equal_approx(batch.lod_bias, maxf(0.001, source.lod_bias * minf(1.0, largest_scale * 4.0)))
+	check(ordinary_bias, "ordinary batches carry their largest row scale too, held four times finer")
 	view.queue_free()
 	await process_frame
 

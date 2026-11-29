@@ -8,6 +8,14 @@
 extends Node3D
 
 const DEFAULT_CHUNK_SIZE := 32
+## Ordinary batches pick a level of detail as a lone model a quarter as far
+## away would. A batch picks one level for all its rows from its bounds, which
+## can be further away than its nearest row, and the buildings' window bands
+## and trim are geometry: at the viewport's own pixel error distant facades
+## lose them (measured in the overview: unchanged at a quarter of it). Models
+## drawn at their authored size keep exactly the level they had. A headset's
+## spatial batches are small and tuned by their own threshold.
+const ORDINARY_DETAIL := 4.0
 const RegionIndex := preload("res://scripts/view/city_region_index_2d.gd")
 const Palm := preload("res://scripts/view/city_palm_3d.gd")
 const Conifer := preload("res://scripts/view/city_conifer_3d.gd")
@@ -17,7 +25,18 @@ const COPY_PROPERTIES: Array[StringName] = [
 	&"ignore_occlusion_culling", &"transparency",
 ]
 
+## Emitted when the finished batches change: the nodes made or remade, the
+## instance ids of the removed ones, and whether everything was cleared first.
+## A derived layout (CityLocalBatches3D) follows the batches through it.
+signal layout_changed(made: Array, removed: PackedInt64Array, reset: bool)
+
 var statistics: Dictionary = {}
+var _made: Array = []
+var _removed := PackedInt64Array()
+var _reset := false
+## Chunks whose batches a derived layout draws in their place; their own
+## batches stay built and current but hidden.
+var _replaced_chunks: Dictionary = {}
 ## Batched instances whose uploaded rows were reused rather than recomputed
 ## since this batcher was created.
 var reused_instances := 0
@@ -83,6 +102,22 @@ func clear() -> void:
 		remove_child(child)
 		child.queue_free()
 	statistics = {"source_meshes": 0, "eligible_meshes": 0, "batched_instances": 0, "batches": 0}
+	_made.clear()
+	_removed.clear()
+	_reset = true
+	_emit_layout()
+
+
+## Report the batches made, remade or removed since the last report.
+func _emit_layout() -> void:
+	if _made.is_empty() and _removed.is_empty() and not _reset: return
+	var made := _made
+	var removed := _removed
+	var reset := _reset
+	_made = []
+	_removed = PackedInt64Array()
+	_reset = false
+	layout_changed.emit(made, removed, reset)
 
 
 func _exit_tree() -> void:
@@ -134,6 +169,7 @@ func rebuild(roots: Array[Node3D], chunk_size: int = DEFAULT_CHUNK_SIZE) -> Dict
 	_mesh_material_support.clear()
 	_remake_groups(dirty)
 	_finish_tracking()
+	_emit_layout()
 	return statistics.duplicate()
 
 
@@ -341,6 +377,7 @@ func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	statistics.batched_instances = _hidden.size()
 	statistics.batches = get_child_count()
 	_finish_tracking()
+	_emit_layout()
 	return statistics.duplicate()
 
 
@@ -452,6 +489,7 @@ func _remake_groups(dirty: Dictionary) -> void:
 		if live.size() < _min_members():
 			if previous != null:
 				_batches.erase(key)
+				_removed.append(previous.get_instance_id())
 				remove_child(previous)
 				previous.queue_free()
 			for record: Dictionary in live:
@@ -654,9 +692,13 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 		var instance_bounds: AABB = transform * mesh_bounds
 		bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
 		if _spatial_size_factor > 0.0: largest = maxf(largest, instance_bounds.get_longest_axis_size())
-		if _spatial_chunk_size > 0:
+		# The row's own scale, measured once per member record.
+		var row_scale: float = record.get("scale", -1.0)
+		if row_scale < 0.0:
 			var axes := transform.basis.get_scale().abs()
-			member_scale = maxf(member_scale, maxf(axes.x, maxf(axes.y, axes.z)))
+			row_scale = maxf(axes.x, maxf(axes.y, axes.z))
+			record.scale = row_scale
+		member_scale = maxf(member_scale, row_scale)
 		ids[i] = record.id
 		source_refs[i] = reference
 		# Members of one lot are adjacent, so most share the previous region.
@@ -679,13 +721,17 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 			replacement.set(property, first.get(property))
 		replacement.set_meta("chunk", key[0])
 		replacement.set_meta("domain", domain)
-		replacement.visible = bool(_domain_visibility.get(domain, true))
+		replacement.visible = bool(_domain_visibility.get(domain, true)) and not _replaced_chunks.has(key[0])
 		if _spatial_chunk_size > 0: replacement.visibility_range_end = _spatial_visibility_end
 	# The engine picks a mesh LOD from the instance node's scale, not from the
-	# rows' (lots are drawn at 1/16 scale), which keeps far batches at full
-	# detail. Spatial batches carry their largest row scale in the LOD bias.
-	if _spatial_chunk_size > 0 and member_scale > 0.0:
-		replacement.lod_bias = maxf(0.001, first.lod_bias * member_scale)
+	# rows' (lots are drawn at 1/16 scale): uncorrected, a batch counts as
+	# sixteen times its size and stays at full detail at every distance and
+	# zoom. Every batch carries its largest row scale in the LOD bias; the
+	# ordinary batches are then held ORDINARY_DETAIL times finer, though never
+	# finer than a model drawn at its authored size (palms, street props).
+	if member_scale > 0.0:
+		var detail := member_scale if _spatial_chunk_size > 0 else minf(1.0, member_scale * ORDINARY_DETAIL)
+		replacement.lod_bias = maxf(0.001, first.lod_bias * detail)
 	if _spatial_chunk_size > 0 and _spatial_size_factor > 0.0 and largest > 0.0:
 		# Ranges are measured to the batch's centre: never less than a chunk and a half.
 		var reach := maxf(largest * _spatial_size_factor, _spatial_chunk_size * 1.5)
@@ -698,6 +744,7 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 	replacement.set_meta("relative", relative)
 	if existing == null: add_child(replacement)
 	_batches[key] = replacement
+	_made.append(replacement)
 	# Reused members are already hidden and listed under the same reference.
 	for i: int in joined:
 		var record: Dictionary = live[i]
@@ -718,6 +765,8 @@ func set_source_visible(source: MeshInstance3D, on: bool) -> void:
 		var transforms: Array = batch.get_meta("uploaded_transforms")
 		batch.multimesh.set_instance_transform(index,transforms[index] if on else _suppressed_transform())
 		source.visible = false
+		_made.append(batch)
+		_emit_layout()
 		return
 	source.visible = on
 
@@ -837,4 +886,20 @@ func set_domain_visible(domain: StringName, on: bool) -> void:
 	_domain_visibility[domain] = on
 	for batch: Node in get_children():
 		if batch.get_meta("domain", &"") == domain:
-			batch.visible = on
+			batch.visible = on and not _replaced_chunks.has(batch.get_meta("chunk"))
+
+
+## The chunk size of the finished batches, in tiles.
+func chunk_size() -> int:
+	return _chunk_size
+
+
+## Hide a chunk's batches while another layout draws the same rows
+## (CityLocalBatches3D), or show them again. They stay built and current.
+func set_chunk_replaced(chunk: Vector2i, replaced: bool) -> void:
+	if replaced == _replaced_chunks.has(chunk): return
+	if replaced: _replaced_chunks[chunk] = true
+	else: _replaced_chunks.erase(chunk)
+	for key: Array in _chunk_groups.get(chunk, {}):
+		var batch: MultiMeshInstance3D = _batches.get(key)
+		if batch != null: batch.visible = not replaced and bool(_domain_visibility.get(batch.get_meta("domain", &""), true))
