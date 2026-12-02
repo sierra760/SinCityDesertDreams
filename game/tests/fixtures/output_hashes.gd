@@ -49,9 +49,9 @@ const HASHES := {
 	"growth_lots/Grant Pass - Soledad": "641fcd2d0fb8d06e43c8724d6e6e29ed6dc1db2f62f8721d5ca3329df5400a52",
 	"growth_lots/Lawndale": "efddd3755d6c27ec6199a5f940985d0703f5b1ed984cf04623fa4a9cf990aba1",
 	"growth_lots/Salton Shores": "19c0580a659d90193b5e2e60fdc27d2dd1925698b621b1a17d12b5258fc0258e",
-	"growth_view/La Presa": "e12c9c8be28a831b2027062250f8caf1a2b08952f59dfc81dbc962daeafe00b7",
-	"growth_view/Foothills Ranch": "61518d41319c08b15482814a45e91674e8ecbd447c3a5245612eabab968f176b",
-	"growth_view/Valle del Mar": "a4730f4fef87dd2498d3130c9161c3f79aa807ff85abb7de2dd14422dbd6ffb0",
+	"growth_view/La Presa": "7b69cf1085a87097b54027834c18f669e31b393e56657c235e194c7b6766519c",
+	"growth_view/Foothills Ranch": "b8dafb38bcdc30411500fe8044ad1a218ed9533a3955be635c0269eb07722e6c",
+	"growth_view/Valle del Mar": "55e6f50a4ca24d9bcd2aa605f76c61aa0794678fbf8ae1c6024ab1a5dc4f1a3d",
 	"growth_batcher/synthetic": "8dcae3a61c329ba42deaede987e93462214ae1def30a8021b45d84d5a1d2e365",
 }
 

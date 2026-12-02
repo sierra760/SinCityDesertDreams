@@ -2,7 +2,7 @@
   "code": 243,
   "tool": "tools/build_mayors_house.py",
   "original_sha256": "ebdde1fbdf559b59df7e90c0777059a32a2c5dda411dc8d311230fb08e7a8dc0",
-  "runtime_sha256": "8fa76059c3f4ade759ce44abb25673658bb5489d59d4d21edb3e64d0815dffe0",
+  "runtime_sha256": "c3d2caba56c4148df4275bd64c2b346c1ef5bdb0c21076b468779e608a2ae2e9",
   "triangles": 4358,
   "layout": "game/assets/desert-dreams-3d/mayors-house.json",
   "description": "Spanish Revival cream residence with tiled hip roofs, shutters, limestone cornices, arcaded porch and balustrades; ground-level motor court; two side rows of three global elevation-based planting anchors; original shared material/texture sets retained.",

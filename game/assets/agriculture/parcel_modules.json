@@ -50,7 +50,7 @@
       ],
       "placement": "structure",
       "path": "res://assets/agriculture/parcel-kit/farm_shed.glb",
-      "model_sha256": "f925edd5e2219e5dbbea088c45af0d4ccbddc31dba820882cbdd7330b5e8ac64",
+      "model_sha256": "a9bc00f0bb760dcc347895e265fe034bd303412997b798e6d3be203266435c48",
       "triangles": 740,
       "materials": [
         "farm_cream",
@@ -107,7 +107,7 @@
       ],
       "placement": "structure",
       "path": "res://assets/agriculture/parcel-kit/shade_shelter.glb",
-      "model_sha256": "83f8504ceaadca485608a91983d97c7a89680f4c22bfb238d5ac4ea2c2f2fa30",
+      "model_sha256": "86c20452409811ba6ca6b5a1cbaf251b6f1487203dd827e440a4ef1d2ebe0e15",
       "triangles": 168,
       "materials": [
         "farm_cream",
@@ -263,8 +263,8 @@
       "required_for": [],
       "placement": "structure",
       "path": "res://assets/agriculture/parcel-kit/grain_bin.glb",
-      "model_sha256": "702621aead1a9750bafc7395074ce27b7171d608477d493f45c33d2a44f83a0e",
-      "triangles": 930,
+      "model_sha256": "40bb2662d690095339ada534b3a1e884a044ed3ce5e3881f8099e8cb84c92dff",
+      "triangles": 1010,
       "materials": [
         "farm_dark",
         "farm_metal",

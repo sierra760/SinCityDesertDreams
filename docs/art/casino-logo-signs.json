@@ -98,7 +98,7 @@
       "shape": "vault",
       "input_sha256": "2ce1119e6b89d31053420eb817838a8da316c9bbe67243e3d5d1b1b6dab61f37",
       "sign_sha256": "6104a5bff588b782fe4da2825a04ba1667815094e41fe745d5a2bbf9a504c4dd",
-      "output_sha256": "fba97a5fb89d4a5bb84042e48d170892cfe4ab2ff5366b4709926207cfd2e94e",
+      "output_sha256": "ff05e82be4aced6dacfb2e23fe62a7f00b023e5cd8c633292c9aa97617bb7269",
       "lettering": "original illustrated sign face",
       "center": [
         -13,
@@ -305,7 +305,7 @@
       "shape": "palace",
       "input_sha256": "80affec8cbb00b087bd2e1783126db9a38174c02f919314b2ad8a92ca2c41d3d",
       "sign_sha256": "cf2a123a9dbdc73b9fb26fcc87e769fe55e9224734a6c1522ca5695fbf9fad8c",
-      "output_sha256": "b9fdd6f64e9c54df7a131da77b3bca181196bb2ecb9eddd33ed52940952147c4",
+      "output_sha256": "fc6b4e606b38fff927e390eccb9dbfe59b28273dd1cf4a0ce271fd204e6f3c56",
       "lettering": "original illustrated sign face",
       "center": [
         0,

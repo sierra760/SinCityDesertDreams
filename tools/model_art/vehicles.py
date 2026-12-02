@@ -368,6 +368,14 @@ def _helicopter_detail():
 
 
 def _batch_structure(kind):
+    if kind == 'bus':
+        body = bpy.data.objects['Passenger body']
+        skirt = bpy.data.objects['Lower body']
+        roof = bpy.data.objects['Roof']
+        bottom = skirt.location.z + skirt.dimensions.z / 2
+        top = roof.location.z - roof.dimensions.z / 2
+        body.location.z = (bottom + top) / 2
+        body.scale.z *= (top - bottom) / body.dimensions.z
     if kind=='subway' and legacy.FAR:
         # Broad distant panes retain a solid end frame rather than projecting
         # unsupported glass past the carriage nose and tail.
@@ -477,8 +485,8 @@ def build_vehicle(kind: str, detail: str, envelope: dict) -> dict:
     elif detail=='detailed' and kind=='helicopter':motion=_helicopter_detail()
     else:
         builder(kind)
-        if kind=='bus':
-            # Continuous raised roof band connects the former detached roof lip.
+        if kind == 'bus' and detail == 'detailed':
+            # The beveled body needs a band to support the overhanging roof.
             legacy.box('Supported bus roof band',(0,0,2.8925),(2.48,8.95,.125),'cream')
         motion={}
     if detail=='detailed' and not passenger and kind!='helicopter':
