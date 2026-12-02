@@ -24,6 +24,14 @@ def _ground_and_roof(asset, eave, peak):
         v.y = y if y <= eave else eave + (y - eave) * (peak - eave) / (old_peak - eave)
 
 
+def _inset_roof_ends(asset):
+    # Leave the cream verge trim proud of the roof and ridge at both ends.
+    end = max(abs(v.z) for v in asset.parts['roof'][0])
+    for finish, clearance in (('roof', .025), ('metal', .012)):
+        for v in asset.parts[finish][0]:
+            v.z = max(-end + clearance, min(end - clearance, v.z))
+
+
 def make_module(key, entry, g, original):
     a = g.Asset('parcel_' + key)
     w, h, d = entry['nominal_size']
@@ -35,6 +43,7 @@ def make_module(key, entry, g, original):
         for v in _vertices(a):
             v.x = max(bounds[0], min(bounds[3], v.x))
             v.z = max(bounds[2], min(bounds[5], v.z))
+        _inset_roof_ends(a)
     elif key in ('shade_shelter', 'water_trough'):
         shelter = key == 'shade_shelter'
         wall_height = h - .7 if shelter else h
@@ -47,6 +56,7 @@ def make_module(key, entry, g, original):
             for v in _vertices(a):
                 v.x = max(bounds[0], min(bounds[3], v.x))
                 v.z = max(bounds[2], min(bounds[5], v.z))
+            _inset_roof_ends(a)
     elif key == 'water_tank':
         original.tank(a, 0, 0, r=w / 2 - .12, h=h - .3)
         # The original helper ends with a six-sided outlet pipe. Repose it across
@@ -61,9 +71,13 @@ def make_module(key, entry, g, original):
         g.cylinder(a, 'roof', (0, h - .375, 0), w / 2, .75, seg=16, top=0)
         for y in (.35, 1, 1.65, 2.3, 2.95):
             g.torus(a, 'metal', (0, y, 0), radius + .02, .035, seg=16, ring=4)
-        for x in (-.22, .22): g.rod(a, 'dark', (x, .1, d / 2 - .04), (x, h - .8, d / 2 - .04), .025)
+        ladder = d / 2 - .025
+        for x in (-.22, .22):
+            g.rod(a, 'dark', (x, .1, ladder), (x, h - .8, ladder), .025)
+            for y in (.3, h - .92):
+                g.rod(a, 'metal', (x, y, radius - .035), (x, y, ladder), .025)
         for y in (.3, .7, 1.1, 1.5, 1.9, 2.3, 2.7, 3.1):
-            original.pipe(a, -.22, d / 2 - .04, .22, d / 2 - .04, y, .025)
+            original.pipe(a, -.22, ladder - .015, .22, ladder - .015, y, .025)
     elif key == 'hay_bale':
         # Compact rectangular bale with its own tied straps, grounded on all four corners.
         original.box(a, 'hay', (0, (h - .02) / 2, 0), (w, h - .02, d - .04))

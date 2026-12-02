@@ -53,3 +53,44 @@ def test_canopy_lettering_stands_in_front_of_its_rim_and_slab():
     for letter in letters:
         assert letter['lo'][2] > rim[0]['hi'][2], 'lettering sits on the rim face'
         assert rim[0]['lo'][1] <= letter['lo'][1] and letter['hi'][1] <= rim[0]['hi'][1], 'lettering fits the rim'
+
+
+def _visible_building_parts(code):
+    data = model_path(catalog_entries()[code]).read_bytes()
+    document, binary = read_glb(data)
+    return [part for part in parts_of(document, binary) if not part['collision']]
+
+
+def test_parking_decks_end_behind_the_limestone_fascia():
+    parts = _visible_building_parts(185)
+    decks = next(part for part in parts if part['material'].startswith('asphalt.001') and part['hi'][1] > 10)
+    # The connected deck mesh also includes ramps that reach ground level.
+    # Inspect its elevated vertices so the unchanged ground apron is excluded.
+    data = model_path(catalog_entries()[185]).read_bytes()
+    document, binary = read_glb(data)
+    primitive = document['meshes'][decks['mesh']]['primitives'][decks['prim']]
+    indices = repair_models.accessor_array(document, binary, primitive['indices']).reshape(-1, 3)
+    positions = repair_models.accessor_array(document, binary, primitive['attributes']['POSITION'])
+    node = next(i for i, node in enumerate(document['nodes']) if node.get('mesh') == decks['mesh'])
+    transform = repair_models.world_transforms(document)[node]
+    points = positions[indices[decks['tris']].ravel()] @ transform[:3, :3].T + transform[:3, 3]
+    upper = points[points[:, 1] > 1.0]
+    assert abs(upper[:, 0]).max() < 17.49
+    assert abs(upper[:, 2]).max() < 16.99
+
+
+def test_different_clay_tile_finishes_do_not_overlap_the_next_course():
+    courses = {}
+    for part in _visible_building_parts(229):
+        if part['material'].split(' • ')[0] not in {'tile_orange', 'tile_red', 'tile_repair'}:
+            continue
+        left, right = part['lo'][0], part['hi'][0]
+        first = 0 if left < 0 < right else min(abs(left), abs(right))
+        last = max(abs(left), abs(right))
+        if last < .3 or first > 5.9:
+            continue  # The ridge cap and lower porch roof are separate.
+        key = round(first, 3)
+        courses[key] = max(courses.get(key, 0), last)
+    assert len(courses) == 6
+    rows = sorted(courses.items())
+    assert all(outer < next_inner for (_, outer), (next_inner, _) in zip(rows, rows[1:]))

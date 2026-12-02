@@ -4482,7 +4482,7 @@
       ]
     },
     "bus": {
-      "triangles": 488,
+      "triangles": 476,
       "parts": 6,
       "materials": [
         "traffic_cream",
@@ -4914,7 +4914,7 @@
           "source_triangles": 7992
         },
         "middle": {
-          "triangles": 488,
+          "triangles": 476,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -5029,10 +5029,10 @@
           ],
           "motion": {},
           "contact_error_m": 0.0,
-          "source_triangles": 488
+          "source_triangles": 476
         },
         "far": {
-          "triangles": 164,
+          "triangles": 152,
           "materials": 4,
           "bounds_source_m": [
             [
@@ -5052,10 +5052,10 @@
             9.221499919891357
           ],
           "nodes": [
-            "BusModel traffic_cream",
             "BusModel traffic_glass",
             "BusModel traffic_rubber",
-            "BusModel traffic_teal.001"
+            "BusModel traffic_teal.001",
+            "Passenger body"
           ],
           "material_names": [
             "traffic_cream",
@@ -5143,7 +5143,7 @@
           ],
           "motion": {},
           "contact_error_m": 0.0,
-          "source_triangles": 164
+          "source_triangles": 152
         }
       },
       "detail_path": "res://assets/desert-dreams-traffic/bus_detail.glb",
@@ -5203,7 +5203,7 @@
       }
     },
     "bus_far": {
-      "triangles": 164,
+      "triangles": 152,
       "parts": 4,
       "materials": [
         "traffic_cream",
