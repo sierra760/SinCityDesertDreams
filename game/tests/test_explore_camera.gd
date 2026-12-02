@@ -6,6 +6,55 @@ extends "res://tests/exploration/async_test_case.gd"
 
 const CAMERA_PATH := "res://scripts/exploration/city_explore_camera_3d.gd"
 
+func test_selected_views_change_framing_and_restore_the_actor_model() -> void:
+	var target := ExplorePedestrian.new()
+	var rig := CityExploreCamera3D.new()
+	root.add_child(target)
+	root.add_child(rig)
+	rig.configure_target(target,0)
+	rig.update_follow(0.1)
+	var standard: float = rig.camera.global_position.distance_to(target.global_position)
+	for view_mode: int in [CityExploreCamera3D.ViewMode.CLOSE,CityExploreCamera3D.ViewMode.WIDE,CityExploreCamera3D.ViewMode.FIRST_PERSON]:
+		rig.set_view_mode(view_mode)
+		for step in 30: rig.update_follow(0.1)
+		var distance := rig.camera.global_position.distance_to(target.global_position)
+		match view_mode:
+			CityExploreCamera3D.ViewMode.CLOSE:
+				check(distance < standard - .08,"close pulls the camera toward the actor")
+			CityExploreCamera3D.ViewMode.WIDE:
+				check(distance > standard + .12,"wide pulls the camera farther back")
+			CityExploreCamera3D.ViewMode.FIRST_PERSON:
+				check(distance < .12,"first person puts the camera at eye height")
+				check(not target.visual_node().visible,"the camera cannot see inside its own actor")
+	rig.set_view_mode(CityExploreCamera3D.ViewMode.STANDARD)
+	rig.update_follow(0.1)
+	check(target.visual_node().visible,"returning to a follow view restores the model")
+	rig.set_view_mode(CityExploreCamera3D.ViewMode.WIDE)
+	rig.set_interior(true)
+	rig.update_follow(0.1)
+	check(not target.visual_node().visible,"confined interiors still use their eye view")
+	rig.set_interior(false)
+	rig.update_follow(0.1)
+	check(rig.camera.global_position.distance_to(target.global_position) > standard + .12,"leaving restores the selected wide view")
+	rig.free()
+	target.free()
+
+func test_first_person_eye_does_not_cross_thin_overhead_geometry() -> void:
+	var target := Node3D.new()
+	var rig := CityExploreCamera3D.new()
+	var roof := _box(Vector3(0,.086,0),Vector3(.25,.004,.25),16)
+	root.add_child(target)
+	root.add_child(rig)
+	await physics_frame
+	rig.configure_target(target,ExploreActorProfile.Mode.WALK)
+	rig.set_view_mode(CityExploreCamera3D.ViewMode.FIRST_PERSON)
+	rig.update_follow(.1)
+	check(rig.camera.global_position.y < .074,"the eye stays on the actor's side of the roof")
+	check(rig.point_clear(rig.camera.global_position),"the eye has collision clearance")
+	rig.free()
+	target.free()
+	roof.free()
+
 func test_camera_script_and_perspective_contract() -> void:
 	check(ResourceLoader.exists(CAMERA_PATH), "exploration camera script exists")
 	if not ResourceLoader.exists(CAMERA_PATH): return

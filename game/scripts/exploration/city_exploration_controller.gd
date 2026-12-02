@@ -148,6 +148,12 @@ func bind(value: CityView3D, interface: ExploreHUD, simulation: Simulation = nul
 		return_requested.emit())
 	hud.recenter_requested.connect(func() -> void:
 		if is_instance_valid(camera_rig): camera_rig.recenter())
+	hud.camera_view_selected.connect(_set_camera_view)
+
+func _set_camera_view(value: int) -> void:
+	if not _active or vr_rig != null or not is_instance_valid(camera_rig): return
+	camera_rig.set_view_mode(value)
+	hud.set_camera_view(camera_rig.view_mode)
 
 func enter(city: City, origin: Vector3, at_house: bool = false) -> bool:
 	if _active or city == null or city != view.city or not origin.is_finite(): return false
@@ -192,6 +198,7 @@ func enter(city: City, origin: Vector3, at_house: bool = false) -> bool:
 	view.world.add_child(camera_rig)
 	camera_rig.recovery_requested.connect(func() -> void: _pending_recovery = true)
 	camera_rig.configure_target(occupied,mode)
+	hud.set_camera_view(camera_rig.view_mode)
 	camera_rig.update_follow(0)
 	view.set_exploration_camera(camera_rig.camera)
 	view.traffic.set_detail_enabled(true)
@@ -662,6 +669,8 @@ func _physics_process(delta: float) -> void:
 		frame=ExploreInputFrame.combined(frame,hud.touch_controls.sample_frame())
 		var look: Vector2= hud.touch_controls.take_look_delta()
 		if look!=Vector2.ZERO: camera_rig.orbit(look,hud.sensitivity,hud.invert_y)
+	if _touch_hardware_quarantine.is_empty() and controls.held(_edges,&"explore_camera"):
+		_set_camera_view((camera_rig.view_mode + 1) % CityExploreCamera3D.VIEW_NAMES.size())
 	_edges.clear()
 	frame.attack = frame.attack or _mouse_attack
 	frame.next_weapon = frame.next_weapon or _mouse_weapon

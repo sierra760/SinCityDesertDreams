@@ -155,6 +155,7 @@ last only for the session.
 | Drive | W or Up accelerates; S or Down brakes, then reverses; A/D or Left/Right steer; Space is the handbrake. |
 | Fly | WASD moves; Q climbs; E descends. Release the keys to hover. |
 | Boat | Drive controls. Stop beside a berth or clear shoreline to leave. |
+| Camera | `V` cycles standard follow, close follow, wide follow and first person. You can also choose a view from the Explore menu, including on touch. |
 | Enter or leave | `F` near a vehicle, marina, elevator, call button, resort door or casino table. Stop or land first. `F` at a zoo plaque reads it. |
 | Menu | `Escape` opens and closes the Explore menu: Resume, vehicle choice, Recover, Return to Build. |
 

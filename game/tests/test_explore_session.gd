@@ -4,6 +4,30 @@
 
 extends "res://tests/exploration/explore_session_case.gd"
 
+func test_camera_shortcut_cycles_once_and_pause_picker_selects_a_view() -> void:
+	if not _setup() or not await _enter(): return
+	await physics_frame
+	var rig: CityExploreCamera3D = session.get("camera_rig")
+	var target: Node3D = session.get("occupied")
+	var standard := rig.camera.global_position.distance_to(target.global_position)
+	var press := _key(KEY_V,true)
+	check(session.handle_event(press),"Explore consumes its default camera shortcut")
+	press.echo = true
+	session.handle_event(press)
+	for tick in 30: await physics_frame
+	session.handle_event(_key(KEY_V,false))
+	check(rig.camera.global_position.distance_to(target.global_position) < standard-.08,"one press selects the close view")
+	session.pause()
+	var picker := hud.find_child("ExploreCameraView",true,false) as OptionButton
+	check(picker != null,"the paused touch-accessible menu offers a camera picker")
+	if picker == null: return
+	check_eq(picker.selected,1,"the menu reflects the shortcut's selection")
+	picker.select(2)
+	picker.item_selected.emit(2)
+	session.resume()
+	for tick in 30: await physics_frame
+	check(rig.camera.global_position.distance_to(target.global_position) > standard+.12,"resuming uses the selected wide view")
+
 func test_failure_keeps_aerial_owner_and_creates_no_actors() -> void:
 	if not _setup(): return
 	view.sample_chunks.clear()

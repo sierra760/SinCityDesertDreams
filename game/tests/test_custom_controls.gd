@@ -184,6 +184,8 @@ func test_saved_explore_bindings_gain_arrow_keys_once() -> void:
 	var legacy := ControlBindings.DEFAULTS.duplicate(true)
 	for action: String in ControlBindings.MOVEMENT_ACTIONS: legacy[action] = [legacy[action][0]]
 	legacy["interact"] = [KEY_LEFT]
+	legacy["explore_map"] = [KEY_V]
+	legacy.erase("explore_camera")
 	var config := ConfigFile.new()
 	config.set_value(ViewPreferences.SECTION,"control_bindings",legacy)
 	check_eq(config.save(path),OK)
@@ -191,6 +193,8 @@ func test_saved_explore_bindings_gain_arrow_keys_once() -> void:
 	var input := ControlBindings.new()
 	input.configure(read.control_bindings)
 	check(input.matches(key(KEY_UP),&"move_forward"),"an older profile gains the Up arrow")
+	check(input.matches(key(KEY_V),&"explore_map"),"a saved binding keeps the new action's default key")
+	check(not input.caption(&"explore_camera").is_empty(),"an older profile picks up a usable camera shortcut")
 	check(input.matches(key(KEY_RIGHT),&"move_right"))
 	check(not input.matches(key(KEY_LEFT),&"move_left"),"an arrow the player gave another Explore action stays there")
 	check(input.matches(key(KEY_LEFT),&"interact"))
