@@ -17,6 +17,7 @@ signal touch_input_canceled
 signal recover_requested
 signal return_requested
 signal recenter_requested
+signal camera_view_selected(view_mode: int)
 signal settings_requested
 signal mods_requested
 
@@ -66,6 +67,7 @@ var _hint_until_msec := 0
 var _mode := 0
 var _vehicle_kind := &""
 var _resume_button: Button
+var _camera_view_picker: OptionButton
 ## The paused phone panel's Map entry; see `ExploreNavigation.hide_compact`.
 var _panel_map_button: Button
 var _destination_header: Label
@@ -97,6 +99,7 @@ func set_companion(on: bool) -> void:
 	# The headset's controllers move and act; the on-screen sticks and
 	# buttons are only for touch screens.
 	if is_instance_valid(touch_controls): touch_controls.set_enabled(_touch_enabled and not on)
+	if is_instance_valid(_camera_view_picker): _camera_view_picker.visible = not on
 	_reflow()
 
 func set_touch_controls_enabled(on: bool) -> void:
@@ -107,6 +110,12 @@ func set_touch_controls_enabled(on: bool) -> void:
 
 func clear_touch_input() -> void:
 	if is_instance_valid(touch_controls): touch_controls.clear_input()
+
+func set_camera_view(view_mode: int) -> void:
+	if not is_instance_valid(_camera_view_picker): return
+	_camera_view_picker.select(view_mode)
+	_hint_until_msec = Time.get_ticks_msec() + HINT_MSEC
+	_update_hint()
 
 ## Main calls this before GUI delivery. Fingers that begin on a HUD panel stay
 ## with that panel and never turn into camera swipes.
@@ -159,6 +168,9 @@ func set_suspended(on: bool, focus_resume: bool = true) -> void:
 func controls_hint() -> String:
 	var interact := controls.caption(&"interact",0)
 	var esc := "%s map · Esc menu" % controls.caption(&"explore_map",0)
+	if not _companion and not _suspended and is_instance_valid(_camera_view_picker):
+		esc = "%s camera (%s) · %s" % [controls.caption(&"explore_camera",0),
+			CityExploreCamera3D.VIEW_NAMES[_camera_view_picker.selected],esc]
 	match _hint_context:
 		"ride":
 			return "%s walk · Mouse look · %s" % [_move_caption(),esc]
@@ -331,7 +343,7 @@ func _build() -> void:
 	_scroll.add_child(column)
 	column.add_child(UIFactory.make_section_header("Explore"))
 	for row in [["Resume", "resume_requested"], ["Recover", "recover_requested"],
-		["Return to Build", "return_requested"], ["Reset camera", "recenter_requested"]]:
+		["Return to Build", "return_requested"]]:
 		var button := UIFactory.make_button(row[0])
 		button.pressed.connect(func() -> void: emit_signal(row[1]))
 		column.add_child(button)
@@ -343,6 +355,27 @@ func _build() -> void:
 				if is_instance_valid(navigation): navigation.toggle_requested.emit())
 			_panel_map_button.hide()
 			column.add_child(_panel_map_button)
+	var camera_row := HBoxContainer.new()
+	camera_row.add_theme_constant_override("separation", UITheme.VSEP)
+	column.add_child(camera_row)
+	_camera_view_picker = OptionButton.new()
+	_camera_view_picker.name = "ExploreCameraView"
+	_camera_view_picker.theme = UITheme.control_theme()
+	_camera_view_picker.custom_minimum_size.y = 44
+	_camera_view_picker.fit_to_longest_item = false
+	_camera_view_picker.clip_text = true
+	_camera_view_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_camera_view_picker.size_flags_stretch_ratio = 2.0
+	for caption: String in CityExploreCamera3D.VIEW_NAMES:
+		_camera_view_picker.add_item("Camera · " + caption.trim_suffix(" follow"))
+	_camera_view_picker.select(CityExploreCamera3D.ViewMode.STANDARD)
+	_camera_view_picker.item_selected.connect(func(index: int) -> void: camera_view_selected.emit(index))
+	_camera_view_picker.visible = not _companion
+	camera_row.add_child(_camera_view_picker)
+	var reset_camera := UIFactory.make_button("Reset camera")
+	reset_camera.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_camera.pressed.connect(func() -> void: recenter_requested.emit())
+	camera_row.add_child(reset_camera)
 	_phone_details = UIFactory.make_label("",UITheme.FONT_SMALL)
 	_phone_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_phone_details.hide()

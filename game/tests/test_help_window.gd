@@ -26,7 +26,7 @@ func test_default_guide_names_the_default_keys() -> void:
 	check(not text.contains("{") and not text.contains("}"),"every key placeholder is filled")
 	if MobilePlatform.uses_touch(): return
 	for phrase: String in ["P pauses","W/A/S/D or the arrow keys","keys 1–5","R rotates","Hold B","Q inspects",
-			"Shift sprints","Space jumps or brakes","F enters","Q and E climb","press F to step","press F to sit"]:
+			"Shift sprints","Space jumps or brakes","F enters","Q and E climb","press F to step","press F to sit","Press V to cycle"]:
 		check(text.contains(phrase),"default guide: "+phrase)
 
 func test_rebound_keys_appear_when_help_opens() -> void:
@@ -38,6 +38,7 @@ func test_rebound_keys_appear_when_help_opens() -> void:
 	check_eq(host.controls.assign(&"rotate",0,KEY_T),"","fixture: rotate rebinds to T")
 	check_eq(host.controls.assign(&"interact",0,KEY_G),"","fixture: interact rebinds to G")
 	check_eq(host.controls.assign(&"pause",0,KEY_K),"","fixture: pause rebinds to K")
+	check_eq(host.controls.assign(&"explore_camera",0,KEY_H),"","fixture: camera rebinds to H")
 	check_eq(host.controls.assign(&"brake",0,KEY_V),"","fixture: brake rebinds to V")
 	help.close()
 	help.open()
@@ -45,7 +46,7 @@ func test_rebound_keys_appear_when_help_opens() -> void:
 	check(not text.contains("{"),"no placeholder is left")
 	if MobilePlatform.uses_touch(): return
 	for phrase: String in ["T rotates","G enters and exits vehicles","press G to step","press G to sit","K pauses",
-			"Space jumps, V brakes"]:
+			"Space jumps, V brakes","Press H to cycle"]:
 		check(text.contains(phrase),"rebound guide: "+phrase)
 	check(not text.contains("R rotates") and not text.contains("F enters") and not text.contains("press F"),"old keys are gone")
 

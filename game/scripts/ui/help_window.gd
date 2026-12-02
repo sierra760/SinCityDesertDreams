@@ -35,6 +35,8 @@ const ROWS: Array = [
 	["Walk or drive", "View → Explore at Street Level enters on an outdoor road. Choose vehicles from the Explore menu; trains need connected tracks. Approach a marina and use Interact to board a boat. At a zoo, use Interact beside a pen's plaque to read it. Stop beside a marina or clear shoreline to exit; land aircraft before exiting. The city's clock stops while you explore and resumes at its speed when you return to Build."],
 	["Explore keys", "{move} move or steer, the mouse looks around, {sprint} sprints, {jump_brake}, {interact} enters and exits vehicles, {ascend} and {descend} climb and descend in a helicopter. Escape opens and closes the Explore menu.", "desktop"],
 	["Explore touch", "Use the pad on the left to move and drag on the right to look. Menu pauses movement; Resume starts it again.", "touch"],
+	["Explore camera", "Press {explore_camera} to cycle standard follow, close follow, wide follow and first person. You can also choose a view in the Explore menu.", "desktop"],
+	["Explore camera", "Open Menu and choose standard follow, close follow, wide follow or first person from the Camera picker. Tap Resume to use the view.", "touch"],
 	["Explore map", "The corner map follows you and points north. Open Map ({explore_map}) for a larger map; drag to pan, zoom with the buttons, wheel or pinch, and use Find me to return to your position. Explore pauses while browsing. Markers identify people, vehicles and objectives.", "desktop"],
 	["Explore map", "Tap Map for a larger map. Drag to pan, pinch or use the zoom buttons, and tap Find me to return to your position. Close returns to Explore. Markers identify people, vehicles and objectives.", "touch"],
 	["Slapstick weapons", "On foot, {next_weapon} or the mouse wheel switches between a Rubber Chicken, a Custard Pie, a Foam Mallet and empty hands; {attack} or a click swings toward where you look. Anyone you hit, or run into with a vehicle at speed, pops apart, then hops back together about fifteen seconds later. The weapons work on a casino floor too.", "desktop"],
@@ -229,7 +231,7 @@ static func fill_keys(text: String, bindings: ControlBindings, touch: bool = fal
 	out = out.replace("{jump_brake}", "%s jumps or brakes" % jump if jump == brake else "%s jumps, %s brakes" % [jump, brake])
 	out = out.replace("{interact_touch}", "Interact" if touch else bindings.caption(&"interact", 0))
 	out = out.replace("{night_mode_shortcut}", "" if touch else " Shortcut: %s." % bindings.caption(&"night_mode", 0))
-	for action: String in ["pause", "rotate", "bulldoze", "query", "sprint", "jump", "brake", "interact", "ascend", "descend", "explore_map", "attack", "next_weapon"]:
+	for action: String in ["pause", "rotate", "bulldoze", "query", "sprint", "jump", "brake", "interact", "ascend", "descend", "explore_map", "explore_camera", "attack", "next_weapon"]:
 		out = out.replace("{%s}" % action, bindings.caption(StringName(action), 0))
 	return out
 

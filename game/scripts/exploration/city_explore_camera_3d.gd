@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## Session-driven third-person camera. Target positions are at actor feet.
+## Session-driven follow and eye views. Target positions are at actor feet.
 class_name CityExploreCamera3D
 extends Node3D
 
 signal recovery_requested
 
+enum ViewMode { STANDARD, CLOSE, WIDE, FIRST_PERSON }
+const VIEW_NAMES := ["Standard follow", "Close follow", "Wide follow", "First person"]
+const FOLLOW_SCALE := [1.0, .65, 1.55]
 const FOLLOW_DISTANCE := [.35, .55, .95]
 const FOLLOW_HEIGHT := [.10, .18, .30]
 const FOLLOW_FOV := [65.0, 70.0, 75.0]
@@ -25,6 +28,7 @@ var table_view_active := false
 var _table_view := Transform3D.IDENTITY
 var _table_tween: Tween
 var camera: Camera3D
+var view_mode: int = ViewMode.STANDARD
 var yaw := 0.0
 var pitch := 0.12
 var _target: Node3D
@@ -92,6 +96,19 @@ func configure_target(target: Node3D, mode: int) -> void:
 	# again once the new target has a clear camera point. Clearing the flag here
 	# would leave the aerial camera current for the rest of the session.
 
+func set_view_mode(value: int) -> void:
+	var next := clampi(value, ViewMode.STANDARD, ViewMode.FIRST_PERSON)
+	if next == view_mode: return
+	if not _confined_view() and not table_view_active and (view_mode == ViewMode.FIRST_PERSON or next == ViewMode.FIRST_PERSON):
+		# Cut between eye and follow positions. Easing from the eye would
+		# briefly put the restored actor's model around the camera.
+		_has_position = false
+		_arm_releasing = false
+	view_mode = next
+
+func _confined_view() -> bool:
+	return cabin_active or (interior_active and _mode != ExploreActorProfile.Mode.FLY)
+
 ## Insets are drawable pixels over the full 3D SubViewport, measured by Main.
 ## They affect only aim; the camera's swept position is unchanged.
 func set_chrome_insets(top: float, bottom: float) -> void:
@@ -141,10 +158,9 @@ func update_follow(delta: float) -> void:
 	var target_yaw := _target.global_rotation.y
 	var turn := wrapf(target_yaw-_previous_target_yaw,-PI,PI)
 	_previous_target_yaw = target_yaw
-	# A tunnel's driver eye rides with the steering, as a passenger eye rides
-	# with its carriage. Keep manual look relative to the vehicle, rather than
-	# leaving the hidden car turning beneath a fixed world-space view.
-	if _mode == 1 and interior_active and not cabin_active:
+	# The driver's eye rides with the steering, as a passenger eye rides
+	# with its carriage. Keep manual look relative to the vehicle.
+	if _mode == 1 and (interior_active or view_mode == ViewMode.FIRST_PERSON) and not cabin_active:
 		yaw = wrapf(yaw+turn,-PI,PI)
 	# Only road and water vehicles bring the view round behind them. The
 	# helicopter flies relative to the camera, as walking does, and its nose
@@ -152,30 +168,32 @@ func update_follow(delta: float) -> void:
 	# backward input into endless circles.
 	if _mode == 1 and not cabin_active and _since_orbit > 1.0 and travel > .0001:
 		yaw = lerp_angle(yaw, target_yaw, 1.0 - exp(-2.5 * dt))
-	if (interior_active and _mode!=2) or cabin_active:
+	var confined := _confined_view()
+	if confined or view_mode == ViewMode.FIRST_PERSON:
 		# Stations use an eye view deliberately. A long outside follow arm
 		# otherwise alternates between opposite walls and squeezed body views.
 		var eye: Vector3=_target.global_position+Vector3.UP*.105
+		if not confined: eye = _selected_eye_position()
 		if cabin_active: eye=_cabin_eye(eye)
 		if not _point_clear(eye): eye=_physical_focus()
 		if cabin_active: eye=_cabin_eye(eye)
 		if _point_clear(eye):
 			camera.global_position=eye
-			cabin_first_person=true
+			cabin_first_person=confined
 			if _target.has_method("set_camera_occluded"): _target.set_camera_occluded(true)
 			if _withheld: camera.make_current(); _withheld=false
 			_has_position=true
 			_recovery_notified=false
 			_frame_actor()
 			return
-		# An obstructed indoor eye must never fall through to the outdoor arm.
+		# An obstructed eye must never fall through to the outdoor arm.
 		if not _recovery_notified:
 			_recovery_notified=true
 			recovery_requested.emit()
 		_withhold_view()
 		return
 	var focus: Vector3 = _physical_focus()
-	var distance: float = .16 if cabin_active else maxf(FOLLOW_DISTANCE[_mode],_body_size().z*1.8)
+	var distance: float = maxf(FOLLOW_DISTANCE[_mode],_body_size().z*1.8) * FOLLOW_SCALE[view_mode]
 	var direction: Vector3 = Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	if focus.y < _target.global_position.y + float(FOLLOW_HEIGHT[_mode]) - .001:
 		# The nominal high pivot was blocked. Keep the camera's stand-off under
@@ -230,15 +248,19 @@ func update_follow(delta: float) -> void:
 		camera.global_position = _sweep_camera_move(camera.global_position, proposed)
 	if not _radial_blocked and camera.global_position.distance_to(clear_position) < .002:
 		_arm_releasing = false
-	# A side door can leave less than one body-length behind the passenger.
-	# Keep the physical pedestrian/support visible to gameplay, but use an eye
-	# view without its own mesh when third-person framing would fill the screen.
-	if cabin_first_person and clear_position.distance_to(focus)>=.12: camera.global_position = clear_position
-	cabin_first_person = cabin_active and clear_position.distance_to(focus)<.12
-	if cabin_first_person and _point_clear(focus): camera.global_position = focus
-	if _target.has_method("set_camera_occluded"): _target.set_camera_occluded(cabin_first_person)
+	if _target.has_method("set_camera_occluded"): _target.set_camera_occluded(false)
 	_has_position = true
 	_frame_actor()
+
+func _selected_eye_position() -> Vector3:
+	var size := _body_size()
+	var origin := _target.global_position + Vector3.UP * (size.y * .5)
+	var eye := _target.global_position + Vector3.UP * (size.y * .9)
+	if _mode != ExploreActorProfile.Mode.WALK:
+		eye -= _target.global_basis.z * (size.z * .18)
+	# An eye beyond a thin wall or roof can be clear even though the path
+	# from the actor is blocked. Sweep from inside the actor's own bounds.
+	return _sweep_camera_move(origin,eye) if _point_clear(origin) else origin
 
 func _physical_focus() -> Vector3:
 	var nominal: Vector3 = _target.global_position + Vector3.UP * float(FOLLOW_HEIGHT[_mode])
@@ -263,7 +285,7 @@ func _physical_focus() -> Vector3:
 	return raised if _point_clear(raised) else body_center
 
 func _frame_actor() -> void:
-	if cabin_first_person:
+	if cabin_first_person or view_mode == ViewMode.FIRST_PERSON:
 		var direction := Vector3(-sin(yaw)*cos(pitch),-sin(pitch),-cos(yaw)*cos(pitch))
 		camera.look_at(camera.global_position+direction,Vector3.UP)
 		return
@@ -497,7 +519,7 @@ func clear_table_view() -> void:
 	table_view_active = false
 	if _table_tween != null: _table_tween.kill()
 	_table_tween = null
-	if is_instance_valid(_target) and _target.has_method("set_camera_occluded"): _target.set_camera_occluded(cabin_first_person)
+	if is_instance_valid(_target) and _target.has_method("set_camera_occluded"): _target.set_camera_occluded(cabin_first_person or view_mode == ViewMode.FIRST_PERSON)
 	_has_position = false
 
 func set_interior(active: bool) -> void:

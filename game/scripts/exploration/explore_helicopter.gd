@@ -106,6 +106,9 @@ func altitude() -> float: return _altitude
 func feet_position() -> Vector3: return global_position
 func landed() -> bool: return _grounded
 
+func set_camera_occluded(hidden: bool) -> void:
+	if is_instance_valid(_visual): _visual.visible = not hidden
+
 func stop_input() -> void:
 	velocity = Vector3.ZERO
 	_accel = Vector3.ZERO
