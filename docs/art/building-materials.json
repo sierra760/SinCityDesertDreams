@@ -125,27 +125,27 @@
       "name": "terracotta-bed-and-breakfast",
       "master_blend_sha256": "a5a8f0cf91d4112b75d0aba18380bfd255e2dec1d75bb24051b757ef6a97529e",
       "standalone_glb_sha256": "b4a5143f69a55b358960c5fe7cdfb132f438ef0b5b0d8eeb32c73003e975700c",
-      "runtime_glb_sha256": "60483abc1dbb627e99a5bb491ebf9dca395e9e62b516ae91f16ddbfa156d12b3",
-      "textured_materials": 6,
-      "runtime_bytes": 276344
+      "runtime_glb_sha256": "68eaa89b1947a24a49c5dadb86606d0a3d386d8fc9d2a23545b7abc19b1efad9",
+      "textured_materials": 8,
+      "runtime_bytes": 270760
     },
     {
       "code": 126,
       "name": "convenience-store",
       "master_blend_sha256": "304b475b1c4ea6c370ed6f18250fd86aae2d2db4b579fcff07a43c3476676076",
       "standalone_glb_sha256": "45855d9c24833a6719bcd9dddce31473dfc8753baee04af7140990e29d0b9a6f",
-      "runtime_glb_sha256": "f234fdfc958f56236c7e2ccd6683f9413bf5987285e70f5786c3a34863fab98b",
-      "textured_materials": 4,
-      "runtime_bytes": 397704
+      "runtime_glb_sha256": "f0e32a38500a7529da7547d80fa0ce3956239e064011cf61eddf8547bbdb5d12",
+      "textured_materials": 7,
+      "runtime_bytes": 351624
     },
     {
       "code": 127,
       "name": "teal-side-canopy-station",
       "master_blend_sha256": "3879de293e84d15089997c2356c04ffca189ba40604b2ea836614732e1ae1dce",
       "standalone_glb_sha256": "23976266846b9d954ab6390d8dc835ab9406236448a2858542202510d96b4936",
-      "runtime_glb_sha256": "1596a84d00a328571df3ff776820c4370edf55093452b89975d5aa501d71916d",
-      "textured_materials": 6,
-      "runtime_bytes": 304976
+      "runtime_glb_sha256": "778307e8dedf77aa40de7ca06b4f16cb07b99d57347b86ba710c07a9a718042b",
+      "textured_materials": 9,
+      "runtime_bytes": 222668
     },
     {
       "code": 128,
@@ -179,9 +179,9 @@
       "name": "teal-awning-toy-store",
       "master_blend_sha256": "99ca329d0dc0952317afa526a9e1c2c24aaba050962527b0d74062aebaeade19",
       "standalone_glb_sha256": "0e379eb26ff29a14a16203695e4a4467079fbc3f57ee642fbb88c12ee87b402e",
-      "runtime_glb_sha256": "9e96e73de9b6f2139f15863b77d35d78eccde1d21c573ada241954dfdf253e74",
-      "textured_materials": 5,
-      "runtime_bytes": 290380
+      "runtime_glb_sha256": "4383b0a3ac86ecf862d0a4ccf6fb70a3faeb12a43ec220150394800d9a252af8",
+      "textured_materials": 6,
+      "runtime_bytes": 245964
     },
     {
       "code": 132,
@@ -332,9 +332,9 @@
       "name": "teal-l-shopping-center",
       "master_blend_sha256": "fa3fe30c624d129a4307d3164ad26be63280c72a883b1a408be373704b4cf853",
       "standalone_glb_sha256": "f576cf1cc73c48b792420b60ad73bf166cb2b0032de16e6bb2df884f750c81c7",
-      "runtime_glb_sha256": "0fb9e15e9d417c9fee3115931da6c1f5cc92798e377d7524d6bf80d516405f30",
-      "textured_materials": 5,
-      "runtime_bytes": 345992
+      "runtime_glb_sha256": "ebc156df9889cc5ec83924b759f938281b373fae5a319bc0a18ad2aafae91163",
+      "textured_materials": 6,
+      "runtime_bytes": 376416
     },
     {
       "code": 149,
@@ -638,9 +638,9 @@
       "name": "ivory-screen-outdoor-drive-in",
       "master_blend_sha256": "0ee827bac91d5e6da127c5b745fa444e9312a93667cc882a796d87f412af11d0",
       "standalone_glb_sha256": "34a7a07a2819160a6af99b80989621ae363f6efa0d4f3e22eb43cf5dd550cbff",
-      "runtime_glb_sha256": "6c5f6994daeaae4dfee6562f039aa93fd0509d4b0f2c2fd1510c3cf3295421ca",
-      "textured_materials": 3,
-      "runtime_bytes": 473684
+      "runtime_glb_sha256": "f7981c23154dc863cb84edcf4a14679889ee5f595b390db5ac8875198b5e7af7",
+      "textured_materials": 5,
+      "runtime_bytes": 400688
     },
     {
       "code": 183,

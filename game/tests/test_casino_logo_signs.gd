@@ -162,6 +162,36 @@ func test_all_fourteen_restore_color_and_light_maps_from_disk_cache() -> void:
 	check_eq(reader.compiled_cache_hits,14)
 	check_eq(reader.compiled_cache_misses,0)
 
+func test_despicables_sign_faces_keep_their_maps_and_night_fade() -> void:
+	var writer := CityModelCatalog.new()
+	check_eq(writer.load_manifest(CityModelCatalog.ROOT+"catalog.json"),OK)
+	var path := writer.compiled_cache_path(126,true)
+	if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var fresh := writer.instantiate_model(126)
+	check(fresh != null)
+	if fresh == null: return
+	var expected := _logo_fingerprint(fresh)
+	fresh.free()
+	check_eq(expected.size(),3,"fascia, pole and side face use textured logos")
+	var reader := CityModelCatalog.new()
+	check_eq(reader.load_manifest(CityModelCatalog.ROOT+"catalog.json"),OK)
+	var cached := reader.instantiate_model(126)
+	check(cached != null)
+	if cached == null: return
+	check_eq(reader.compiled_cache_hits,1)
+	check_eq(_logo_fingerprint(cached),expected)
+	var night := CityNightMode.new()
+	night.amount = 1.0
+	for material: StandardMaterial3D in _materials(cached).values():
+		check(material.albedo_texture != null and material.emission_texture != null)
+		var day := CityNightMode._save(material)
+		night._consider(material,126)
+		check_gt(material.emission_energy_multiplier,1.0)
+		night._restore_all()
+		check_eq(CityNightMode._save(material),day)
+	night.free()
+	cached.free()
+
 func test_architecture_neon_cannot_cross_the_middle_of_a_textured_logo() -> void:
 	var plane := PlaneMesh.new()
 	plane.size=Vector2(10,4)
@@ -170,6 +200,29 @@ func test_architecture_neon_cannot_cross_the_middle_of_a_textured_logo() -> void
 	Edges._add_logo_cabinet(signs,arrays,Transform3D.IDENTITY)
 	var middle_key := Vector3i.ZERO
 	check(signs.has(middle_key),"cabinet interior is reserved even without letter vertices")
+
+func test_roadside_businesses_keep_textured_logos_when_compiled() -> void:
+	var catalog := CityModelCatalog.new()
+	catalog.compiled_cache_enabled = false
+	check_eq(catalog.load_manifest(CityModelCatalog.ROOT+"catalog.json"),OK)
+	var face_counts := {125:2,127:3,131:1,148:1,182:2}
+	var night := CityNightMode.new()
+	night.amount = 1.0
+	for code: int in face_counts:
+		var model := catalog.instantiate_model(code)
+		check(model != null,"roadside model %d"%code)
+		if model == null: continue
+		var faces := _materials(model)
+		check_eq(faces.size(),face_counts[code],"textured sign faces for %d"%code)
+		for material: StandardMaterial3D in faces.values():
+			check(material.albedo_texture != null and material.emission_texture != null)
+			var day := CityNightMode._save(material)
+			night._consider(material)
+			check_gt(material.emission_energy_multiplier,1.0,"ordinary storefronts light at dusk")
+			night._restore_all()
+			check_eq(CityNightMode._save(material),day)
+		model.free()
+	night.free()
 
 func test_rotated_lots_new_construction_and_removal_during_night() -> void:
 	var city := flat_city(20000000)
