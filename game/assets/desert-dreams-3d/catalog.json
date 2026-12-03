@@ -277,9 +277,9 @@
         1,
         1
       ],
-      "triangles": 5014,
+      "triangles": 1426,
       "source_kind": "authored_blender",
-      "glb_sha256": "60483abc1dbb627e99a5bb491ebf9dca395e9e62b516ae91f16ddbfa156d12b3",
+      "glb_sha256": "68eaa89b1947a24a49c5dadb86606d0a3d386d8fc9d2a23545b7abc19b1efad9",
       "meters_per_tile": 16
     },
     {
@@ -297,9 +297,9 @@
         1,
         1
       ],
-      "triangles": 8230,
+      "triangles": 1320,
       "source_kind": "authored_blender",
-      "glb_sha256": "f234fdfc958f56236c7e2ccd6683f9413bf5987285e70f5786c3a34863fab98b",
+      "glb_sha256": "f0e32a38500a7529da7547d80fa0ce3956239e064011cf61eddf8547bbdb5d12",
       "meters_per_tile": 16
     },
     {
@@ -317,9 +317,9 @@
         1,
         1
       ],
-      "triangles": 4844,
+      "triangles": 1720,
       "source_kind": "authored_blender",
-      "glb_sha256": "1596a84d00a328571df3ff776820c4370edf55093452b89975d5aa501d71916d",
+      "glb_sha256": "778307e8dedf77aa40de7ca06b4f16cb07b99d57347b86ba710c07a9a718042b",
       "meters_per_tile": 16
     },
     {
@@ -397,9 +397,9 @@
         1,
         1
       ],
-      "triangles": 4878,
+      "triangles": 2350,
       "source_kind": "authored_blender",
-      "glb_sha256": "9e96e73de9b6f2139f15863b77d35d78eccde1d21c573ada241954dfdf253e74",
+      "glb_sha256": "4383b0a3ac86ecf862d0a4ccf6fb70a3faeb12a43ec220150394800d9a252af8",
       "meters_per_tile": 16
     },
     {
@@ -737,9 +737,9 @@
         2,
         2
       ],
-      "triangles": 5852,
+      "triangles": 2124,
       "source_kind": "authored_blender",
-      "glb_sha256": "0fb9e15e9d417c9fee3115931da6c1f5cc92798e377d7524d6bf80d516405f30",
+      "glb_sha256": "ebc156df9889cc5ec83924b759f938281b373fae5a319bc0a18ad2aafae91163",
       "meters_per_tile": 16
     },
     {
@@ -1417,9 +1417,9 @@
         3,
         3
       ],
-      "triangles": 6726,
+      "triangles": 3096,
       "source_kind": "authored_blender",
-      "glb_sha256": "6c5f6994daeaae4dfee6562f039aa93fd0509d4b0f2c2fd1510c3cf3295421ca",
+      "glb_sha256": "f7981c23154dc863cb84edcf4a14679889ee5f595b390db5ac8875198b5e7af7",
       "meters_per_tile": 16
     },
     {
