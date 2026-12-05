@@ -163,6 +163,8 @@ func unavailable_reason(city: City, kind: StringName) -> String:
 				return "Needs a %s." % Buildings.display_name(Buildings.MICROWAVE_PLANT)
 		&"chemical_spill":
 			if not survey["has_industrial"]: return "Needs industry."
+		&"volcano":
+			if survey["volcano_vent"].x < 0: return "Needs land with room to rise."
 	return "There is no suitable place for it right now."
 
 
@@ -450,7 +452,8 @@ func _precondition(stats: CityStats, survey: Dictionary, kind: StringName, natur
 		&"monster": return not natural or stats.population >= DisasterParams.MONSTER_POPULATION
 		&"meltdown": return survey["has_nuclear"]
 		&"microwave": return survey["has_microwave"]
-		&"volcano": return not natural or int(survey["max_ground"]) >= DisasterParams.VOLCANO_MIN_PEAK
+		&"volcano":
+			return not natural or (survey["volcano_vent"].x >= 0 and int(survey["max_ground"]) >= DisasterParams.VOLCANO_MIN_PEAK)
 		&"chemical_spill": return survey["has_industrial"]
 		&"plane_crash": return not natural or survey["has_runway"] \
 			or stats.population >= DisasterParams.PLANE_CRASH_POPULATION
@@ -462,8 +465,11 @@ func _survey(city: City) -> Dictionary:
 	var s := {
 		"has_flammable": false, "has_shore": false, "has_road": false, "has_nuclear": false,
 		"has_microwave": false, "has_industrial": false, "has_runway": false,
-		"max_ground": 0, "peak": Vector2i(64, 64), "max_pollution": 0, "polluted": Vector2i(-1, -1),
+		"max_ground": 0, "volcano_vent": Vector2i(-1, -1),
+		"max_pollution": 0, "polluted": Vector2i(-1, -1),
 	}
+	var max_ground := 0
+	var best_vent_score := -1
 	for y in City.HEIGHT:
 		for x in City.WIDTH:
 			var id := city.building_at(x, y)
@@ -479,11 +485,16 @@ func _survey(city: City) -> Dictionary:
 				s["has_industrial"] = true
 			if not city.is_water(x, y):
 				var h := city.ground_height(x, y)
-				if h > int(s["max_ground"]):
-					s["max_ground"] = h
-					s["peak"] = Vector2i(x, y)
+				max_ground = maxi(max_ground, h)
+				var rise := mini(DisasterParams.VOLCANO_RISE, City.ALT_MASK - h)
+				# Prefer the full rise, then the highest ground among equal rises.
+				var vent_score := rise * (City.ALT_MASK + 1) + h
+				if rise > 0 and vent_score > best_vent_score:
+					best_vent_score = vent_score
+					s["volcano_vent"] = Vector2i(x, y)
 				if not s["has_shore"] and _touches_water(city, x, y):
 					s["has_shore"] = true
+	s["max_ground"] = max_ground
 	for cy in City.HALF:
 		for cx in City.HALF:
 			var p := city.pollution.at(cx, cy)
@@ -541,7 +552,7 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 				"heading": ctx.rng.below(8)})
 			_active["remaining"] = DisasterParams.BEAM_DAYS
 		&"volcano":
-			_raise_cone(ctx, point)
+			ok = _raise_cone(ctx, point)
 			_active["remaining"] = DisasterParams.VOLCANO_DAYS
 		&"chemical_spill":
 			_begin_spill(ctx, point)
@@ -621,7 +632,7 @@ func _pick_point(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictio
 		&"microwave":
 			return _plant_anchor(ctx, Buildings.MICROWAVE_PLANT, at)
 		&"volcano":
-			return at if given else survey["peak"]
+			return at if given else survey["volcano_vent"]
 		&"chemical_spill":
 			if given and Buildings.category(city.building_at(at.x, at.y)) == Buildings.Category.INDUSTRIAL:
 				return city.anchor_of(at.x, at.y)
@@ -731,9 +742,12 @@ func _shake(ctx: SimContext, center: Vector2i) -> void:
 
 ## Lift the vent by VOLCANO_RISE; the ground around it is pulled up into a
 ## cone one level per ring and every tile the cone touches is cleared.
-func _raise_cone(ctx: SimContext, vent: Vector2i) -> void:
+func _raise_cone(ctx: SimContext, vent: Vector2i) -> bool:
 	var city := ctx.city
-	var peak := clampi(city.ground_height(vent.x,vent.y)+DisasterParams.VOLCANO_RISE,0,City.ALT_MASK)
+	var ground := city.ground_height(vent.x, vent.y)
+	var peak := mini(ground + DisasterParams.VOLCANO_RISE, City.ALT_MASK)
+	if peak == ground:
+		return false
 	var before := city.duplicate_city()
 	before.imported_power_links=city.imported_power_links.duplicate()
 	if city.terrain_surface is TerrainSurface: before.terrain_surface=city.terrain_surface.duplicate_surface()
@@ -742,9 +756,10 @@ func _raise_cone(ctx: SimContext, vent: Vector2i) -> void:
 	var proposed := _cone_tiles(candidate,vent,peak)
 	var cells := PackedInt32Array()
 	for p in proposed: cells.append(AgriculturalParcels.cell(p))
-	if not _preflight_agriculture(ctx,cells,candidate): return
+	if not _preflight_agriculture(ctx,cells,candidate): return false
 	var fires_before := _fires.duplicate()
 	var active_before := _active.duplicate(true)
+	var utilities_stale_before := _utilities_stale
 	var changed := _cone_tiles(city,vent,peak)
 	var rect := Rect2i(vent,Vector2i.ONE)
 	for p in changed:
@@ -759,10 +774,12 @@ func _raise_cone(ctx: SimContext, vent: Vector2i) -> void:
 		city.building=before.building;city.zone=before.zone;city.flags=before.flags
 		city.facilities=before.facilities;city.imported_power_links=before.imported_power_links
 		_fires=fires_before;_active=active_before
-		return
+		_utilities_stale = utilities_stale_before
+		return false
 	var repaired := AgriculturalParcels.change_bounds(change,city.agricultural_parcels)
 	if repaired.has_area(): rect=rect.merge(repaired)
 	ctx.events.mark_dirty(rect)
+	return true
 
 
 static func _cone_tiles(city: City, vent: Vector2i, peak: int) -> Array[Vector2i]:
