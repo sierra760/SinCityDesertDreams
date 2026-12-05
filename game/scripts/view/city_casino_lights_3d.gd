@@ -23,6 +23,8 @@ const MARQUEE_TOP := .42
 ## Nothing is lit across the doorway below this height above the base.
 const DOOR_TOP := .29
 const BEAM := preload("res://shaders/casino_searchlight.gdshader")
+const NightBudget := preload("res://scripts/view/night_frame_budget.gd")
+
 const PANE_BAKE_PATH := "res://assets/desert-dreams-3d/casino-window-panes.res"
 const PANE_BAKE_VERSION := 1
 static var _pane_entries: Dictionary = {}
@@ -85,12 +87,15 @@ func _publish_wash() -> void:
 
 ## Find every casino lot and light it. Called on entering night and whenever
 ## the city's buildings change while it is night.
-func rebuild() -> void:
+func rebuild(budget: NightBudget = null) -> void:
 	clear()
 	_built_from = _signature()
 	if _view == null or not ("buildings" in _view) or _view.buildings == null: return
-	for node: Node in _view.buildings.get_children():
-		if not node.has_meta("code") or not Signatures.has(int(node.get_meta("code"))): continue
+	for node: Variant in _view.buildings.get_children():
+		if not is_instance_valid(node) or not node.has_meta("code") or not Signatures.has(int(node.get_meta("code"))): continue
+		if budget != null and budget.due():
+			if not (await budget.next_frame()): return
+			if not is_instance_valid(node) or node.get_parent() != _view.buildings: continue
 		var bounds := _bounds(node)
 		if bounds.size == Vector3.ZERO: continue
 		var code := int(node.get_meta("code"))
@@ -100,7 +105,14 @@ func rebuild() -> void:
 		var record := {"node":node,"code":code,"bounds":bounds,"signature":signature,"door":door,"cell":cell}
 		lots.append(record)
 		_add_neon(record)
-		_add_panes(record)
+		if budget == null:
+			_add_panes(record)
+		else:
+			await _add_panes(record,budget)
+			if not budget.active: return
+			if not is_instance_valid(node) or node.get_parent() != _view.buildings: continue
+			if budget.due() and not (await budget.next_frame()): return
+			if not is_instance_valid(node) or node.get_parent() != _view.buildings: continue
 		_add_features(record)
 		_add_beams(record)
 	_paint_wash()
@@ -114,6 +126,11 @@ func refresh() -> bool:
 	if _signature() == _built_from: return false
 	rebuild()
 	return true
+
+func refresh_during_dusk(budget: NightBudget) -> void:
+	if _signature() != _built_from:
+		await rebuild(budget)
+
 
 func _signature() -> Array:
 	var out: Array = []
@@ -167,14 +184,14 @@ func _door(code: int, anchor: Vector2i) -> Dictionary:
 ## lit whole or not at all. Upper-floor panes glow in the casino's colour
 ## about half the time; lobby glass glows warm; skylights, canopy tops and
 ## large glass shapes stay unlit.
-func _add_panes(record: Dictionary) -> void:
+func _add_panes(record: Dictionary, budget: NightBudget = null) -> void:
 	var base: float = record.bounds.position.y
 	var colour: Color = record.signature.glass
 	var lobby := Color(1.0,.84,.6)
 	var faces := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
-	var mullions: Array = []
+	var mullions: Dictionary = {}
 	var prepared := _prepared_pane_sources(record)
 	var windows: Array[Dictionary] = []
 	if prepared.is_empty():
@@ -189,6 +206,9 @@ func _add_panes(record: Dictionary) -> void:
 			for group: PackedVector3Array in entry[1]:
 				windows.append(_world_pane(group,entry[0],true))
 	for pane: Dictionary in windows:
+		if budget != null and budget.due():
+			if not (await budget.next_frame()): return
+			if not is_instance_valid(record.node) or record.node.get_parent() != _view.buildings: return
 		var size: Vector3 = pane.size
 		# Window panes stand upright: thin one way, taller than thick.
 		if pane.triangles.size() > 16 or size.y < .006 or minf(size.x,size.z) > size.y*.6: continue
@@ -197,7 +217,8 @@ func _add_panes(record: Dictionary) -> void:
 		# A long, low ribbon of glass is lit bay by bay between its own
 		# mullions, like a row of rooms.
 		if lift >= LOBBY_HEIGHT and maxf(size.x,size.z) > maxf(size.y*RIBBON_RATIO,BAY*2.0):
-			if mullions.is_empty(): mullions = _mullions(record.node) if prepared.is_empty() else _prepared_mullions(prepared)
+			if mullions.is_empty():
+				mullions = _mullion_bands(_mullions(record.node) if prepared.is_empty() else _prepared_mullions(prepared))
 			_add_ribbon(pane,mullions,colour,faces,normals,colours)
 			continue
 		if lift >= LOBBY_HEIGHT:
@@ -325,12 +346,38 @@ static func _mullions(lot: Node3D) -> Array:
 				if size.y > MULLION_HEIGHT and maxf(size.x,size.z) < MULLION_WIDTH: out.append([part.center,size.y])
 	return out
 
+## Bucket mullions by their height so each ribbon examines only the bars on
+## its own storey. Exact height and facing tests still use the original points.
+static func _mullion_band(y: float) -> int:
+	return floori(y * 8.0)
+
+
+static func _mullion_bands(mullions: Array) -> Dictionary:
+	# The sentinel marks a prepared result even when there are no mullions.
+	var bands := {0: []}
+	for mullion: Variant in mullions:
+		if not mullion is Array: continue
+		var at: Vector3 = mullion[0]
+		var band := _mullion_band(at.y)
+		if not bands.has(band): bands[band] = []
+		bands[band].append(mullion)
+	return bands
+
+
 ## Lit bays on a ribbon window, divided at the mullions standing on its face
 ## (or every BAY when it has none).
-func _add_ribbon(pane: Dictionary, mullions: Array, colour: Color,
+func _add_ribbon(pane: Dictionary, mullions: Dictionary, colour: Color,
 		faces: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray) -> void:
 	var size: Vector3 = pane.size
 	var center: Vector3 = pane.center
+	var mullion_points: Array[Vector3] = []
+	var low_band := _mullion_band(center.y-size.y*.5)
+	var high_band := _mullion_band(center.y+size.y*.5)
+	for band: int in range(low_band,high_band+1):
+		for mullion: Array in mullions.get(band,[]):
+			var at: Vector3 = mullion[0]
+			if float(mullion[1]) >= size.y*.8 and absf(at.y-center.y) <= size.y*.5:
+				mullion_points.append(at)
 	for triangle: Array in pane.triangles:
 		var normal: Vector3 = triangle[3]
 		if absf(normal.y) > .3: continue
@@ -338,10 +385,8 @@ func _add_ribbon(pane: Dictionary, mullions: Array, colour: Color,
 		var half := (absf(along.x)*size.x+absf(along.z)*size.z)*.5
 		var reach := (absf(normal.x)*size.x+absf(normal.z)*size.z)*.5+MULLION_REACH
 		var bounds: Array[float] = [center.dot(along)-half,center.dot(along)+half]
-		for mullion: Variant in mullions:
-			if not mullion is Array: continue
-			var at: Vector3 = mullion[0]
-			if absf((at-center).dot(normal)) > reach or float(mullion[1]) < size.y*.8 or absf(at.y-center.y) > size.y*.5: continue
+		for at: Vector3 in mullion_points:
+			if absf((at-center).dot(normal)) > reach: continue
 			var s := at.dot(along)
 			if s > bounds[0]+BAY*.2 and s < bounds[1]-BAY*.2: bounds.append(s)
 		if bounds.size() == 2:
