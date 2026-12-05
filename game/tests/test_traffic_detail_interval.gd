@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## A headset chooses the nearby traffic shown as detailed models a few times a
+## Explore chooses the nearby traffic shown as detailed models a few times a
 ## second; between choices the chosen models still follow their actors every
 ## frame. With no interval the choice is made every frame, as before.
 extends "res://tests/exploration/async_test_case.gd"
@@ -54,7 +54,7 @@ func test_choices_follow_the_interval_and_models_move_every_frame() -> void:
 	var f := fixture()
 	var traffic: CityTraffic3D = f.traffic
 	var camera: Camera3D = f.camera
-	traffic.detail_interval = .1
+	check_eq(traffic.detail_interval, .1, "ordinary Explore selects detailed actors at 10 Hz")
 	traffic._render_delta = .03
 	traffic._render(camera)
 	var chosen: Array = traffic.detail_manager.debug_state().ids
@@ -79,9 +79,45 @@ func test_no_interval_chooses_every_frame() -> void:
 	var f := fixture()
 	var traffic: CityTraffic3D = f.traffic
 	var camera: Camera3D = f.camera
+	traffic.detail_interval = 0.0
 	traffic._render_delta = .03
 	traffic._render(camera)
 	var first := _choices(traffic)
 	traffic._render(camera)
 	traffic._render(camera)
 	check_eq(_choices(traffic), first + 2, "every frame chooses again")
+
+func test_empty_selection_waits_and_camera_cuts_and_claims_refresh_immediately() -> void:
+	var f := fixture()
+	var traffic: CityTraffic3D = f.traffic
+	var camera: Camera3D = f.camera
+	var near := camera.transform
+	traffic._render_delta = .01
+	camera.position.x += 60.0
+	traffic._render(camera)
+	check(traffic.detail_manager.is_empty())
+	var first := _choices(traffic)
+	traffic._render(camera)
+	check_eq(_choices(traffic), first, "an empty street also waits between searches")
+	camera.transform = near
+	traffic._render(camera)
+	check(traffic.detail_manager.contains("ambient:1"), "camera cut picks up the nearby car")
+	check(not traffic.claim_vehicle(1).is_empty())
+	traffic._render(camera)
+	check(not traffic.detail_manager.contains("ambient:1"), "boarding immediately removes the traffic model")
+
+func test_external_record_disappears_between_detail_choices() -> void:
+	var f := fixture()
+	var traffic: CityTraffic3D = f.traffic
+	var camera: Camera3D = f.camera
+	var point := traffic.actor_pose(traffic.actors[0]).origin
+	traffic._render_delta = .01
+	traffic._external.assign([{"presentation_id": -1, "kind": &"car", "presentation_position": point, "presentation_yaw": 0.0}])
+	traffic._render(camera)
+	check(traffic.detail_manager.contains("external:-1"))
+	var first := _choices(traffic)
+	traffic._render(camera)
+	check_eq(_choices(traffic), first, "a retained external record waits between choices")
+	traffic._external.clear()
+	traffic._render(camera)
+	check(not traffic.detail_manager.contains("external:-1"), "a disappearing vehicle immediately releases its detailed model")

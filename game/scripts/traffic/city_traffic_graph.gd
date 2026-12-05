@@ -24,6 +24,10 @@ var _approaches: Dictionary = {}
 const BridgeApproaches := preload("res://scripts/view/city_bridge_approaches_3d.gd")
 const ScanTables := preload("res://scripts/sim/data/public_scan_tables.gd")
 var _demand: Dictionary = {}
+## Aggregate used for traffic admission. A headset can request a moving circle.
+var _population_demand: Dictionary = {}
+var _demand_focus := Vector2.INF
+var _demand_radius := 0.0
 var _lists: Dictionary = {}
 var _ground: Dictionary = {}
 var _highway_stencils: Dictionary = {}
@@ -83,6 +87,7 @@ func bind_city(value: City) -> void:
 	_highway_stencils.clear()
 	_centers.clear()
 	if city == null:
+		_population_demand = {}
 		_state_inputs = []
 		_state_city_id = 0
 		_nodes.clear()
@@ -117,6 +122,8 @@ func refresh() -> bool:
 	var building_signature := hash(city.building.data)
 	var same_geometry: bool = _signature != null and signature == _signature and _current_axis_signature() == _axis_signature
 	var land_use_changed: bool = building_signature != _building_signature
+	if not same_geometry or land_use_changed or traffic_signature != _traffic_signature:
+		_population_demand = {}
 	if same_geometry and land_use_changed: same_geometry = _refresh_land_use()
 	if same_geometry:
 		_building_signature = building_signature
@@ -504,6 +511,30 @@ func demand(cell: Vector2i) -> Dictionary:
 	# The empty default is built only on a miss, so hits allocate nothing.
 	# Cells removed by a refresh keep every key an actor may still read.
 	return {"cars": 0.0, "people": 0.0, "industrial": 0, "commercial": 0, "congestion": 0.0, "activity": 0}
+
+## Unscaled totals, accumulated in route order with the same precision as
+## admission. Actor limits, rider counts and the crowd share apply afterwards.
+func population_demand(focus: Vector2, radius: float) -> Dictionary:
+	if not _population_demand.is_empty() and focus == _demand_focus and radius == _demand_radius:
+		return _population_demand
+	var cars := 0.0
+	var people := 0.0
+	var highway_cars := 0.0
+	var focused := focus.is_finite()
+	var radius_squared := radius * radius
+	for cell: Vector2i in cells(&"road"):
+		if focused and Vector2(cell).distance_squared_to(focus) > radius_squared: continue
+		var local := demand(cell)
+		if not is_upper_road(cell): cars += float(local.cars) * .5
+		people += float(local.people) * .7
+	for cell: Vector2i in cells(&"highway"):
+		if focused and Vector2(cell).distance_squared_to(focus) > radius_squared: continue
+		highway_cars += float(demand(cell).cars) * .5
+	_population_demand = {"cars": cars, "people": people, "highway_cars": highway_cars}
+	_population_demand.make_read_only()
+	_demand_focus = focus
+	_demand_radius = radius
+	return _population_demand
 
 ## Summed-area tables of the four demand categories over the current building
 ## bytes: [homes, shops, industry, civic], each (WIDTH+1)*(HEIGHT+1) entries.
@@ -1008,6 +1039,7 @@ func bridge_deck(cell: Vector2i) -> Dictionary:
 ## Become an independent copy of `other`: its projection, its raw inputs and
 ## its refresh bookkeeping. Point caches start empty.
 func copy_from(other: CityTrafficGraph) -> void:
+	_population_demand = {}
 	city = other.city
 	revision = other.revision
 	developed = other.developed

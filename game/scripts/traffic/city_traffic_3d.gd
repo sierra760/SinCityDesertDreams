@@ -101,10 +101,11 @@ var focus_radius := 0.0:
 var _focus := Vector2.INF
 ## How often the nearby actors shown as detailed models are chosen again, in
 ## seconds; 0 chooses every frame. Between choices the chosen models still
-## move and animate every frame. A headset spaces the choice out: it is a
-## large share of a frame and a few hundredths of a second never show.
-var detail_interval := 0.0
+## move and animate every frame. Only Explore enables the detail manager.
+var detail_interval := 0.1
 var _detail_wait := 0.0
+var _detail_camera_id := 0
+var _detail_camera_pose := Transform3D.IDENTITY
 ## Logic step for perspective (Explore) views; a headset steps less often and
 ## interpolates between steps as usual.
 var explore_step := STEP
@@ -124,6 +125,7 @@ static var _name_ids: Dictionary = {}
 func bind_city(city: City) -> void:
 	if graph.city == city: return
 	if detail_manager != null: detail_manager.clear()
+	_detail_wait = 0.0
 	_detail_clocks.clear()
 	_pose_paths.clear()
 	_paused_render_state.clear()
@@ -266,16 +268,10 @@ func _reconcile() -> void:
 		if _claims.has(a.id): continue
 		if not (_choice_continues(a.cell,a.domain,a.previous,int(a.get(&"lane",0)),a.next) or _exit_choice(a.cell,a.domain,a.previous,int(a.get(&"lane",0))) == a.next) or not (_route_has(a.previous,a.domain) or (a.domain in [&"road",&"highway"] and _route_has(a.previous,&"road"))) or (a.domain == &"rail" and (_reserved_rail.has(a.cell) or _reserved_rail.has(a.next))): actors.remove_at(i)
 		elif _focused_out(a.cell) and not a.has("mod_owner"): actors.remove_at(i)
-	var cars := 0.0
-	var people := 0.0
-	var highway_cars := 0.0
-	for cell: Vector2i in graph.cells(&"road"):
-		if _focused_out(cell): continue
-		var demand := graph.demand(cell)
-		if not _upper_road(cell): cars += float(demand.cars) * .5
-		people += float(demand.people) * .7
-	for cell: Vector2i in graph.cells(&"highway"):
-		if not _focused_out(cell): highway_cars += float(graph.demand(cell).cars)*.5
+	var demand_totals := graph.population_demand(_focus, focus_radius)
+	var cars := float(demand_totals.cars)
+	var people := float(demand_totals.people)
+	var highway_cars := float(demand_totals.highway_cars)
 	if actor_share < 1.0:
 		cars *= actor_share
 		highway_cars *= actor_share
@@ -785,6 +781,26 @@ func _cache_pose(a: Dictionary, pose: Transform3D, style: int) -> Transform3D:
 	a._pose_style = style
 	return pose
 
+## On intervening frames only sample actors that already have detailed models.
+## A camera jump of a tile or a turn of 30 degrees selects the new view at once.
+func _select_detail(camera: Camera3D, prepared: Dictionary) -> Dictionary:
+	_detail_wait -= _render_delta
+	var camera_id := camera.get_instance_id() if camera != null else 0
+	var pose := camera.global_transform if camera != null else Transform3D.IDENTITY
+	var cut := camera_id != _detail_camera_id or pose.origin.distance_squared_to(_detail_camera_pose.origin) > 1.0 \
+			or pose.basis.z.dot(_detail_camera_pose.basis.z) < cos(PI / 6.0)
+	if _render_delta > 0.0 and _detail_wait > 0.000001 and detail_interval > 0.0 and not cut:
+		var current := detail_manager.current()
+		var states := _detail_visual_states(camera, true)
+		# A selected actor may have been claimed, removed or replaced this tick.
+		if states.size() == current.size():
+			detail_manager.advance(states, _render_delta)
+			return current
+	_detail_camera_id = camera_id
+	_detail_camera_pose = pose
+	_detail_wait = detail_interval
+	return detail_manager.update(_detail_visual_states(camera, false, -1, prepared), camera)
+
 func _render(camera: Camera3D) -> void:
 	var camera_state: Array = []
 	var cache_allowed := false
@@ -804,15 +820,7 @@ func _render(camera: Camera3D) -> void:
 	# Share exact target poses between detail preparation and batch rendering.
 	# This table lives only for this invocation; raw edits stay live next frame.
 	var prepared: Dictionary = {}
-	var promoted: Dictionary = {}
-	if detail_manager != null:
-		_detail_wait -= _render_delta
-		if detail_interval <= 0.0 or _detail_wait <= 0.0 or detail_manager.is_empty():
-			promoted = detail_manager.update(_detail_visual_states(camera,false,-1,prepared),camera)
-			_detail_wait = detail_interval
-		else:
-			promoted = detail_manager.current()
-			detail_manager.advance(_detail_visual_states(camera,true),maxf(_render_delta,.000001))
+	var promoted := _select_detail(camera, prepared) if detail_manager != null else {}
 	var groups: Dictionary = {}
 	var visible_count := 0
 	# Camera/display ownership may change between renders. Capture only for this
@@ -1326,6 +1334,7 @@ static func boxes_overlap(a: Transform3D, a_half: Vector3, b: Transform3D, b_hal
 ## the nearest path at the middle of the cell.
 func release_vehicle(claim: Dictionary, position: Vector3, yaw: float = INF) -> void:
 	var id := int(claim.get("id",-1))
+	_detail_wait = 0.0
 	_claims.erase(id)
 	for i: int in actors.size():
 		if actors[i].id != id: continue
@@ -1531,6 +1540,7 @@ func owned_spawn(owner: String, kind: StringName, cell: Vector2i, variant: int, 
 		record["air_revision"] = air_world.revision
 	_next_id += 1
 	actors.append(record)
+	_detail_wait = 0.0
 	return record
 
 func owned_remove(id: int) -> void:
@@ -1540,6 +1550,7 @@ func owned_remove(id: int) -> void:
 ## Explore alone allocates nearby detail; the traffic owner keeps ambient time,
 ## and advance_owned keeps scripted time. Neither path changes motion rules.
 func set_detail_enabled(enabled: bool) -> void:
+	_detail_wait = 0.0
 	_detail_clocks.clear()
 	if detail_manager != null:
 		detail_manager.clear()
@@ -1614,15 +1625,19 @@ func _detail_visual_states(camera: Camera3D, selected_only: bool = false, owner_
 				if not selected_radii.has(kind): selected_radii[kind] = ExploreActorDetailManager.detail_radius(kind,camera,true)
 				if not ExploreActorDetailManager.may_select(kind,pose.origin,pose.basis.get_euler().y,camera,frustum,selected_radii[kind]): continue
 			result.append(_visual_state(actor,pose))
-	if not selected_only:
+	if owner_filter == -1:
 		for record: Dictionary in _external:
 			if record.kind == &"helicopter" or _claims.has(record.presentation_id): continue
 			var point: Vector3=record.presentation_position
 			var kind := StringName(record.kind)
-			if not radii.has(kind): radii[kind] = ExploreActorDetailManager.detail_radius(kind,camera,true,true)
-			var radius: float = radii[kind]
-			if camera_position.distance_squared_to(point)>radius*radius: continue
-			result.append({"id":"external:"+str(record.presentation_id),"kind":String(record.kind),"variant":0,"position":point,"yaw":float(record.presentation_yaw),"speed":0.0,"steering":0.0,"airborne":CityTrafficCatalog.domain(record.kind)==&"air","phase":0.0,"visual_time":_elapsed})
+			var id := "external:"+str(record.presentation_id)
+			if selected_only:
+				if not detail_manager.contains(id): continue
+			else:
+				if not radii.has(kind): radii[kind] = ExploreActorDetailManager.detail_radius(kind,camera,true,true)
+				var radius: float = radii[kind]
+				if camera_position.distance_squared_to(point)>radius*radius: continue
+			result.append({"id":id,"kind":String(record.kind),"variant":0,"position":point,"yaw":float(record.presentation_yaw),"speed":0.0,"steering":0.0,"airborne":CityTrafficCatalog.domain(record.kind)==&"air","phase":0.0,"visual_time":_elapsed})
 	return result
 
 ## The actor numbers of "ambient:<id>" detail ids, written exactly as
@@ -1701,6 +1716,7 @@ func restore_pedestrian(id: int) -> void:
 		if a.id != id: continue
 		if a.type != &"pedestrian": return
 		_claims.erase(id)
+		_detail_wait = 0.0
 		a.erase("_render_previous")
 		a.erase("_cadence_pose")
 		a.erase("_render_pose")
