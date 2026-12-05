@@ -55,7 +55,8 @@ static func step(record: Dictionary, delta: float, traffic: CityTraffic3D) -> vo
 	var remaining := target-from
 	var horizontal := Vector2(remaining.x,remaining.z).length()
 	var limits := ExploreActorProfile.geometry(ExploreActorProfile.Mode.FLY)
-	var duration := maxf(horizontal/float(limits.flight_speed),absf(remaining.y)/float(limits.vertical_speed))
+	var top_speed := ExploreActorProfile.HELICOPTER_TOP_SPEED if record.kind == &"helicopter" else float(limits.flight_speed)
+	var duration := maxf(horizontal/top_speed,absf(remaining.y)/float(limits.vertical_speed))
 	var to := from.lerp(target,minf(1.0,delta/maxf(.000001,duration)))
 	if not clear_segment(world,record.kind,from,to) or not separated(traffic,record.kind,record.id,from,to):
 		_fail(record)

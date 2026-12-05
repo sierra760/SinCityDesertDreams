@@ -151,8 +151,11 @@ func test_speed_changes_are_eased_and_capped() -> void:
 		jerk = maxf(jerk,(a2-a1).length())
 		top = maxf(top,horizontal(run[i].velocity).length())
 	_at_most(jerk,.4,"acceleration never jumps from one tick to the next")
-	check_between(horizontal(run[239].velocity).length(),1.47,1.5,"full speed is reached")
-	_at_most(top,1.5,"flight speed cap")
+	var metres := ExploreActorProfile.METRES_PER_TILE
+	check_between(horizontal(run[239].velocity).length()*metres,29.9,30.001,"full throttle reaches 30 m/s")
+	_at_most(top*metres,30.001,"horizontal flight speed cap in m/s")
+	var covered := horizontal(run[239].position-run[179].position).length()*metres
+	check_between(covered,29.8,30.1,"the body covers 30 metres in a second at full speed")
 	_at_most(horizontal(run[-1].velocity).length(),.01,"release still arrests the helicopter")
 
 

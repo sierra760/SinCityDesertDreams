@@ -23,6 +23,9 @@ func test_both_aircraft_follow_owned_waypoints_with_one_clock() -> void:
 		for i in 10: service.step(.1,false)
 		var moving := service.actors.visual_states()[0].duplicate(true)
 		check(moving.position.x > 22.5 and moving.position.x < 25.5,"bounded active-time motion")
+		var top_speed := 30.0 if kind == "helicopter" else 24.0
+		check_between(float(moving.speed)*ExploreActorProfile.METRES_PER_TILE,top_speed-.001,top_speed+.001,
+			kind+" reaches its horizontal top speed in m/s")
 		check(moving.airborne)
 		view.traffic.advance(.1,true)
 		check_eq(view.traffic.actor_pose(record).origin,moving.position,"city pause and reconciliation preserve owned aircraft")

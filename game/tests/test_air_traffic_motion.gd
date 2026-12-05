@@ -213,11 +213,14 @@ func test_flight_path_shape_does_not_depend_on_game_speed() -> void:
 func test_helicopter_lifts_off_and_sets_down() -> void:
 	# The airport closes, so its helicopter leaves, then reopens and sends out
 	# a new one.
-	var stats := _watch(0.8, 160, 10, 40)
+	var day_seconds: float = GameClock.SECONDS_PER_DAY[GameClock.Speed.SLOW]
+	var stats := _watch(day_seconds, 160, 10, 40)
 	check_gt((stats.helicopter_first_heights as Array).size(), 0, "a helicopter flew")
 	for height: float in stats.helicopter_first_heights:
 		_at_most(height, ON_GROUND, "the helicopter lifts off from its pad")
 	_at_most(float(stats.helicopter_max_speed), 3.6, "the helicopter never jumps")
+	var speed_mps := float(stats.helicopter_max_speed) * ExploreActorProfile.METRES_PER_TILE / day_seconds
+	check_gt(speed_mps, 25.0, "airport helicopters can exceed the Mayormobile's top speed even on Slow")
 	for height: float in stats.helicopter_vanish_heights:
 		_at_most(height, ON_GROUND, "the helicopter sets down before leaving")
 	check_gt((stats.helicopter_vanish_heights as Array).size(), 0, "the helicopter left once its airport closed")
