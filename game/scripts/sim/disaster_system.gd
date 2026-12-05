@@ -257,9 +257,12 @@ func crews() -> Array[Dictionary]:
 func entities() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for e in _entities:
-		out.append({"kind": StringName(e["kind"]), "x": int(e["x"]), "y": int(e["y"]),
+		var record := {"kind": StringName(e["kind"]), "x": int(e["x"]), "y": int(e["y"]),
 			"pos": Vector2i(int(e["x"]), int(e["y"])), "heading": int(e.get("heading", 0)),
-			"frame": int(e["frame"])})
+			"frame": int(e["frame"])}
+		if record.kind == &"plane":
+			record.crash_site = Vector2i(int(e.get("tx", _active.get("x", -1))), int(e.get("ty", _active.get("y", -1))))
+		out.append(record)
 	return out
 
 

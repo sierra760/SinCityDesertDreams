@@ -88,6 +88,9 @@ static func normalize(raw: Variant, default_kind: StringName) -> Dictionary:
 	var departure: Variant = data.get("departure")
 	if departure is Vector2i:
 		record["departure"] = departure
+	var crash_site: Variant = data.get("crash_site")
+	if crash_site is Vector2i:
+		record["crash_site"] = crash_site
 	return record
 
 

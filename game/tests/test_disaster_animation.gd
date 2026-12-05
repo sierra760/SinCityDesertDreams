@@ -5,7 +5,7 @@
 ## Imported Blender timelines must really animate their independent instances.
 extends "res://tests/exploration/async_test_case.gd"
 
-const KINDS := [&"tornado", &"hurricane", &"monster", &"beam", &"riot", &"plane", &"fire"]
+const KINDS := [&"tornado", &"hurricane", &"monster", &"beam", &"riot", &"fire"]
 
 func player_of(visual: Node) -> AnimationPlayer:
 	var players := visual.find_children("*", "AnimationPlayer", true, false)

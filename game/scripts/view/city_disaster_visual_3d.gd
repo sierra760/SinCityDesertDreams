@@ -23,7 +23,6 @@ const MODELS := {
 	&"hurricane": MODEL_ROOT + "hurricane.glb",
 	&"beam": MODEL_ROOT + "beam.glb",
 	&"riot": MODEL_ROOT + "riot.glb",
-	&"plane": MODEL_ROOT + "plane.glb",
 	&"fire": MODEL_ROOT + "fire.glb",
 }
 const PLACARD_IMAGES := ["outrage.png", "i-protest.png", "shame-on-the-mayor.png", "angry-with-a-sign.png"]
@@ -68,6 +67,9 @@ func build(value: StringName, placard_seed: int = 0) -> void:
 	if has_meta("authored_model"): remove_meta("authored_model")
 	if has_meta("animation_clip"): remove_meta("animation_clip")
 	set_process(false)
+	if kind == &"plane":
+		add_child(CityTrafficCatalog.make_visual(kind))
+		return
 	if not MODELS.has(kind): return
 	var model: Node3D = _build_fire() if kind == &"fire" else _model_scene(kind).instantiate()
 	model.scale = Vector3.ONE / METRES_PER_TILE

@@ -700,8 +700,6 @@ func on_notice(kind: StringName) -> void:
 func _on_disaster_started(kind: StringName, _center: Vector2i) -> void:
 	for cue: StringName in DISASTER_STINGS.get(kind, []):
 		play(cue)
-	if kind == &"plane_crash":
-		get_tree().create_timer(3.2).timeout.connect(func() -> void: play(&"explosion"))
 
 
 func _on_story(story: Dictionary) -> void:
