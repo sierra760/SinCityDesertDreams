@@ -13310,8 +13310,8 @@
       ]
     },
     "pedestrian_00": {
-      "triangles": 232,
-      "parts": 5,
+      "triangles": 292,
+      "parts": 6,
       "materials": [
         "crowd_accessory",
         "crowd_hair",
@@ -13355,7 +13355,7 @@
       "original_middle_triangles": 320,
       "tiers": {
         "detailed": {
-          "triangles": 10364,
+          "triangles": 10108,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -13391,7 +13391,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10364,
+          "source_triangles": 10108,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -13528,7 +13528,7 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 232,
+          "triangles": 292,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -13549,6 +13549,7 @@
           ],
           "nodes": [
             "pedestrian_00 crowd_accessory",
+            "pedestrian_00 crowd_hair",
             "pedestrian_00 crowd_rubber",
             "pedestrian_00 crowd_shirt",
             "pedestrian_00 crowd_skin",
@@ -13562,8 +13563,8 @@
             "crowd_skin",
             "crowd_trousers"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 232,
+          "mesh_parts": 6,
+          "source_triangles": 292,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -13622,7 +13623,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 204,
+          "triangles": 252,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -13643,21 +13644,22 @@
           ],
           "nodes": [
             "pedestrian_00 crowd_accessory.001",
+            "pedestrian_00 crowd_hair.001",
             "pedestrian_00 crowd_rubber.001",
             "pedestrian_00 crowd_shirt.001",
             "pedestrian_00 crowd_skin.001",
             "pedestrian_00 crowd_trousers.001"
           ],
           "material_names": [
-            "crowd_accessory",
-            "crowd_hair",
-            "crowd_rubber",
-            "crowd_shirt",
-            "crowd_skin",
-            "crowd_trousers"
+            "crowd_accessory.001",
+            "crowd_hair.001",
+            "crowd_rubber.001",
+            "crowd_shirt.001",
+            "crowd_skin.001",
+            "crowd_trousers.001"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 204,
+          "mesh_parts": 6,
+          "source_triangles": 252,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -13731,15 +13733,15 @@
       }
     },
     "pedestrian_00_far": {
-      "triangles": 204,
-      "parts": 5,
+      "triangles": 252,
+      "parts": 6,
       "materials": [
-        "crowd_accessory",
-        "crowd_hair",
-        "crowd_rubber",
-        "crowd_shirt",
-        "crowd_skin",
-        "crowd_trousers"
+        "crowd_accessory.001",
+        "crowd_hair.001",
+        "crowd_rubber.001",
+        "crowd_shirt.001",
+        "crowd_skin.001",
+        "crowd_trousers.001"
       ],
       "min_godot": [
         -0.3406703770160675,
@@ -13758,7 +13760,7 @@
       ]
     },
     "pedestrian_01": {
-      "triangles": 220,
+      "triangles": 280,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -13802,12 +13804,12 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8384,
+          "triangles": 8104,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.2741242051124573,
-              -0.147390216588974,
+              -0.13593201339244843,
               0.0
             ],
             [
@@ -13819,7 +13821,7 @@
           "size_m": [
             0.5482484102249146,
             1.8307600021362305,
-            0.3423902094364166
+            0.33093200623989105
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -13838,7 +13840,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8384,
+          "source_triangles": 8104,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -13909,7 +13911,7 @@
             "idle": {
               "min": [
                 -0.272167444229126,
-                -0.14807559549808502,
+                -0.13986998796463013,
                 -1.0617077350616455e-07
               ],
               "max": [
@@ -13961,7 +13963,7 @@
             "wave": {
               "min": [
                 -0.272167444229126,
-                -0.147390216588974,
+                -0.13593201339244843,
                 -2.60770320892334e-08
               ],
               "max": [
@@ -13975,12 +13977,12 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 220,
+          "triangles": 280,
           "materials": 5,
           "bounds_source_m": [
             [
               -0.28583604097366333,
-              -0.12999999523162842,
+              -0.14300000667572021,
               0.0
             ],
             [
@@ -13992,7 +13994,7 @@
           "size_m": [
             0.5716720819473267,
             1.8181999921798706,
-            0.32499998807907104
+            0.33799999952316284
           ],
           "nodes": [
             "pedestrian_01 crowd_accessory",
@@ -14009,7 +14011,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 220,
+          "source_triangles": 280,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -14068,7 +14070,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -14102,7 +14104,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 192,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -14176,7 +14178,7 @@
       }
     },
     "pedestrian_01_far": {
-      "triangles": 192,
+      "triangles": 240,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -14202,7 +14204,7 @@
       ]
     },
     "pedestrian_02": {
-      "triangles": 244,
+      "triangles": 304,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -14246,7 +14248,7 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 10464,
+          "triangles": 10208,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -14282,7 +14284,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10464,
+          "source_triangles": 10208,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -14436,7 +14438,7 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 244,
+          "triangles": 304,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -14470,7 +14472,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 244,
+          "source_triangles": 304,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -14546,7 +14548,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 216,
+          "triangles": 264,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -14580,7 +14582,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 216,
+          "source_triangles": 264,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -14671,7 +14673,7 @@
       }
     },
     "pedestrian_02_far": {
-      "triangles": 216,
+      "triangles": 264,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -14697,8 +14699,8 @@
       ]
     },
     "pedestrian_03": {
-      "triangles": 220,
-      "parts": 5,
+      "triangles": 280,
+      "parts": 6,
       "materials": [
         "crowd_accessory",
         "crowd_hair",
@@ -14742,12 +14744,12 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 8348,
+          "triangles": 8068,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.26315924525260925,
-              -0.14149460196495056,
+              -0.13049472868442535,
               0.0
             ],
             [
@@ -14759,7 +14761,7 @@
           "size_m": [
             0.5263184905052185,
             1.7519999742507935,
-            0.32437458634376526
+            0.31337471306324005
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -14778,7 +14780,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8348,
+          "source_triangles": 8068,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -14849,7 +14851,7 @@
             "idle": {
               "min": [
                 -0.26128071546554565,
-                -0.1421525627374649,
+                -0.1342751681804657,
                 -1.0147692108830597e-07
               ],
               "max": [
@@ -14901,7 +14903,7 @@
             "wave": {
               "min": [
                 -0.26128071546554565,
-                -0.14149460196495056,
+                -0.13049472868442535,
                 -2.4139884757801156e-08
               ],
               "max": [
@@ -14915,12 +14917,12 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 220,
+          "triangles": 280,
           "materials": 6,
           "bounds_source_m": [
             [
               -0.27440258860588074,
-              -0.12479998916387558,
+              -0.13728000223636627,
               0.0
             ],
             [
@@ -14932,9 +14934,10 @@
           "size_m": [
             0.5488051772117615,
             1.744320034980774,
-            0.2951999828219414
+            0.30767999589443207
           ],
           "nodes": [
+            "Hair",
             "pedestrian_03 crowd_accessory",
             "pedestrian_03 crowd_rubber",
             "pedestrian_03 crowd_shirt",
@@ -14949,8 +14952,8 @@
             "crowd_skin",
             "crowd_trousers"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 220,
+          "mesh_parts": 6,
+          "source_triangles": 280,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -15009,7 +15012,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -15029,6 +15032,7 @@
             0.2951999828219414
           ],
           "nodes": [
+            "Hair",
             "pedestrian_03 crowd_accessory.001",
             "pedestrian_03 crowd_rubber.001",
             "pedestrian_03 crowd_shirt.001",
@@ -15036,15 +15040,15 @@
             "pedestrian_03 crowd_trousers.001"
           ],
           "material_names": [
-            "crowd_accessory",
-            "crowd_hair",
-            "crowd_rubber",
-            "crowd_shirt",
-            "crowd_skin",
-            "crowd_trousers"
+            "crowd_accessory.001",
+            "crowd_hair.001",
+            "crowd_rubber.001",
+            "crowd_shirt.001",
+            "crowd_skin.001",
+            "crowd_trousers.001"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 192,
+          "mesh_parts": 6,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -15118,15 +15122,15 @@
       }
     },
     "pedestrian_03_far": {
-      "triangles": 192,
-      "parts": 5,
+      "triangles": 240,
+      "parts": 6,
       "materials": [
-        "crowd_accessory",
-        "crowd_hair",
-        "crowd_rubber",
-        "crowd_shirt",
-        "crowd_skin",
-        "crowd_trousers"
+        "crowd_accessory.001",
+        "crowd_hair.001",
+        "crowd_rubber.001",
+        "crowd_shirt.001",
+        "crowd_skin.001",
+        "crowd_trousers.001"
       ],
       "min_godot": [
         -0.34118664264678955,
@@ -15145,7 +15149,7 @@
       ]
     },
     "pedestrian_04": {
-      "triangles": 232,
+      "triangles": 292,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -15189,7 +15193,7 @@
       "original_middle_triangles": 320,
       "tiers": {
         "detailed": {
-          "triangles": 10364,
+          "triangles": 10108,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -15225,7 +15229,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10364,
+          "source_triangles": 10108,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -15362,7 +15366,7 @@
           "weight_sum_error": 4.0978193283081055e-08
         },
         "middle": {
-          "triangles": 232,
+          "triangles": 292,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -15396,7 +15400,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 232,
+          "source_triangles": 292,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -15455,7 +15459,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 204,
+          "triangles": 252,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -15489,7 +15493,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 204,
+          "source_triangles": 252,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -15563,7 +15567,7 @@
       }
     },
     "pedestrian_04_far": {
-      "triangles": 204,
+      "triangles": 252,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -15589,7 +15593,7 @@
       ]
     },
     "pedestrian_05": {
-      "triangles": 220,
+      "triangles": 280,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -15633,12 +15637,12 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8384,
+          "triangles": 8104,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.2741242051124573,
-              -0.147390216588974,
+              -0.13593201339244843,
               0.0
             ],
             [
@@ -15650,7 +15654,7 @@
           "size_m": [
             0.5482484102249146,
             1.8307600021362305,
-            0.3423902094364166
+            0.33093200623989105
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -15669,7 +15673,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8384,
+          "source_triangles": 8104,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -15740,7 +15744,7 @@
             "idle": {
               "min": [
                 -0.272167444229126,
-                -0.14807559549808502,
+                -0.14046885073184967,
                 -1.0617077350616455e-07
               ],
               "max": [
@@ -15792,7 +15796,7 @@
             "wave": {
               "min": [
                 -0.272167444229126,
-                -0.147390216588974,
+                -0.13593201339244843,
                 -2.60770320892334e-08
               ],
               "max": [
@@ -15806,12 +15810,12 @@
           "weight_sum_error": 4.0978193283081055e-08
         },
         "middle": {
-          "triangles": 220,
+          "triangles": 280,
           "materials": 5,
           "bounds_source_m": [
             [
               -0.28583604097366333,
-              -0.12999999523162842,
+              -0.14300000667572021,
               0.0
             ],
             [
@@ -15823,7 +15827,7 @@
           "size_m": [
             0.5716720819473267,
             1.8181999921798706,
-            0.32499998807907104
+            0.33799999952316284
           ],
           "nodes": [
             "pedestrian_05 crowd_accessory",
@@ -15840,7 +15844,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 220,
+          "source_triangles": 280,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -15899,7 +15903,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -15933,7 +15937,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 192,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -16007,7 +16011,7 @@
       }
     },
     "pedestrian_05_far": {
-      "triangles": 192,
+      "triangles": 240,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -16033,8 +16037,8 @@
       ]
     },
     "pedestrian_06": {
-      "triangles": 244,
-      "parts": 5,
+      "triangles": 304,
+      "parts": 6,
       "materials": [
         "crowd_accessory",
         "crowd_hair",
@@ -16078,7 +16082,7 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 10464,
+          "triangles": 10208,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -16114,7 +16118,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10464,
+          "source_triangles": 10208,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -16268,7 +16272,7 @@
           "weight_sum_error": 4.0978193283081055e-08
         },
         "middle": {
-          "triangles": 244,
+          "triangles": 304,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -16289,6 +16293,7 @@
           ],
           "nodes": [
             "Backpack",
+            "pedestrian_06 crowd_hair",
             "pedestrian_06 crowd_rubber",
             "pedestrian_06 crowd_shirt",
             "pedestrian_06 crowd_skin",
@@ -16302,8 +16307,8 @@
             "crowd_skin",
             "crowd_trousers"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 244,
+          "mesh_parts": 6,
+          "source_triangles": 304,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -16379,7 +16384,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 216,
+          "triangles": 264,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -16400,21 +16405,22 @@
           ],
           "nodes": [
             "Backpack",
+            "pedestrian_06 crowd_hair.001",
             "pedestrian_06 crowd_rubber.001",
             "pedestrian_06 crowd_shirt.001",
             "pedestrian_06 crowd_skin.001",
             "pedestrian_06 crowd_trousers.001"
           ],
           "material_names": [
-            "crowd_accessory",
-            "crowd_hair",
-            "crowd_rubber",
-            "crowd_shirt",
-            "crowd_skin",
-            "crowd_trousers"
+            "crowd_accessory.001",
+            "crowd_hair.001",
+            "crowd_rubber.001",
+            "crowd_shirt.001",
+            "crowd_skin.001",
+            "crowd_trousers.001"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 216,
+          "mesh_parts": 6,
+          "source_triangles": 264,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -16505,15 +16511,15 @@
       }
     },
     "pedestrian_06_far": {
-      "triangles": 216,
-      "parts": 5,
+      "triangles": 264,
+      "parts": 6,
       "materials": [
-        "crowd_accessory",
-        "crowd_hair",
-        "crowd_rubber",
-        "crowd_shirt",
-        "crowd_skin",
-        "crowd_trousers"
+        "crowd_accessory.001",
+        "crowd_hair.001",
+        "crowd_rubber.001",
+        "crowd_shirt.001",
+        "crowd_skin.001",
+        "crowd_trousers.001"
       ],
       "min_godot": [
         -0.38729745149612427,
@@ -16532,7 +16538,7 @@
       ]
     },
     "pedestrian_07": {
-      "triangles": 220,
+      "triangles": 280,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -16576,12 +16582,12 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 8348,
+          "triangles": 8068,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.26315924525260925,
-              -0.14149460196495056,
+              -0.13049472868442535,
               0.0
             ],
             [
@@ -16593,7 +16599,7 @@
           "size_m": [
             0.5263184905052185,
             1.7519999742507935,
-            0.32437458634376526
+            0.31337471306324005
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -16612,7 +16618,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8348,
+          "source_triangles": 8068,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -16683,7 +16689,7 @@
             "idle": {
               "min": [
                 -0.26128071546554565,
-                -0.1421525627374649,
+                -0.13485006988048553,
                 -1.0147692108830597e-07
               ],
               "max": [
@@ -16735,7 +16741,7 @@
             "wave": {
               "min": [
                 -0.26128071546554565,
-                -0.14149460196495056,
+                -0.13049472868442535,
                 -2.4139884757801156e-08
               ],
               "max": [
@@ -16749,12 +16755,12 @@
           "weight_sum_error": 4.0978193283081055e-08
         },
         "middle": {
-          "triangles": 220,
+          "triangles": 280,
           "materials": 5,
           "bounds_source_m": [
             [
               -0.27440258860588074,
-              -0.12479998916387558,
+              -0.13728000223636627,
               0.0
             ],
             [
@@ -16766,7 +16772,7 @@
           "size_m": [
             0.5488051772117615,
             1.744320034980774,
-            0.2951999828219414
+            0.30767999589443207
           ],
           "nodes": [
             "pedestrian_07 crowd_accessory",
@@ -16783,7 +16789,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 220,
+          "source_triangles": 280,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -16842,7 +16848,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -16876,7 +16882,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 192,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -16950,7 +16956,7 @@
       }
     },
     "pedestrian_07_far": {
-      "triangles": 192,
+      "triangles": 240,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -16976,7 +16982,7 @@
       ]
     },
     "pedestrian_08": {
-      "triangles": 244,
+      "triangles": 304,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -17020,7 +17026,7 @@
       "original_middle_triangles": 332,
       "tiers": {
         "detailed": {
-          "triangles": 10552,
+          "triangles": 10296,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -17056,7 +17062,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10552,
+          "source_triangles": 10296,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -17193,7 +17199,7 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 244,
+          "triangles": 304,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -17227,7 +17233,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 244,
+          "source_triangles": 304,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -17286,7 +17292,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 204,
+          "triangles": 252,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -17320,7 +17326,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 204,
+          "source_triangles": 252,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -17394,7 +17400,7 @@
       }
     },
     "pedestrian_08_far": {
-      "triangles": 204,
+      "triangles": 252,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -17420,8 +17426,8 @@
       ]
     },
     "pedestrian_09": {
-      "triangles": 232,
-      "parts": 5,
+      "triangles": 292,
+      "parts": 6,
       "materials": [
         "crowd_accessory",
         "crowd_hair",
@@ -17465,12 +17471,12 @@
       "original_middle_triangles": 276,
       "tiers": {
         "detailed": {
-          "triangles": 8572,
+          "triangles": 8292,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.2741242051124573,
-              -0.147390216588974,
+              -0.13593201339244843,
               0.0
             ],
             [
@@ -17482,7 +17488,7 @@
           "size_m": [
             0.5482484102249146,
             1.8307600021362305,
-            0.3423902094364166
+            0.33093200623989105
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -17501,7 +17507,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8572,
+          "source_triangles": 8292,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -17572,7 +17578,7 @@
             "idle": {
               "min": [
                 -0.272167444229126,
-                -0.14807559549808502,
+                -0.14016839861869812,
                 -1.0617077350616455e-07
               ],
               "max": [
@@ -17624,7 +17630,7 @@
             "wave": {
               "min": [
                 -0.272167444229126,
-                -0.147390216588974,
+                -0.13593201339244843,
                 -2.60770320892334e-08
               ],
               "max": [
@@ -17638,12 +17644,12 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 232,
+          "triangles": 292,
           "materials": 6,
           "bounds_source_m": [
             [
               -0.28583604097366333,
-              -0.12999999523162842,
+              -0.14300000667572021,
               0.0
             ],
             [
@@ -17655,9 +17661,10 @@
           "size_m": [
             0.5716720819473267,
             1.8181999921798706,
-            0.32499998807907104
+            0.33799999952316284
           ],
           "nodes": [
+            "Hair",
             "pedestrian_09 crowd_accessory",
             "pedestrian_09 crowd_rubber",
             "pedestrian_09 crowd_shirt",
@@ -17672,8 +17679,8 @@
             "crowd_skin",
             "crowd_trousers"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 232,
+          "mesh_parts": 6,
+          "source_triangles": 292,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -17732,7 +17739,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -17752,6 +17759,7 @@
             0.32499998807907104
           ],
           "nodes": [
+            "Hair",
             "pedestrian_09 crowd_accessory.001",
             "pedestrian_09 crowd_rubber.001",
             "pedestrian_09 crowd_shirt.001",
@@ -17759,15 +17767,15 @@
             "pedestrian_09 crowd_trousers.001"
           ],
           "material_names": [
-            "crowd_accessory",
-            "crowd_hair",
-            "crowd_rubber",
-            "crowd_shirt",
-            "crowd_skin",
-            "crowd_trousers"
+            "crowd_accessory.001",
+            "crowd_hair.001",
+            "crowd_rubber.001",
+            "crowd_shirt.001",
+            "crowd_skin.001",
+            "crowd_trousers.001"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 192,
+          "mesh_parts": 6,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -17841,15 +17849,15 @@
       }
     },
     "pedestrian_09_far": {
-      "triangles": 192,
-      "parts": 5,
+      "triangles": 240,
+      "parts": 6,
       "materials": [
-        "crowd_accessory",
-        "crowd_hair",
-        "crowd_rubber",
-        "crowd_shirt",
-        "crowd_skin",
-        "crowd_trousers"
+        "crowd_accessory.001",
+        "crowd_hair.001",
+        "crowd_rubber.001",
+        "crowd_shirt.001",
+        "crowd_skin.001",
+        "crowd_trousers.001"
       ],
       "min_godot": [
         -0.37171509861946106,
@@ -17868,7 +17876,7 @@
       ]
     },
     "pedestrian_10": {
-      "triangles": 256,
+      "triangles": 316,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -17912,7 +17920,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 10652,
+          "triangles": 10396,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -17948,7 +17956,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10652,
+          "source_triangles": 10396,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -18041,7 +18049,7 @@
               ],
               "max": [
                 0.2463720738887787,
-                0.17460894584655762,
+                0.17493773996829987,
                 1.7315846681594849
               ],
               "stance_gap_m": 7.652676714542395e-08
@@ -18102,7 +18110,7 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 256,
+          "triangles": 316,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -18136,7 +18144,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 256,
+          "source_triangles": 316,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -18212,7 +18220,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 216,
+          "triangles": 264,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -18246,7 +18254,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 216,
+          "source_triangles": 264,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -18337,7 +18345,7 @@
       }
     },
     "pedestrian_10_far": {
-      "triangles": 216,
+      "triangles": 264,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -18363,7 +18371,7 @@
       ]
     },
     "pedestrian_11": {
-      "triangles": 232,
+      "triangles": 292,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -18407,12 +18415,12 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8536,
+          "triangles": 8256,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.26315924525260925,
-              -0.14149460196495056,
+              -0.13049472868442535,
               0.0
             ],
             [
@@ -18424,7 +18432,7 @@
           "size_m": [
             0.5263184905052185,
             1.7519999742507935,
-            0.32437458634376526
+            0.31337471306324005
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -18443,7 +18451,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8536,
+          "source_triangles": 8256,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -18514,7 +18522,7 @@
             "idle": {
               "min": [
                 -0.26128071546554565,
-                -0.1421525627374649,
+                -0.1345616728067398,
                 -1.0147692108830597e-07
               ],
               "max": [
@@ -18566,7 +18574,7 @@
             "wave": {
               "min": [
                 -0.26128071546554565,
-                -0.14149460196495056,
+                -0.13049472868442535,
                 -2.4139884757801156e-08
               ],
               "max": [
@@ -18580,12 +18588,12 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 232,
+          "triangles": 292,
           "materials": 5,
           "bounds_source_m": [
             [
               -0.27440258860588074,
-              -0.12479998916387558,
+              -0.13728000223636627,
               0.0
             ],
             [
@@ -18597,7 +18605,7 @@
           "size_m": [
             0.5488051772117615,
             1.744320034980774,
-            0.2951999828219414
+            0.30767999589443207
           ],
           "nodes": [
             "pedestrian_11 crowd_accessory",
@@ -18614,7 +18622,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 232,
+          "source_triangles": 292,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -18673,7 +18681,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -18707,7 +18715,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 192,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -18781,7 +18789,7 @@
       }
     },
     "pedestrian_11_far": {
-      "triangles": 192,
+      "triangles": 240,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -18807,8 +18815,8 @@
       ]
     },
     "pedestrian_12": {
-      "triangles": 244,
-      "parts": 5,
+      "triangles": 304,
+      "parts": 6,
       "materials": [
         "crowd_accessory",
         "crowd_hair",
@@ -18852,7 +18860,7 @@
       "original_middle_triangles": 332,
       "tiers": {
         "detailed": {
-          "triangles": 10664,
+          "triangles": 10408,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -18888,7 +18896,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10664,
+          "source_triangles": 10408,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -19025,7 +19033,7 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 244,
+          "triangles": 304,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -19046,6 +19054,7 @@
           ],
           "nodes": [
             "pedestrian_12 crowd_accessory",
+            "pedestrian_12 crowd_hair",
             "pedestrian_12 crowd_rubber",
             "pedestrian_12 crowd_shirt",
             "pedestrian_12 crowd_skin",
@@ -19059,8 +19068,8 @@
             "crowd_skin",
             "crowd_trousers"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 244,
+          "mesh_parts": 6,
+          "source_triangles": 304,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -19119,7 +19128,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 204,
+          "triangles": 252,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -19140,21 +19149,22 @@
           ],
           "nodes": [
             "pedestrian_12 crowd_accessory.001",
+            "pedestrian_12 crowd_hair.001",
             "pedestrian_12 crowd_rubber.001",
             "pedestrian_12 crowd_shirt.001",
             "pedestrian_12 crowd_skin.001",
             "pedestrian_12 crowd_trousers.001"
           ],
           "material_names": [
-            "crowd_accessory",
-            "crowd_hair",
-            "crowd_rubber",
-            "crowd_shirt",
-            "crowd_skin",
-            "crowd_trousers"
+            "crowd_accessory.001",
+            "crowd_hair.001",
+            "crowd_rubber.001",
+            "crowd_shirt.001",
+            "crowd_skin.001",
+            "crowd_trousers.001"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 204,
+          "mesh_parts": 6,
+          "source_triangles": 252,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -19228,15 +19238,15 @@
       }
     },
     "pedestrian_12_far": {
-      "triangles": 204,
-      "parts": 5,
+      "triangles": 252,
+      "parts": 6,
       "materials": [
-        "crowd_accessory",
-        "crowd_hair",
-        "crowd_rubber",
-        "crowd_shirt",
-        "crowd_skin",
-        "crowd_trousers"
+        "crowd_accessory.001",
+        "crowd_hair.001",
+        "crowd_rubber.001",
+        "crowd_shirt.001",
+        "crowd_skin.001",
+        "crowd_trousers.001"
       ],
       "min_godot": [
         -0.41567039489746094,
@@ -19255,7 +19265,7 @@
       ]
     },
     "pedestrian_13": {
-      "triangles": 232,
+      "triangles": 292,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -19299,12 +19309,12 @@
       "original_middle_triangles": 276,
       "tiers": {
         "detailed": {
-          "triangles": 8656,
+          "triangles": 8376,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.2741242051124573,
-              -0.147390216588974,
+              -0.13593201339244843,
               0.0
             ],
             [
@@ -19316,7 +19326,7 @@
           "size_m": [
             0.5482484102249146,
             1.8307600021362305,
-            0.3423902094364166
+            0.33093200623989105
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -19335,7 +19345,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8656,
+          "source_triangles": 8376,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -19406,7 +19416,7 @@
             "idle": {
               "min": [
                 -0.272167444229126,
-                -0.14807559549808502,
+                -0.14095370471477509,
                 -1.0617077350616455e-07
               ],
               "max": [
@@ -19458,7 +19468,7 @@
             "wave": {
               "min": [
                 -0.272167444229126,
-                -0.147390216588974,
+                -0.13593201339244843,
                 -2.60770320892334e-08
               ],
               "max": [
@@ -19472,12 +19482,12 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 232,
+          "triangles": 292,
           "materials": 5,
           "bounds_source_m": [
             [
               -0.28583604097366333,
-              -0.12999999523162842,
+              -0.14300000667572021,
               0.0
             ],
             [
@@ -19489,7 +19499,7 @@
           "size_m": [
             0.5716720819473267,
             1.8181999921798706,
-            0.32499998807907104
+            0.33799999952316284
           ],
           "nodes": [
             "pedestrian_13 crowd_accessory",
@@ -19506,7 +19516,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 232,
+          "source_triangles": 292,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -19565,7 +19575,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -19599,7 +19609,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 192,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -19673,7 +19683,7 @@
       }
     },
     "pedestrian_13_far": {
-      "triangles": 192,
+      "triangles": 240,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -19699,7 +19709,7 @@
       ]
     },
     "pedestrian_14": {
-      "triangles": 256,
+      "triangles": 316,
       "parts": 5,
       "materials": [
         "crowd_accessory",
@@ -19743,7 +19753,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 10764,
+          "triangles": 10508,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -19779,7 +19789,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10764,
+          "source_triangles": 10508,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -19872,7 +19882,7 @@
               ],
               "max": [
                 0.2463720738887787,
-                0.17460894584655762,
+                0.17493773996829987,
                 1.7315846681594849
               ],
               "stance_gap_m": 7.652676714542395e-08
@@ -19933,7 +19943,7 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 256,
+          "triangles": 316,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -19967,7 +19977,7 @@
             "crowd_trousers"
           ],
           "mesh_parts": 5,
-          "source_triangles": 256,
+          "source_triangles": 316,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -20043,7 +20053,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 216,
+          "triangles": 264,
           "materials": 5,
           "bounds_source_m": [
             [
@@ -20077,7 +20087,7 @@
             "crowd_trousers.001"
           ],
           "mesh_parts": 5,
-          "source_triangles": 216,
+          "source_triangles": 264,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -20168,7 +20178,7 @@
       }
     },
     "pedestrian_14_far": {
-      "triangles": 216,
+      "triangles": 264,
       "parts": 5,
       "materials": [
         "crowd_accessory.001",
@@ -20194,8 +20204,8 @@
       ]
     },
     "pedestrian_15": {
-      "triangles": 232,
-      "parts": 5,
+      "triangles": 292,
+      "parts": 6,
       "materials": [
         "crowd_accessory",
         "crowd_hair",
@@ -20239,12 +20249,12 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8620,
+          "triangles": 8340,
           "materials": 11,
           "bounds_source_m": [
             [
               -0.26315924525260925,
-              -0.14149460196495056,
+              -0.13049472868442535,
               0.0
             ],
             [
@@ -20256,7 +20266,7 @@
           "size_m": [
             0.5263184905052185,
             1.7519999742507935,
-            0.32437458634376526
+            0.31337471306324005
           ],
           "nodes": [
             "PedestrianSkinnedMesh"
@@ -20275,7 +20285,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8620,
+          "source_triangles": 8340,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -20346,7 +20356,7 @@
             "idle": {
               "min": [
                 -0.26128071546554565,
-                -0.1421525627374649,
+                -0.13531553745269775,
                 -1.0147692108830597e-07
               ],
               "max": [
@@ -20398,7 +20408,7 @@
             "wave": {
               "min": [
                 -0.26128071546554565,
-                -0.14149460196495056,
+                -0.13049472868442535,
                 -2.4139884757801156e-08
               ],
               "max": [
@@ -20412,12 +20422,12 @@
           "weight_sum_error": 4.470348358154297e-08
         },
         "middle": {
-          "triangles": 232,
+          "triangles": 292,
           "materials": 6,
           "bounds_source_m": [
             [
               -0.27440258860588074,
-              -0.12479998916387558,
+              -0.13728000223636627,
               0.0
             ],
             [
@@ -20429,9 +20439,10 @@
           "size_m": [
             0.5488051772117615,
             1.744320034980774,
-            0.2951999828219414
+            0.30767999589443207
           ],
           "nodes": [
+            "Hair",
             "pedestrian_15 crowd_accessory",
             "pedestrian_15 crowd_rubber",
             "pedestrian_15 crowd_shirt",
@@ -20446,8 +20457,8 @@
             "crowd_skin",
             "crowd_trousers"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 232,
+          "mesh_parts": 6,
+          "source_triangles": 292,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -20506,7 +20517,7 @@
           "pose_bounds_source_m": {}
         },
         "far": {
-          "triangles": 192,
+          "triangles": 240,
           "materials": 6,
           "bounds_source_m": [
             [
@@ -20526,6 +20537,7 @@
             0.2951999828219414
           ],
           "nodes": [
+            "Hair",
             "pedestrian_15 crowd_accessory.001",
             "pedestrian_15 crowd_rubber.001",
             "pedestrian_15 crowd_shirt.001",
@@ -20533,15 +20545,15 @@
             "pedestrian_15 crowd_trousers.001"
           ],
           "material_names": [
-            "crowd_accessory",
-            "crowd_hair",
-            "crowd_rubber",
-            "crowd_shirt",
-            "crowd_skin",
-            "crowd_trousers"
+            "crowd_accessory.001",
+            "crowd_hair.001",
+            "crowd_rubber.001",
+            "crowd_shirt.001",
+            "crowd_skin.001",
+            "crowd_trousers.001"
           ],
-          "mesh_parts": 5,
-          "source_triangles": 192,
+          "mesh_parts": 6,
+          "source_triangles": 240,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -20615,15 +20627,15 @@
       }
     },
     "pedestrian_15_far": {
-      "triangles": 192,
-      "parts": 5,
+      "triangles": 240,
+      "parts": 6,
       "materials": [
-        "crowd_accessory",
-        "crowd_hair",
-        "crowd_rubber",
-        "crowd_shirt",
-        "crowd_skin",
-        "crowd_trousers"
+        "crowd_accessory.001",
+        "crowd_hair.001",
+        "crowd_rubber.001",
+        "crowd_shirt.001",
+        "crowd_skin.001",
+        "crowd_trousers.001"
       ],
       "min_godot": [
         -0.416186660528183,

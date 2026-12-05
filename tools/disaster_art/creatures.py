@@ -13,6 +13,7 @@ import bpy
 from mathutils import Vector, Matrix
 
 import disaster_art.common as c
+from model_art.waist_belts import floating_band
 
 TAU = math.tau
 
@@ -259,13 +260,14 @@ def monster():
             if a[0]<=z<=b[0]:
                 t=(z-a[0])/(b[0]-a[0]);return a[1]*(1-t)+b[1]*t,a[2]*(1-t)+b[2]*t
         return rows[-1][1],rows[-1][2]
-    # A low-sided tube makes each reed closed; alternating radii show over/under.
+    # Wrap the horizontal reeds and rims instead of capping them at the same
+    # seam. Duplicate end rings created overlapping top/bottom rim polygons.
     for k in range(10):
         z=23+k*2.60;rx,ry=dimensions(z);points=[]
-        for j in range(21):
+        for j in range(20):
             a=TAU*j/20;woven=.22*math.cos(j*math.pi)
             points.append(((rx+woven)*math.cos(a),by+(ry+woven)*math.sin(a),z))
-        rigid(c.tube('Horizontal woven reed '+str(k),points,[.27]*len(points),'basket_edge' if k%3==0 else 'basket_reed',4),'basket')
+        rigid(c.tube('Horizontal woven reed '+str(k),points,[.27]*len(points),'basket_edge' if k%3==0 else 'basket_reed',4,closed=True),'basket')
     for j in range(16):
         a=TAU*j/16;points=[]
         for k in range(7):
@@ -273,8 +275,8 @@ def monster():
             points.append(((rx+r)*math.cos(a),by+(ry+r)*math.sin(a),z))
         rigid(c.tube('Vertical split reed '+str(j),points,[.25]*len(points),'basket_edge',4),'basket')
     for z in [22.5,47.4]:
-        rx,ry=dimensions(z);points=[(rx*math.cos(TAU*j/24),by+ry*math.sin(TAU*j/24),z) for j in range(25)]
-        rigid(c.tube('Bound basket rim',points,[.63 if z>40 else .43]*len(points),'basket_edge',6),'basket')
+        rx,ry=dimensions(z);points=[(rx*math.cos(TAU*j/24),by+ry*math.sin(TAU*j/24),z) for j in range(24)]
+        rigid(c.tube('Bound basket rim',points,[.63 if z>40 else .43]*len(points),'basket_edge',6,closed=True),'basket')
     for s in [-1,1]:
         strap=c.tube('Broad carrying strap',[(s*7,-13.5,43.5),(s*7,-3,46),
             (s*7,3.3,43.8),(s*6.7,6.5,38),(s*6,6.6,32),(s*6.8,3,27),(s*7,-16.0,26)],
@@ -392,12 +394,42 @@ def riot():
             return rigid(obj,bone)
         def tube(name,points,radii,mat,bone,sides=8):
             return rigid(c.tube('Citizen '+str(i)+' '+name,[w(v) for v in points],[r*scale for r in radii],mat,sides),bone)
+        def joint_tube(name, start, joint, end, radii, mat, upper, lower, inset=None):
+            # One cloth surface through the bend: rigid end caps at the joint
+            # used to poke through the little spheres as the two bones rotated.
+            stations = [start, Vector(start).lerp(Vector(joint), .88), joint,
+                        Vector(joint).lerp(Vector(end), .17), end]
+            lower_weights = [0.0, .15, .5, .9, 1.0]
+            if inset is not None:
+                stations.insert(0, inset)
+                lower_weights.insert(0, 0.0)
+            sides = 10
+            obj = c.tube(f'Citizen {i} {name}', [w(at) for at in stations],
+                         [r*scale for r in radii], mat, sides)
+            rigid(obj, upper)
+            first = obj.vertex_groups[prefix+upper]
+            second = obj.vertex_groups.new(name=prefix+lower)
+            base = obj.vertex_groups.new(name=prefix+'spine') if inset is not None else None
+            for row, weight in enumerate(lower_weights):
+                vertices = list(range(row*sides, (row+1)*sides))
+                inset_weight = [1.0, .33][row] if base is not None and row < 2 else 0.0
+                upper_weight = 1.0-weight-inset_weight
+                if upper_weight > 0.0:
+                    first.add(vertices, upper_weight, 'REPLACE')
+                else:
+                    first.remove(vertices)
+                if weight > 0.0:
+                    second.add(vertices, weight, 'REPLACE')
+                if inset_weight > 0.0:
+                    base.add(vertices, inset_weight, 'REPLACE')
         torso=_loft('Citizen '+str(i)+' tailored jacket',[(w((0,0,z)),rx*scale,ry*scale)
-            for z,rx,ry in [(.87,.215,.15),(1.0,.22,.145),(1.28,.265,.145),(1.43,.25,.135),(1.49,.12,.095)]],shirt,10)
+            for z,rx,ry in [(1.056,.215,.15),(1.13,.22,.145),(1.28,.265,.145),(1.43,.25,.135),(1.49,.12,.095)]],shirt,10)
         rigid(torso,'spine')
-        # Dark hem/belt, separate collar and small placket make a readable garment.
-        ball('trouser pelvis',(0,0,.92),(.40,.27,.22),'blue','spine')
-        tube('jacket placket',[(.015,.151,1.0),(.015,.153,1.40)],[.015,.015],'white','spine',5)
+        # Each marcher wears the same detached belt silhouette as pedestrians.
+        points, faces = floating_band((0,0,1.033), (.272,.194), .031, .010, 10)
+        rigid(c.mesh(f'Citizen {i} floating belt',[w(at) for at in points],faces,'dark'),'spine')
+        ball('trouser pelvis',(0,0,.91),(.40,.27,.196),'blue','spine')
+        tube('jacket placket',[(.015,.151,1.069),(.015,.153,1.40)],[.015,.015],'white','spine',5)
         ball('neck',(0,0,1.52),(.16,.17,.19),skin,'head')
         ball('human head',(0,.018,1.725),(.285,.265,.355),skin,'head',12,8)
         ball('nose',(0,.157,1.727),(.079,.105,.084),skin,'head',8,6)
@@ -419,18 +451,22 @@ def riot():
             visor.rotation_euler.z=yaw;rigid(visor,'head')
         for side,s in [('L',-1),('R',1)]:
             hip=j['hip'+side]; knee=j['knee'+side]; ankle=j['ankle'+side]
-            tube('trouser thigh '+side,[hip,knee],[.125,.099],'blue','thigh'+side,10)
-            ball('fabric knee '+side,knee,(.207,.211,.23),'blue','shin'+side)
-            tube('trouser calf '+side,[knee,ankle],[.098,.073],'blue','shin'+side,10)
+            trouser_end = Vector(knee).lerp(Vector(ankle), 1.10)
+            joint_tube('trouser leg '+side, hip, knee, trouser_end,
+                       (.125,.101,.099,.097,.073), 'blue', 'thigh'+side, 'shin'+side)
             shoe=c.box('Citizen '+str(i)+' boot '+side,w((s*.16,.09,.083)),(.19*scale,.37*scale,.16*scale),'dark',.028*scale)
             shoe.rotation_euler.z=yaw;rigid(shoe,'foot'+side)
             shoulder=j['shoulder'+side];elbow=j['elbow'+side];wrist=j['wrist'+side]
-            ball('rounded jacket shoulder '+side,shoulder,(.225,.23,.225),shirt,'arm'+side)
-            tube('rolled sleeve '+side,[shoulder,elbow],[.113,.092],shirt,'arm'+side,10)
-            ball('sleeve elbow '+side,elbow,(.185,.19,.185),shirt,'forearm'+side)
-            end=Vector(elbow).lerp(Vector(wrist),.37)
-            tube('sleeve cuff '+side,[elbow,end],[.092,.086],shirt,'forearm'+side)
-            tube('bare forearm '+side,[end,wrist],[.075,.052],skin,'forearm'+side)
+            cuff = Vector(elbow).lerp(Vector(wrist), .37)
+            # The sleeve is rooted inside the jacket, without a separate
+            # shoulder sphere or an exposed arm cap when the placard is raised.
+            inset = Vector(shoulder) - Vector((s*.083, 0, .038))
+            joint_tube('rolled sleeve '+side, shoulder, elbow, cuff,
+                       (.073,.113,.095,.093,.091,.086), shirt, 'arm'+side, 'forearm'+side, inset)
+            # Hide both end caps inside their adjoining parts, including when
+            # the wrist gestures independently of the forearm.
+            tube('bare forearm '+side, [Vector(elbow).lerp(Vector(wrist), .31),
+                 Vector(wrist).lerp(Vector(j['hand'+side]), .40)], [.075,.052], skin,'forearm'+side)
             ball('clenched hand '+side,j['hand'+side],(.145,.125,.177),skin,'hand'+side)
             ball('thumb '+side,Vector(j['hand'+side])+Vector((-s*.059,.035,-.015)),(.075,.07,.12),skin,'hand'+side,8,5)
         # Signs are rigid skinned to raised hands: pole, frame, and handmade symbols.
@@ -441,11 +477,16 @@ def riot():
             center=hand+Vector((0,0,.67))
             board=c.box('Citizen '+str(i)+' placard board',w(center),(.75*scale,.055*scale,.48*scale),'white',.025*scale)
             board.rotation_euler.z=yaw;rigid(board,'hand'+side)
-            # An original three-bar civic mark, legible at city scale without fonts.
-            for k in range(3):
-                mark=c.box('Citizen '+str(i)+' placard graphic',w(center+Vector((0,.035,.13-k*.125))),
-                    ((.50 if k!=1 else .35)*scale,.022*scale,.045*scale),('crowd_rust' if shirt=='white' else shirt),.009*scale)
-                mark.rotation_euler.z=yaw;rigid(mark,'hand'+side)
+            # The poster is inset from the wooden edge, with its UVs facing
+            # the street. Both the board and the poster follow the same hand.
+            poster = c.box(f'PlacardFace_{i}',w(center+Vector((0,.029,0))),
+                           (.69*scale,.006*scale,.42*scale),'white')
+            for loop in poster.data.loops:
+                v = poster.data.vertices[loop.vertex_index].co
+                poster.data.uv_layers.active.data[loop.index].uv = (
+                    .5-v.x/(.69*scale), .5+v.z/(.42*scale))
+            poster.rotation_euler.z=yaw
+            rigid(poster,'hand'+side)
         if i in (1,5):
             # Distinct cross-body bag; strap and closed satchel stay on the torso.
             tube('crossbody strap',[(-.21,.154,1.42),(.19,.162,.94)],[.024,.024],'dark','spine',6)

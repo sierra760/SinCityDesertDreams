@@ -1,16 +1,16 @@
 {
   "source_metres_min": [
-    -3.7261476516723633,
-    -1.5587139129638672,
+    -3.7250592708587646,
+    -1.600565791130066,
     0.0028200000524520874
   ],
   "source_metres_max": [
-    4.152154922485352,
+    4.151081562042236,
     2.6082851886749268,
     2.945000171661377
   ],
-  "triangles": 15444,
-  "editable_meshes": 265,
+  "triangles": 13976,
+  "editable_meshes": 196,
   "materials": [
     "blue",
     "crowd_rust",
@@ -22,9 +22,9 @@
     "white"
   ],
   "godot_tile_size": [
-    0.4923939108848572,
+    0.49225880205631256,
     0.1838862607255578,
-    0.2604374438524246
+    0.26305318623781204
   ],
   "skeletons": 1,
   "bones": 105,
@@ -43,8 +43,8 @@
   "loop_seam_metres": 0.0,
   "maximum_sampled_vertex_motion_metres": 0.7667529186273284,
   "sampled_poses": 17,
-  "runtime_triangles": 15444,
-  "runtime_meshes": 1,
+  "runtime_triangles": 13976,
+  "runtime_meshes": 4,
   "runtime_materials": 8,
   "animation_channels": 315,
   "animation_paths": [
@@ -55,6 +55,6 @@
   "runtime_skins": 1,
   "master": "assets/disaster-models/riot.blend",
   "runtime": "game/assets/desert-dreams-disasters/riot.glb",
-  "master_sha256": "1b2a524b906791ee9d7d12b5f033505cf32e635361bcebca04cef29dcdd43a06",
-  "runtime_sha256": "cc18bb105489cd50969ca8e059157bd3446a98ae5b9476a2a1215f24cc1b3608"
+  "master_sha256": "9df5068e63b3347d557dd8ee425c809232071c0fd607af7de50619449242abfe",
+  "runtime_sha256": "a737893ee5757e758754f91a34b99b51d25140b937f691d6c6fd788bd7085cfc"
 }

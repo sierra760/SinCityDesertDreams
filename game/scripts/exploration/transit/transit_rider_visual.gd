@@ -26,7 +26,7 @@ func _ready() -> void:
 	var skeletons := actor.find_children("*","Skeleton3D",true,false)
 	if not skeletons.is_empty():
 		_skeleton = skeletons[0] as Skeleton3D
-		for bone: String in ["Hips","LeftThigh","RightThigh","LeftShin","RightShin","Chest","Head","LeftUpperArm","RightUpperArm","LeftForearm","RightForearm","LeftHand","RightHand"]:
+		for bone: String in ["Hips","LeftThigh","RightThigh","LeftShin","RightShin","LeftFoot","RightFoot","Chest","Head","LeftUpperArm","RightUpperArm","LeftForearm","RightForearm","LeftHand","RightHand"]:
 			_bones[bone] = _skeleton.find_bone(bone)
 			if int(_bones[bone])>=0: _rests[bone] = _skeleton.get_bone_rest(int(_bones[bone])).basis.get_rotation_quaternion()
 	actor.set_gait_phase(fposmod(_phase,1.0))
@@ -53,9 +53,29 @@ func advance(delta: float, speed: float, seat_height: float, animate: bool = tru
 			_hip_height = to_local(_skeleton.to_global(hip)).y
 		# The pelvis rests a little above the cushion for every roster height.
 		actor.position.y = seat_height+.10/16.0-_hip_height
+		for side: String in ["Left", "Right"]:
+			_fit_seated_foot(side)
 	elif absf(speed)<=.0001:
 		# A waiting rider glances up and down the line now and then.
 		_pose("Head",0.0,look)
+
+## The low train bench is not tall enough for a right-angle knee on every
+## model. Angle the shins forward just enough to clear the floor, keeping the
+## sole flat and the hips planted on the actual cushion.
+func _fit_seated_foot(side: String) -> void:
+	var foot := int(_bones.get(side+"Foot", -1))
+	var shin := int(_bones.get(side+"Shin", -1))
+	if foot < 0 or shin < 0: return
+	var ankle := to_local(_skeleton.to_global(_skeleton.get_bone_global_pose(foot).origin)).y
+	var knee := to_local(_skeleton.to_global(_skeleton.get_bone_global_pose(shin).origin)).y
+	# The imported soles start at the actor's feet root in the rest pose.
+	var rest := to_local(_skeleton.to_global(_skeleton.get_bone_global_rest(foot).origin)).y
+	var goal := rest - actor.position.y + .0004
+	var stretch := 0.0
+	if ankle < goal and knee > ankle:
+		stretch = acos(clampf((knee-goal)/(knee-ankle), cos(.9), 1.0))
+		_pose(side+"Shin", -PI*.5+stretch, 0.0)
+	_pose(side+"Foot", -stretch, 0.0)
 
 func seated_hip() -> Vector3:
 	if _skeleton == null or int(_bones.get("Hips",-1))<0: return global_position

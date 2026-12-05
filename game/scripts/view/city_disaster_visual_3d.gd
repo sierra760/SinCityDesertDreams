@@ -14,6 +14,8 @@ const MODEL_ROOT := "res://assets/desert-dreams-disasters/"
 static var _fire_material: ShaderMaterial
 static var _fire_playback: Animation
 static var _model_scenes: Dictionary = {}
+static var _matte_materials: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
+static var _placard_materials: Array[StandardMaterial3D] = []
 static var _fire_mesh: ArrayMesh
 const MODELS := {
 	&"tornado": MODEL_ROOT + "tornado.glb",
@@ -24,6 +26,7 @@ const MODELS := {
 	&"plane": MODEL_ROOT + "plane.glb",
 	&"fire": MODEL_ROOT + "fire.glb",
 }
+const PLACARD_IMAGES := ["outrage.png", "i-protest.png", "shame-on-the-mayor.png", "angry-with-a-sign.png"]
 ## Ground Tsawhawbitts' authored walk covers at normal playback, in tiles per
 ## second (stride length and cadence are in `tools/disaster_art/creatures.py`).
 const MONSTER_WALK_SPEED := 0.3024
@@ -53,7 +56,7 @@ static func fire_playback() -> Animation:
 
 
 ## Blender owns local bones, morphs and effect motion; the simulation owns this root.
-func build(value: StringName) -> void:
+func build(value: StringName, placard_seed: int = 0) -> void:
 	for child: Node in get_children(): child.free()
 	_animation_player = null
 	_animation_name = &""
@@ -68,6 +71,10 @@ func build(value: StringName) -> void:
 	if not MODELS.has(kind): return
 	var model: Node3D = _build_fire() if kind == &"fire" else _model_scene(kind).instantiate()
 	model.scale = Vector3.ONE / METRES_PER_TILE
+	if kind == &"riot":
+		_use_matte(model, "white")
+		_dress_placards(model, placard_seed)
+	elif kind == &"monster": _use_matte(model, "canyon_skin")
 	add_child(model)
 	set_meta("authored_model", MODEL_ROOT + String(kind) + ".glb")
 	var players := model.find_children("*", "AnimationPlayer", true, false)
@@ -123,6 +130,41 @@ static func _model_scene(value: StringName) -> PackedScene:
 	if not _model_scenes.has(value):
 		_model_scenes[value] = load(MODELS[value]) as PackedScene
 	return _model_scenes[value]
+
+
+## Mobile's specular path can shade patches of these skinned matte surfaces
+## black at grazing angles. Keep their diffuse lighting and vertex color, and
+## leave the shared import and all other materials alone.
+static func _use_matte(model: Node3D, material_name: String) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null: continue
+		for surface in mesh.mesh.get_surface_count():
+			var source := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+			if source == null or source.resource_name != material_name: continue
+			if not _matte_materials.has(source):
+				var matte := source.duplicate() as BaseMaterial3D
+				matte.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+				_matte_materials[source] = matte
+			mesh.set_surface_override_material(surface, _matte_materials[source])
+
+
+## Every incident picks a different set of placards without consuming the
+## city's simulation RNG. The image choice belongs to the scene instance.
+static func _dress_placards(model: Node3D, seed_value: int) -> void:
+	if _placard_materials.is_empty():
+		for image: String in PLACARD_IMAGES:
+			var paper := StandardMaterial3D.new()
+			paper.albedo_texture = load(MODEL_ROOT + "placards/" + image) as Texture2D
+			paper.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			paper.roughness = .9
+			_placard_materials.append(paper)
+	var remaining := _placard_materials.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for face: MeshInstance3D in model.find_children("PlacardFace_*", "MeshInstance3D", true, false):
+		if remaining.is_empty(): return
+		var index := rng.randi_range(0, remaining.size() - 1)
+		face.material_override = remaining.pop_at(index)
 
 
 ## Fire's Blender vertex timeline bypasses Compatibility transform-feedback stalls.

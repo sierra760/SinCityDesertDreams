@@ -184,3 +184,59 @@ func test_fire_atlas_preserves_authored_frames_and_material_playback() -> void:
 		var expected_last: Array = landmark.last_vertex_position
 		check(Vector3(last.r, last.g, last.b).distance_to(Vector3(expected_last[0], expected_last[1], expected_last[2])) < 0.0001, "moving particle frame survives texture import")
 	await process_frame
+
+
+func test_matte_figure_materials_skip_the_specular_path_without_mutating_the_import() -> void:
+	for kind: StringName in [&"monster", &"riot"]:
+		var matte_name := "canyon_skin" if kind == &"monster" else "white"
+		var first := CityDisasterVisual3D.new()
+		var second := CityDisasterVisual3D.new()
+		first.build(kind)
+		second.build(kind)
+		var meshes := first.find_children("*", "MeshInstance3D", true, false)
+		var other_meshes := second.find_children("*", "MeshInstance3D", true, false)
+		var found_matte := false
+		for i in meshes.size():
+			var mesh := meshes[i] as MeshInstance3D
+			for surface in mesh.mesh.get_surface_count():
+				var source := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+				var active := mesh.get_active_material(surface) as BaseMaterial3D
+				if source.resource_name != matte_name:
+					check_eq(active, source, "other incident materials are unchanged")
+					continue
+				found_matte = true
+				check_ne(active, source, "don't mutate the imported material")
+				check_eq(active.specular_mode, BaseMaterial3D.SPECULAR_DISABLED, "no black Mobile highlights on matte cloth/skin")
+				check_eq(active, (other_meshes[i] as MeshInstance3D).get_active_material(surface), "instances share the matte override")
+		check(found_matte, "verified the actual matte surface on " + String(kind))
+		first.free()
+		second.free()
+	await process_frame
+
+
+func test_riot_placards_pick_distinct_images_at_each_new_incident() -> void:
+	var expected := ["outrage.png", "i-protest.png", "shame-on-the-mayor.png", "angry-with-a-sign.png"]
+	var seen := {}
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(flat_city())
+	for tile in range(12, 24):
+		feedback.sync_records([])
+		feedback.sync_records([{"kind": &"riot", "pos": Vector2(tile, 30), "source": &"disasters"}])
+		var riot := feedback.disaster_visuals.get_child(0) as CityDisasterVisual3D
+		var placards := riot.find_children("PlacardFace_*", "MeshInstance3D", true, false)
+		check_eq(placards.size(), 3, "each marching placard has a textured face")
+		var chosen := {}
+		for face: MeshInstance3D in placards:
+			check(face.skin != null, "the placard face follows the marcher’s hand")
+			var mat := face.get_active_material(0) as StandardMaterial3D
+			check(mat != null and mat.albedo_texture != null, "the placard shows a raster slogan")
+			if mat == null or mat.albedo_texture == null: continue
+			var path := mat.albedo_texture.resource_path.get_file()
+			check(path in expected, "one of the four approved slogans")
+			chosen[path] = true
+			seen[path] = true
+		check_eq(chosen.size(), 3, "different slogans within one riot")
+	check_eq(seen.size(), expected.size(), "all four images appear at different incidents")
+	feedback.free()
+	await process_frame

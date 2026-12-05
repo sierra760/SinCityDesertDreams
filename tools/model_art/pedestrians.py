@@ -326,7 +326,6 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
     TORSO = ["Hips", "Spine", "Chest", "Neck"]
     LEGS = ["Hips", "LeftThigh", "RightThigh", "LeftShin", "RightShin"]
     GAP = 0.013
-    trouser_top = S["waist"] - 0.045 if WOMAN else S["waist"] - 0.085
     cuff_z = kz - 0.19 if WOMAN and crowd_index is None else az + 0.03
     shirt_hem = S["waist"] - 0.03 if WOMAN else S["waist"] - 0.07
 
@@ -432,16 +431,18 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
             shirt_mat, ["Chest", side + "UpperArm"], subdivisions=1,
             open_ends=[(tuple(cuff + direction * 0.015), tuple(direction))], smoothing=0.2, thickness=0.006)
 
+    # Cut the upper trouser tube below the shirt hem. Both garment edges
+    # are authored, with air between them for the floating belt silhouette.
+    waist_cut = shirt_hem - .038
+    waist_radius = (S["waist_r"][0] + GAP*.50, S["waist_r"][1] + GAP*.50)
     trouser_nodes = {
-        "waist": ((0, 0.004, trouser_top + 0.03), (S["waist_r"][0] + GAP * 2.1 + (0.004 if WOMAN else 0.012),
-            S["waist_r"][1] + GAP * 2.1 + (0.004 if WOMAN else 0.012))),
+        "waist_end": ((0, .004, waist_cut + .13), waist_radius),
+        "waist": ((0, .004, shirt_hem), waist_radius),
         "pelvis": ((0, 0, S["pelvis"] - 0.01), (S["pelvis_r"][0] + GAP, S["pelvis_r"][1] + GAP)),
     }
-    trouser_edges = [("waist", "pelvis")]
-    open_ends = [((0, 0, trouser_top + 0.03), (0, 0, 1))]
+    trouser_edges = [("waist_end", "waist"), ("waist", "pelvis")]
+    open_ends = [((0, 0, waist_cut), (0, 0, 1)), ((0, 0, cuff_z), (0, 0, -1))]
     for side, sign in (("L", -1), ("R", 1)):
-        if side == "R":
-            open_ends.pop()
         trouser_nodes.update({
             side + "hip": ((sign * S["hip_x"], 0, S["pelvis"] - 0.035), (S["thigh_r"][0] + GAP, S["thigh_r"][1] + GAP)),
             side + "thigh": ((sign * (S["hip_x"] + kx) / 2, 0.004, (S["pelvis"] + kz) / 2), (S["thigh_r"][0] * 0.92 + GAP, S["thigh_r"][1] * 0.92 + GAP)),
@@ -451,16 +452,19 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
         })
         trouser_edges += [("pelvis", side + "hip"), (side + "hip", side + "thigh"), (side + "thigh", side + "knee"),
             (side + "knee", side + "cuff"), (side + "cuff", side + "cuff_end")]
-        open_ends.append(((0, 0, cuff_z), (0, 0, -1)))
-    skin_shell("Trousers", trouser_nodes, trouser_edges, "pelvis", trouser_mat, LEGS, subdivisions=1,
-        open_ends=open_ends, smoothing=0.25, thickness=0.006 if WOMAN else 0.0)
+    skin_shell("Trousers", trouser_nodes, trouser_edges, "pelvis", trouser_mat,
+        LEGS + ["Spine"], subdivisions=1, open_ends=open_ends, smoothing=.25, thickness=.006 if WOMAN else 0.0)
 
-    # --- Belt and shirt details.
-    belt_z = trouser_top + 0.018
-    belt_r = (S["waist_r"][0] + GAP * 2.1 + (0.004 if WOMAN else 0.012), S["waist_r"][1] + GAP * 2.1 + (0.004 if WOMAN else 0.012))
-    belt = torus_ring("Leather belt", (0, 0.004, belt_z), 1.0, 0.014, "teal_dark" if WOMAN else "shoes", ["Hips"],
-        scale=(belt_r[0] + 0.006, belt_r[1] + 0.006, 1.0))
-    rounded_box("Brass buckle", (0, belt_r[1] + 0.012, belt_z), (0.046, 0.016, 0.034), "brass", ["Hips"], bevel=0.004)
+    # The belt floats visibly around the clothes. Keeping it on Hips makes
+    # the band and buckle move as a unit through both gait and seated poses.
+    belt_z = shirt_hem - .018
+    belt_x, belt_y = S["waist_r"][0] + .039, S["waist_r"][1] + .034
+    torus_ring("Floating leather belt", (0, .004, belt_z), 1.0, .014,
+        "teal_dark" if WOMAN else "shoes", ["Hips"], scale=(belt_x, belt_y, 1.0))
+    rounded_box("Belt buckle", (0, .004 + belt_y + .003, belt_z),
+        (.044, .016, .034), "brass", ["Hips"], bevel=.004)
+
+    # --- Shirt details.
     collar_z = S["neck_base"] - 0.012
     band_r = 0.0875
     if not WOMAN:
@@ -523,8 +527,6 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
             rounded_box(side + " sideburn", tuple(hc + Vector((sign * (rx - 0.001), 0.010, 0.004))), (0.014, 0.036, 0.056), "hair", H, bevel=0.005)
 
     if crowd_index is not None:
-        # Interior cloth joins keep coarse articulated waist cuts closed in motion.
-        ellipsoid("Waist cloth bridge", (0,0,S["waist"]-.065), (S["waist_r"][0]+.018,S["waist_r"][1]+.012,.16), trouser_mat, ["Hips","Spine"],16,10)
         for side,sign in (("Left",-1),("Right",1)):
             ellipsoid(side+" wrist bridge", (sign*wx,0,wz-.01), (.032,.032,.058), "skin", [side+"Forearm",side+"Hand"],12,8)
         accessory = crowd_index % 4
@@ -545,7 +547,8 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
             rounded_box("Satchel belt loop", (.145,-.01,S["pelvis"]+.13), (.035,.12,.12), "accessory", ["Hips"], bevel=.006)
 
     if crowd_index is not None and crowd_index>=8:
-        rounded_box("Sunglasses", (0,ry+.022,hc.z+.025), (rx*1.85,.027,.03), "hair", H, bevel=.004)
+        # Cover the complete eye, not just the upper half of its iris.
+        rounded_box("Sunglasses", (0,ry+.024,hc.z+.014), (rx*1.85,.030,.046), "hair", H, bevel=.004)
 
     # ---------------------------------------------------------------------------
     # Weights, then join everything into one skinned mesh.
@@ -805,6 +808,7 @@ def proportions(woman):
 def build_static(variant, detail, envelope):
     """Authored joint-preserving coarse forms; no decimator or embedded rig."""
     from . import common
+    from .waist_belts import FAR_BELT_SEGMENTS, MIDDLE_BELT_SEGMENTS, floating_band
     if detail not in ('middle','far'): raise ValueError('unknown tier')
     index=int(variant.removeprefix('pedestrian_'))
     if not 0<=index<16: raise ValueError('unknown variant')
@@ -842,11 +846,25 @@ def build_static(variant, detail, envelope):
     for sign,side in [(-1,'Left'),(1,'Right')]:
         ax,az=p['ankle'];kx,kz=p['knee'];sx,sz=p['shoulder_x'],p['shoulder_z'];ex,ez=p['elbow'];wx,wz=p['wrist'];hx,hz=p['hand']
         box(side+' shoe',(sign*ax,.052,.039),(.124,.251,.078),'rubber')
-        limb(side+' trouser leg',(sign*p['hip_x'],0,waist),(sign*ax,0,.074),.145*girth,.175,'trousers')
+        limb(side+' trouser leg',(sign*p['hip_x'],0,waist-.060),(sign*ax,0,.074),.145*girth,.175,'trousers')
         limb(side+' sleeve',(sign*(sx-.025),0,sz),(sign*ex,0,ez+.12),.108,.12,'shirt')
         limb(side+' forearm',(sign*ex,0,ez+.13),(sign*wx,0,wz),.07,.07,'skin')
         limb(side+' hand',(sign*wx,0,wz+.015),(sign*hx,.006,hz-.025),.064,.038,'skin')
-    box('Shirt',(0,0,(pelvis+p['shoulder_z'])*.5),(.36*girth,.26,p['shoulder_z']-pelvis+.075),'shirt')
+    shirt = box('Shirt',(0,0,(pelvis+p['shoulder_z'])*.5),(.36*girth,.26,p['shoulder_z']-pelvis+.075),'shirt')
+    # Tuck the lower half in so the carved silhouette still shows the air
+    # around the belt when the crowd switches to its simplified meshes.
+    for vertex in shirt.data.vertices[:4]:
+        vertex.co.x *= .54
+        vertex.co.y *= .54
+        vertex.co.z = waist-.012
+    trouser_top = waist-.055
+    trouser_base = pelvis-.019
+    box('Trouser waist',(0,0,(trouser_top+trouser_base)*.5),
+        (.29*girth,.167,trouser_top-trouser_base),'trousers')
+    sides = MIDDLE_BELT_SEGMENTS if detail == 'middle' else FAR_BELT_SEGMENTS
+    points, faces = floating_band((0, .004, waist-.033),
+        (.146*girth+.061, .147), .028, .010, sides)
+    mesh('Floating leather belt',points,faces,'rubber')
     box('Neck',(0,0,p['neck_base']),(.085,.09,.15),'skin')
     # Octahedral bevel-like head in middle, box in far; both retain face projection.
     h=p['head_center'];rx,ry,rz=p['head_rx'],p['head_ry'],p['head_rz']
@@ -859,7 +877,9 @@ def build_static(variant, detail, envelope):
         box('Nose',(0,ry+.017,h-.018),(.035,.035,.045),'skin')
     else:box('Head',(0,.012,h),(rx*2,ry*2,rz*2),'skin')
     box('Hair',(0,-.008,h+rz*.62),(rx*2.06,ry*1.96,rz*.70),hair)
-    if woman:box('Bob back',(0,-ry*.75,h-rz*.10),(rx*2.14,.055,rz*1.8),hair)
+    # Inset the nape above the head's bottom plane; the two underside
+    # polygons used to overlap at exactly the same height in both tiers.
+    if woman:box('Bob back',(0,-ry*.75,h-rz*.05),(rx*2.14,.055,rz*1.7),hair)
     accessory=index%4
     if accessory==0:
         box('Sunhat brim',(0,0,h+rz*.55),(.43,.37,.032),'accessory')
