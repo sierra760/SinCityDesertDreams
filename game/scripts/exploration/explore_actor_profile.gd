@@ -12,6 +12,8 @@ const OBSTACLE := 16
 const ACTOR := 32
 const WORLD := 4 | FLOOR | OBSTACLE
 const METRES_PER_TILE := 16.0
+## Horizontal helicopter top speed in tiles per real second.
+const HELICOPTER_TOP_SPEED := 30.0 / METRES_PER_TILE
 const WALK_HEIGHT := .115
 const WALK_RADIUS := .018
 ## Entry reach, in tiles, from the walker's capsule to a vehicle's own body

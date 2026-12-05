@@ -16,7 +16,7 @@ extends CharacterBody3D
 signal recovery_requested(reason: String)
 const VISUAL := preload("res://assets/desert-dreams-exploration/helicopter.tscn")
 ## Tiles a second.
-const MAX_SPEED := 1.5
+const MAX_SPEED := ExploreActorProfile.HELICOPTER_TOP_SPEED
 const MAX_CLIMB := .5
 ## Speed follows the stick: the gap closes at SPEED_GAIN a second, no faster
 ## than PUSH_ACCEL (or BRAKE_ACCEL when slowing), and acceleration itself
