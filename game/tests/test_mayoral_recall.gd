@@ -200,7 +200,7 @@ func check_recall_article(body: String) -> void:
 func test_urgent_paper_prints_call_and_result_even_after_another_extra() -> void:
 	var r: Variant = recall()
 	if r == null: return
-	sim.events.report(&"disaster_started", {"kind":"fire"})
+	sim.events.report(&"disaster_ended", {"kind":"fire"})
 	sim._drain_events()
 	sim.casino_begin_visit(RESORT)
 	lose(11000)
@@ -217,7 +217,7 @@ func test_urgent_paper_prints_call_and_result_even_after_another_extra() -> void
 	sim.city.day = 150
 	sim.stats.approval = 0
 	seed_recall(0)
-	sim.events.report(&"disaster_started", {"kind":"fire"})
+	sim.events.report(&"disaster_ended", {"kind":"fire"})
 	sim._drain_events()
 	sim.advance_day()
 	issue = paper.call("latest_issue")

@@ -548,16 +548,16 @@ const STORIES: Dictionary = {
 		],
 	},
 	&"disaster_ended": {
-		"priority": MAJOR, "decay": FAST,
+		"priority": URGENT, "decay": ONCE,
 		"headlines": [
-			"{kind} Over; {city} Counts The Cost",
-			"All Clear Sounded After {kind}",
-			"Crews Stand Down After {kind}",
-			"{city} Begins Cleanup From {kind}",
+			"{city} Takes Stock After {kind}",
+			"All Clear After {kind}",
+			"Damage Report Follows {kind}",
+			"{city} Surveys The Aftermath Of {kind}",
 		],
 		"body": [
-			"{city} has come through the {kind}. Crews have stood down and residents are picking through what is left, which in places is not much.",
-			"Rebuilding will take money the council may or may not have. Mayor {mayor} has promised a plan.",
+			"{city} has come through the {kind}.",
+			"The incident was reported near {place}.",
 		],
 	},
 	&"fire_reported": {
@@ -1146,7 +1146,26 @@ static func body(kind: StringName, args: Dictionary, values: Dictionary) -> Stri
 	var parts: Array[String] = []
 	for p in body_paragraphs(kind, args):
 		parts.append(sentence_case(fill(String(p), values)))
+	if kind == &"disaster_ended":
+		parts[-1] += _disaster_impact(args)
 	return "\n\n".join(parts)
+
+
+static func _disaster_impact(args: Dictionary) -> String:
+	var sentences: Array[String] = []
+	var flooded := int(args.get("flooded", 0))
+	if flooded == 1:
+		sentences.append("Floodwater reached 1 tile before receding.")
+	elif flooded > 1:
+		sentences.append("Floodwater reached %s tiles before receding." % _grouped(flooded))
+	var wrecked := int(args.get("wrecked", -1))
+	if wrecked == 0:
+		sentences.append("The city recorded no destruction.")
+	elif wrecked == 1:
+		sentences.append("The city recorded damage on 1 tile.")
+	elif wrecked > 1:
+		sentences.append("The city recorded damage on %s tiles." % _grouped(wrecked))
+	return " " + " ".join(sentences) if not sentences.is_empty() else ""
 
 
 ## Reports about the whole city: without a location they happen in the city

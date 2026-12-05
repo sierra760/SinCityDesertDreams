@@ -702,3 +702,20 @@ func test_every_notice_kind_has_a_title_and_body() -> void:
 	for kind in [&"bridge", &"tunnel", &"neighbor"]:
 		var lines := NoticeLines.render(kind, {"count": 4, "neighbor": "Searchlight", "cost": 100, "kind": "road"}, "Flowtown", "Mayor", 2000)
 		check(not String(lines["body"]).contains("{"), "%s prompt fully filled" % kind)
+
+
+func test_reading_an_extra_opens_that_issue_after_the_monthly_paper_prints() -> void:
+	_host_city()
+	var sim := host.sim
+	var paper := sim.get_system(&"newspaper")
+	sim.events.report(&"bankruptcy", {}, 3)
+	paper.call("absorb", sim._ctx)
+	var extra: Dictionary = paper.call("latest_issue")
+	paper.monthly(sim._ctx)
+	sim._drain_events()
+	check(host.notice_dialog.is_open(), "the extra still offers Read")
+	host.notice_dialog.dismiss(&"read")
+	var window := host.windows.get("newspaper") as NewspaperWindow
+	check(window != null and window.visible)
+	if window != null:
+		check_eq(window.headline_text(), extra["stories"][0]["headline"], "Read opens the announced edition")

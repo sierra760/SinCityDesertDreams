@@ -182,49 +182,81 @@ func test_extra_edition_breaks_on_urgent_news() -> void:
 	ctx.events.report(&"zone_boom", {"count": 5, "at": Vector2i(3, 3)})
 	s.daily(ctx)
 	check(s.latest_issue().is_empty(), "notable news waits for the monthly issue")
-	ctx.events.report(&"disaster_started", {"kind": "fire", "x": 120, "y": 120}, 3)
+	ctx.events.report(&"disaster_ended", {"kind": "fire", "x": 120, "y": 120, "wrecked": 1}, 2)
 	s.daily(ctx)
 	var issue: Dictionary = s.latest_issue()
 	check(not issue.is_empty())
+	if issue.is_empty():
+		return
 	check_eq(bool(issue["extra"]), true)
 	var lead: Dictionary = issue["stories"][0]
-	check_eq(lead["kind"], "disaster_started")
+	check_eq(lead["kind"], "disaster_ended")
 	check(lead["headline"].to_lower().contains("fire") or lead["body"].to_lower().contains("fire"))
 	check(lead["body"].contains("the southeast corner"), lead["body"])
+	check(lead["body"].contains("1 tile"), lead["body"])
 	check_eq(notices_of(ctx, &"newspaper"), 1)
 	check_eq(s.pending().size(), 0, "the boom story was printed alongside the extra")
 	ctx.events.report(&"bankruptcy", {})
 	s.daily(ctx)
 	check_eq(s.archive().size(), 1, "other urgent news gets at most one extra per day")
 	check_eq(s.pending().size(), 1)
-	ctx.events.report(&"disaster_started", {"kind": "flood", "x": 1, "y": 1}, 3)
+	ctx.events.report(&"disaster_ended", {"kind": "flood", "x": 1, "y": 1, "wrecked": 0, "flooded": 12}, 2)
 	s.daily(ctx)
-	check_eq(s.archive().size(), 2, "a second disaster the same day still breaks at once")
+	check_eq(s.archive().size(), 2, "a second recap still gets an extra the same day")
+	if s.archive().size() != 2:
+		return
 	check_eq(s.latest_issue()["stories"][0]["kind"], "bankruptcy", "equal priorities print oldest first")
-	check_eq(s.latest_issue()["stories"][1]["kind"], "disaster_started")
+	var flood: Dictionary = s.latest_issue()["stories"][1]
+	check_eq(flood["kind"], "disaster_ended")
+	check(flood["body"].contains("12 tiles"), flood["body"])
 	check_eq(s.pending().size(), 0)
 
 
-func test_disaster_extra_leads_the_days_notices() -> void:
+func test_disaster_onset_leaves_emergency_notices_without_a_story() -> void:
 	var ctx := make_ctx()
 	var s := make_system(ctx)
 	ctx.events.notify(&"disaster", {"kind": "tornado", "x": 5, "y": 5})
 	ctx.events.notify(&"national_guard", {})
 	ctx.events.report(&"disaster_started", {"kind": "tornado", "x": 5, "y": 5}, 3)
+	ctx.events.report(&"fire_reported", {"x": 5, "y": 5}, 2)
 	s.absorb(ctx)
-	check_eq(ctx.events.notices.size(), 3)
-	check_eq(ctx.events.notices[0]["kind"], &"newspaper", "the paper breaks the news first")
-	check_eq(ctx.events.notices[1]["kind"], &"disaster")
-	check_eq(ctx.events.notices[2]["kind"], &"national_guard")
+	check_eq(ctx.events.notices.size(), 2)
+	check_eq(ctx.events.notices[0]["kind"], &"disaster")
+	check_eq(ctx.events.notices[1]["kind"], &"national_guard")
+	check(s.pending().is_empty(), "onset reports are excluded from scheduled issues too")
 
 
-func test_disaster_stories_read_as_breaking_news() -> void:
-	for kind in DisasterParams.KINDS:
-		var values := NewsStories.values_for(&"disaster_started", {"kind": kind, "x": 5, "y": 5}, "Testville", "Pat", 2000)
-		var body := NewsStories.body(&"disaster_started", {"kind": kind}, values)
-		check(not body.contains("this month"), "%s onset story is not an after-the-fact report: %s" % [kind, body])
-		for finished in ["has passed", "left the way", "lifting back", "came down", "broke out", "struck "]:
-			check(not body.contains(finished), "%s onset story says it is over (%s): %s" % [kind, finished, body])
+func test_recap_waits_for_fires_to_go_out_across_a_save_and_monthly_issue() -> void:
+	var ctx := make_ctx()
+	ctx.stats.active_fires = 3
+	var s := make_system(ctx)
+	ctx.events.report(&"disaster_ended", {"kind": "earthquake", "x": 5, "y": 5, "wrecked": 4}, 2)
+	s.absorb(ctx)
+	check(s.latest_issue().is_empty(), "an ongoing fire keeps the recap out of an extra")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(s.save()))
+	next_day(ctx)
+	s.load(saved)
+	s.monthly(ctx, 0)
+	check_eq(s.latest_issue()["stories"][0]["kind"], "quiet_month", "a scheduled issue leaves the recap waiting")
+	next_day(ctx)
+	ctx.stats.active_fires = 0
+	s.daily(ctx)
+	check_eq(s.latest_issue()["stories"][0]["kind"], "disaster_ended")
+	check_eq(s.latest_issue()["extra"], true)
+	check_eq(s.archive().size(), 2, "one recap was printed")
+	s.absorb(ctx)
+	check_eq(s.archive().size(), 2)
+
+
+func test_legacy_onset_stories_are_skipped_when_restoring_the_queue() -> void:
+	var ctx := make_ctx()
+	var s := make_system(ctx)
+	s.load({"queue": [
+		{"kind": "disaster_started", "args": {"kind": "fire"}, "priority": 1000, "seq": 0},
+		{"kind": "fire_reported", "args": {"x": 10, "y": 10}, "priority": 500, "seq": 1},
+	]})
+	s.monthly(ctx, 0)
+	check_eq(s.latest_issue()["stories"][0]["kind"], "quiet_month")
 
 
 func test_every_reported_kind_has_its_own_story() -> void:

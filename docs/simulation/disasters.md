@@ -40,8 +40,8 @@ Events:
 | Call | When |
 |---|---|
 | `report(&"disaster_started", {kind, x, y})` | a disaster begins |
-| `notify(&"disaster", {kind, x, y})` | same moment, for the modal notice |
-| `report(&"disaster_ended", {kind, x, y, wrecked, burned})` | the disaster is over |
+| `notify(&"disaster", {kind, x, y})` | same moment, for the status-line alert |
+| `report(&"disaster_ended", {kind, x, y, wrecked, burned})` | the major hazard ends or the last flame of a standalone fire goes out. Floods and hurricanes also report flooded tiles. |
 | `report(&"fire_reported", {x, y})` | fires break out in a city that had none |
 | `notify(&"national_guard", {})` | the city has no crews of its own and the guard sends one |
 | `report(&"advisor_need", {need})` | the monthly advisor's top need changes, or has stood for `ADVICE_NEWS_REPEAT_MONTHS` months |
@@ -162,7 +162,7 @@ Each day, for each fire:
    own spread odds.
 
 `stats.active_fires` is the number of burning tiles. When it rises from zero,
-`fire_reported` is reported once.
+`fire_reported` is reported once. Standalone fires that overlap share a recap.
 
 ### 5. Riots
 
@@ -359,7 +359,8 @@ All values live in `DisasterParams` (`game/scripts/sim/data/disaster_params.gd`)
 `save()` returns: `fires` (tile key → fuel), `riots` (tile key → heading),
 `hot` (tile key → days), `flood` (tile key → depth), `flood_remaining`,
 `flood_total`, `active` (kind, x, y, remaining, wrecked, burned and any
-per-kind fields), `entities` (list of kind/x/y/frame/heading/target),
+per-kind fields), `fire_recap` (kind, x, y and wrecked for a standalone fire
+still burning), `entities` (list of kind/x/y/frame/heading/target),
 `crews` (list of kind/x/y/day), `advice` (list of strings), `reported_need`
 and `need_months` (the advisor need last given to the newspaper and the months
 since) and `outbreak_reported`. `load()` restores all of it and rebuilds

@@ -299,6 +299,8 @@ func test_nested_snapshot_damage_is_refused_before_restore() -> void:
 		{"systems": {"newspaper": {"queue": [{"kind": "disaster_started", "args": {"count": []}, "priority": 2, "born_day": 0, "seq": 0}]}}},
 		{"systems": {"newspaper": {"queue": [{"kind": "disaster_started", "args": {"need": []}, "priority": 2, "born_day": 0, "seq": 0}]}}},
 		{"systems": {"newspaper": {"queue": [{"kind": "disaster_started", "args": {"kind": []}, "priority": 2, "born_day": 0, "seq": 0}]}}},
+		{"systems": {"newspaper": {"queue": [{"kind": "disaster_ended", "args": {"wrecked": {}}}]}}},
+		{"systems": {"disasters": {"fire_recap": {"kind": "fire", "x": [], "y": 20}}}},
 		{"stats": {"neighbor_populations": []}},
 		{"stats": {"bonds": [{"principal": []}]}},
 		{"stats": {"history": {"population": {}}}},
@@ -454,6 +456,7 @@ func test_conditional_and_populated_system_schemas_keep_valid_snapshots() -> voi
 func test_valid_newspaper_argument_forms_and_custom_payload_roundtrip() -> void:
 	var cases: Array[Dictionary] = [
 		{}, {"count": 3}, {"amount": 12.5}, {"count": "several"},
+		{"kind": "flood", "x": 20, "y": 30, "wrecked": 1, "flooded": 12},
 		{"need": "needs_water"}, {"kind": "tornado", "x": "12", "y": "13"},
 		{"x": true, "y": false},
 		{"count": 3, "custom_payload": {"list": [{"arbitrary": []}]}},
@@ -464,7 +467,7 @@ func test_valid_newspaper_argument_forms_and_custom_payload_roundtrip() -> void:
 		cases.append({field: "12,13"})
 	var path := DIR.path_join("news-arguments.sc2d")
 	for args: Dictionary in cases:
-		var row := {"kind": "disaster_started", "args": args, "priority": 2, "born_day": 0, "seq": 0}
+		var row := {"kind": "disaster_ended", "args": args, "priority": 2, "born_day": 0, "seq": 0}
 		var snapshot := {"systems": {"newspaper": {"queue": [row]}}}
 		check_eq(SaveFormat.save(path, flat_city(), snapshot), OK)
 		var loaded := SaveFormat.load(path)
@@ -473,10 +476,10 @@ func test_valid_newspaper_argument_forms_and_custom_payload_roundtrip() -> void:
 		var paper = preload("res://scripts/sim/newspaper_system.gd").new()
 		paper.load(loaded.snapshot.systems.newspaper)
 		var restored_args: Dictionary = paper.pending()[0].args
-		check_eq(NewsStories.values_for(&"disaster_started", restored_args, "City", "Mayor", 2000),
-			NewsStories.values_for(&"disaster_started", args, "City", "Mayor", 2000), "restored formatting matches")
-		check_eq(NewsStories.template_key(&"disaster_started", restored_args),
-			NewsStories.template_key(&"disaster_started", args), "restored template matches")
+		check_eq(NewsStories.values_for(&"disaster_ended", restored_args, "City", "Mayor", 2000),
+			NewsStories.values_for(&"disaster_ended", args, "City", "Mayor", 2000), "restored formatting matches")
+		check_eq(NewsStories.template_key(&"disaster_ended", restored_args),
+			NewsStories.template_key(&"disaster_ended", args), "restored template matches")
 		paper.monthly(make_context(loaded.city))
 
 
