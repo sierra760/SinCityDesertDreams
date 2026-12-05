@@ -23,6 +23,11 @@ const MARQUEE_TOP := .42
 ## Nothing is lit across the doorway below this height above the base.
 const DOOR_TOP := .29
 const BEAM := preload("res://shaders/casino_searchlight.gdshader")
+const PANE_BAKE_PATH := "res://assets/desert-dreams-3d/casino-window-panes.res"
+const PANE_BAKE_VERSION := 1
+static var _pane_entries: Dictionary = {}
+static var _pane_bake_checked := false
+
 const PANES := preload("res://shaders/casino_window_panes.gdshader")
 const FEATURE := preload("res://shaders/casino_feature_glow.gdshader")
 ## Signature features glow harder than the neon around them.
@@ -170,36 +175,43 @@ func _add_panes(record: Dictionary) -> void:
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
 	var mullions: Array = []
-	for child: Node in record.node.find_children("*","MeshInstance3D",true,false):
-		var source := child as MeshInstance3D
-		if source.mesh == null: continue
-		for surface: int in source.mesh.get_surface_count():
-			var material := source.get_active_material(surface)
-			if material == null or not CityNightMode.role_for(material.resource_name) in [CityNightMode.Role.WINDOW,CityNightMode.Role.WINDOW_DIM]: continue
-			for pane: Dictionary in _panes(source,surface):
-				var size: Vector3 = pane.size
-				# Window panes stand upright: thin one way, taller than thick.
-				if pane.triangles.size() > 16 or size.y < .006 or minf(size.x,size.z) > size.y*.6: continue
-				var lift: float = pane.center.y-base
-				var light := lobby*.75
-				# A long, low ribbon of glass is lit bay by bay between its own
-				# mullions, like a row of rooms.
-				if lift >= LOBBY_HEIGHT and maxf(size.x,size.z) > maxf(size.y*RIBBON_RATIO,BAY*2.0):
-					if mullions.is_empty(): mullions = _mullions(record.node)
-					_add_ribbon(pane,mullions,colour,faces,normals,colours)
-					continue
-				if lift >= LOBBY_HEIGHT:
-					var roll := _hash01(pane.center)
-					if roll > LIT_SHARE: continue
-					light = colour*lerpf(.7,1.0,_hash01(pane.center+Vector3(.37,0,.71)))
-				var linear := light.srgb_to_linear()
-				for triangle: Array in pane.triangles:
-					var normal: Vector3 = triangle[3]
-					if absf(normal.y) > .3: continue
-					for i: int in 3:
-						faces.append(triangle[i]+normal*PANE_LIFT)
-						normals.append(normal)
-						colours.append(linear)
+	var prepared := _prepared_pane_sources(record)
+	var windows: Array[Dictionary] = []
+	if prepared.is_empty():
+		for child: Node in record.node.find_children("*","MeshInstance3D",true,false):
+			var source := child as MeshInstance3D
+			if source.mesh == null: continue
+			for surface: int in source.mesh.get_surface_count():
+				if _window_material(source.get_active_material(surface)):
+					windows.append_array(_panes(source,surface))
+	else:
+		for entry: Array in prepared:
+			for group: PackedVector3Array in entry[1]:
+				windows.append(_world_pane(group,entry[0],true))
+	for pane: Dictionary in windows:
+		var size: Vector3 = pane.size
+		# Window panes stand upright: thin one way, taller than thick.
+		if pane.triangles.size() > 16 or size.y < .006 or minf(size.x,size.z) > size.y*.6: continue
+		var lift: float = pane.center.y-base
+		var light := lobby*.75
+		# A long, low ribbon of glass is lit bay by bay between its own
+		# mullions, like a row of rooms.
+		if lift >= LOBBY_HEIGHT and maxf(size.x,size.z) > maxf(size.y*RIBBON_RATIO,BAY*2.0):
+			if mullions.is_empty(): mullions = _mullions(record.node) if prepared.is_empty() else _prepared_mullions(prepared)
+			_add_ribbon(pane,mullions,colour,faces,normals,colours)
+			continue
+		if lift >= LOBBY_HEIGHT:
+			var roll := _hash01(pane.center)
+			if roll > LIT_SHARE: continue
+			light = colour*lerpf(.7,1.0,_hash01(pane.center+Vector3(.37,0,.71)))
+		var linear := light.srgb_to_linear()
+		for triangle: Array in pane.triangles:
+			var normal: Vector3 = triangle[3]
+			if absf(normal.y) > .3: continue
+			for i: int in 3:
+				faces.append(triangle[i]+normal*PANE_LIFT)
+				normals.append(normal)
+				colours.append(linear)
 	if faces.is_empty(): return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -217,6 +229,86 @@ func _add_panes(record: Dictionary) -> void:
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
 	record["panes"] = instance
+
+## Keep the original mesh coordinates and normal sums. The current lot's
+## transforms, world-position lighting hash and ribbon clipping still apply.
+static func bake_pane_sources(model: Node3D) -> Array:
+	var baked: Array = []
+	for child: Node in model.find_children("*","MeshInstance3D",true,false):
+		var source := child as MeshInstance3D
+		if source.mesh == null: continue
+		var windows: Array = []
+		var mullions: Array = []
+		for surface: int in source.mesh.get_surface_count():
+			var material := source.get_active_material(surface)
+			if material == null: continue
+			var glass := _window_material(material)
+			if not glass and source.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
+			for group: Dictionary in _panes(source,surface,true):
+				if glass:
+					windows.append(group.source_triangles)
+				else:
+					var size: Vector3 = group.size
+					# Leave a margin around the size bounds so float rounding
+					# in the lot transform cannot remove a runtime candidate.
+					if size.y > MULLION_HEIGHT - .001 and maxf(size.x,size.z) < MULLION_WIDTH + .001:
+						mullions.append(group.source_triangles)
+		if not windows.is_empty() or not mullions.is_empty():
+			baked.append([model.get_path_to(source),windows,mullions])
+	return baked
+
+
+static func _window_material(material: Material) -> bool:
+	return material != null and CityNightMode.role_for(material.resource_name) in [CityNightMode.Role.WINDOW,CityNightMode.Role.WINDOW_DIM]
+
+
+static func _prepared_pane_sources(record: Dictionary) -> Array:
+	var lot: Node3D = record.node
+	if lot.get_child_count() == 0 or not lot.get_child(0) is Node3D: return []
+	var model := lot.get_child(0) as Node3D
+	var source: String = model.get_meta("night_geometry_source","")
+	if source.is_empty(): return []
+	if not _pane_bake_checked:
+		_pane_bake_checked = true
+		var baked := load(PANE_BAKE_PATH) if ResourceLoader.exists(PANE_BAKE_PATH) else null
+		if baked != null and baked.get_meta("version",0) == PANE_BAKE_VERSION:
+			_pane_entries = baked.get_meta("entries",{})
+	var entry: Dictionary = _pane_entries.get(record.code,{})
+	if entry.get("source","") != source: return []
+	var sources: Array = []
+	for row: Array in entry.sources:
+		var mesh_node := model.get_node_or_null(row[0]) as MeshInstance3D
+		if mesh_node == null or mesh_node.mesh == null: return []
+		sources.append([mesh_node.global_transform,row[1],row[2]])
+	return sources
+
+
+static func _world_pane(group: PackedVector3Array, transform: Transform3D, with_triangles: bool) -> Dictionary:
+	var triangles: Array = []
+	var box := AABB(transform * group[0],Vector3.ZERO)
+	var normal_basis := transform.basis.inverse().transposed() if with_triangles else Basis.IDENTITY
+	for i: int in range(0,group.size(),4):
+		var a := transform * group[i]
+		var b := transform * group[i+1]
+		var c := transform * group[i+2]
+		var normal := (c-a).cross(b-a)
+		if normal.length_squared() < 1e-14: continue
+		box = box.expand(a).expand(b).expand(c)
+		if with_triangles:
+			if group[i+3].is_finite(): normal = normal_basis * group[i+3]
+			triangles.append([a,b,c,normal.normalized()])
+	return {"center":box.get_center(),"size":box.size,"triangles":triangles}
+
+
+static func _prepared_mullions(sources: Array) -> Array:
+	var out: Array = [Vector3.INF]
+	for entry: Array in sources:
+		for triangles: PackedVector3Array in entry[2]:
+			var part := _world_pane(triangles,entry[0],false)
+			var size: Vector3 = part.size
+			if size.y > MULLION_HEIGHT and maxf(size.x,size.z) < MULLION_WIDTH: out.append([part.center,size.y])
+	return out
+
 
 ## Thin upright parts (mullions, glazing bars) of a lot's model: centre and
 ## height, in world space.
@@ -376,7 +468,7 @@ static func base_name(material_name: String) -> String:
 
 ## The glass of one surface split into panes (connected pieces), in world
 ## space: {"triangles": [[a, b, c, normal]], "center", "size"}.
-static func _panes(source: MeshInstance3D, surface: int) -> Array[Dictionary]:
+static func _panes(source: MeshInstance3D, surface: int, bake: bool = false) -> Array[Dictionary]:
 	var arrays := source.mesh.surface_get_arrays(surface)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
@@ -417,11 +509,21 @@ static func _panes(source: MeshInstance3D, surface: int) -> Array[Dictionary]:
 			normal = normal_basis*(authored[indices[t]]+authored[indices[t+1]]+authored[indices[t+2]])
 		if not groups.has(root): groups[root] = {"triangles":[],"box":AABB(a,Vector3.ZERO)}
 		var group: Dictionary = groups[root]
-		group.triangles.append([a,b,c,normal.normalized()])
+		if bake:
+			if not group.has("source_triangles"): group.source_triangles = PackedVector3Array()
+			var raw_normal := Vector3.INF
+			if not authored.is_empty(): raw_normal = authored[indices[t]]+authored[indices[t+1]]+authored[indices[t+2]]
+			var packed: PackedVector3Array = group.source_triangles
+			packed.append_array([vertices[indices[t]],vertices[indices[t+1]],vertices[indices[t+2]],raw_normal])
+			group.source_triangles = packed
+		else:
+			group.triangles.append([a,b,c,normal.normalized()])
 		group.box = group.box.expand(a).expand(b).expand(c)
 	var out: Array[Dictionary] = []
 	for group: Dictionary in groups.values():
-		out.append({"triangles":group.triangles,"center":group.box.get_center(),"size":group.box.size})
+		var pane := {"triangles":group.triangles,"center":group.box.get_center(),"size":group.box.size}
+		if bake: pane.source_triangles = group.source_triangles
+		out.append(pane)
 	return out
 
 static func _root(parent: Array[int], x: int) -> int:
