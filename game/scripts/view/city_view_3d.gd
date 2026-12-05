@@ -6,6 +6,8 @@
 class_name CityView3D
 extends CanvasLayer
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 signal view_changed
 ## The player moved the camera themselves (drag, keys, scroll or a pan gesture).
 signal camera_moved_by_player
@@ -143,6 +145,8 @@ var _labels: Control
 var _label_nodes: Dictionary = {}
 var _has_rendered := false
 var _refresh_queued := false
+var _loading_refresh := false
+var _loading_cover := false
 var _cursor_signature := 0
 var _cursor_cells: Array = []
 var _cursor_valid := true
@@ -396,7 +400,7 @@ func set_active(value: bool) -> void:
 	_panning = false
 	if viewport == null:
 		return
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	_sync_viewport_updates()
 	if active:
 		refresh()
 		_update_camera()
@@ -422,24 +426,61 @@ func _deferred_refresh() -> void:
 
 ## Rebuild only when visible city geometry or signage changes.
 func refresh(force_full: bool = false) -> void:
+	if _loading_refresh: return
+	var rebuild := _refresh_geometry
+	rebuild.call(force_full, null)
+
+
+## Combine initial city binding and activation into one refresh behind the cover.
+func defer_refresh_for_loading() -> void:
+	_loading_refresh = true
+
+
+## Keep the covered 3D scene from competing with the loading interface.
+func set_loading_cover(covered: bool) -> void:
+	_loading_cover = covered
+	_sync_viewport_updates()
+
+
+## Publish the new geometry before the cover closes.
+func finish_loading_refresh(show_phase: Callable) -> void:
+	if not _loading_refresh: return
+	if active:
+		var budget := LoadBudget.new(get_tree(), show_phase)
+		await budget.next_frame()
+		await _refresh_geometry(false, budget)
+	_loading_refresh = false
+
+
+func _sync_viewport_updates() -> void:
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active and not _loading_cover else SubViewport.UPDATE_DISABLED
+
+
+func _refresh_geometry(force_full: bool, budget: LoadBudget) -> void:
 	if city == null or world == null:
 		return
 	# Utility markers read live service flags independently of geometry.
 	feedback.sync_power()
 	refresh_analytics()
-	var started := Time.get_ticks_usec()
-	# One read-only ground sampling scope covers change detection, water styling
-	# and every geometry owner below; it ends before any public callback.
-	var ground_sampling := CityGeometry3D.begin_ground_sampling(city)
+	var work_clock := Time.get_ticks_usec if budget == null else budget.work_clock_usec
+	var started: int = work_clock.call()
+	# Park the ground cache during pauses so another scene owner can sample.
+	var ground_sampling: Dictionary = {}
+	if budget != null:
+		await budget.stage("Shaping terrain")
+		budget.begin_ground(city)
+	else:
+		ground_sampling = CityGeometry3D.begin_ground_sampling(city)
 	var full := force_full or not _has_rendered
 	var regions := _changed_regions(full)
 	if _sign_state != city.signs:
 		_sign_state = city.signs.duplicate(true)
 		_update_labels()
 	if regions.is_empty() and _lot_regions.is_empty():
-		CityGeometry3D.end_ground_sampling(ground_sampling)
+		if budget != null: budget.end_ground()
+		else: CityGeometry3D.end_ground_sampling(ground_sampling)
 		refresh_statistics = {"terrain_chunks": 0, "network_chunks": 0, "lots": 0,
-			"microseconds": Time.get_ticks_usec()-started}
+			"microseconds": int(work_clock.call())-started}
 		return
 	_has_rendered = true
 	water_style.update_city(city)
@@ -455,29 +496,43 @@ func refresh(force_full: bool = false) -> void:
 		_traversal_chunks.resize((City.WIDTH / CHUNK_SIZE) * (City.HEIGHT / CHUNK_SIZE))
 	# Replacing the array leaves snapshots already handed out unchanged.
 	_traversal_chunks = _traversal_chunks.duplicate()
-	var terrain_started := Time.get_ticks_usec()
+	var terrain_started: int = work_clock.call()
 	for region: Rect2i in _terrain_rebuild_regions:
+		if budget != null and budget.due(): await budget.next_frame()
 		_replace_terrain_chunk(region)
 	var recolored := 0
 	for origin: Vector2i in _terrain_recolor_cells:
 		if full or _terrain_dirty_chunks.has(origin): continue
+		if budget != null and budget.due(): await budget.next_frame()
 		recolored += 1
 		_recolor_terrain_chunk(origin, _terrain_recolor_cells[origin].keys())
-	var terrain_us := Time.get_ticks_usec()-terrain_started
-	var lots_started := Time.get_ticks_usec()
-	var lot_regions := buildings.update_regions(city, catalog, _lot_regions, [] if full else _previous_geometry_state, _geometry_state)
+	var terrain_us := int(work_clock.call())-terrain_started
+	var lots_started: int = work_clock.call()
+	var previous := [] if full else _previous_geometry_state
+	var lot_regions: Array[Rect2i]
+	if budget != null:
+		await budget.stage("Placing buildings and landmarks")
+		lot_regions = await buildings.update_regions_during_loading(city, catalog, _lot_regions, previous, _geometry_state, budget)
+	else:
+		lot_regions = buildings.update_regions(city, catalog, _lot_regions, previous, _geometry_state)
 	# Farm changes flushed here join this refresh's single batch pass and
 	# geometry signal instead of re-entering the deferred change handler.
 	_refresh_agriculture_regions.clear()
 	_refreshing_agriculture = true
 	agriculture.update_regions(_lot_regions)
 	_refreshing_agriculture = false
-	var lots_us := Time.get_ticks_usec()-lots_started
-	var networks_started := Time.get_ticks_usec()
-	var network_regions := networks.update_regions(city, regions, CHUNK_SIZE)
-	var networks_us := Time.get_ticks_usec()-networks_started
+	var lots_us := int(work_clock.call())-lots_started
+	var networks_started: int = work_clock.call()
+	var network_regions: Array[Rect2i]
+	if budget != null:
+		await budget.stage("Building streets and utilities")
+		network_regions = await networks.update_regions_during_loading(city, regions, CHUNK_SIZE, budget)
+	else:
+		network_regions = networks.update_regions(city, regions, CHUNK_SIZE)
+	var networks_us := int(work_clock.call())-networks_started
 	# End the read-only scope before visibility/camera/public signal callbacks.
-	CityGeometry3D.end_ground_sampling(ground_sampling)
+	if budget != null: budget.end_ground()
+	else: CityGeometry3D.end_ground_sampling(ground_sampling)
 	if full or not network_regions.is_empty():
 		_traversal_networks = {}
 		_traversal_networks_ready = false
@@ -490,19 +545,22 @@ func refresh(force_full: bool = false) -> void:
 	batch_regions.append_array(lot_regions)
 	batch_regions.append_array(_refresh_agriculture_regions)
 	_refresh_agriculture_regions.clear()
-	var batches_started := Time.get_ticks_usec()
-	if full:
+	var batches_started: int = work_clock.call()
+	if budget != null: await budget.stage("Preparing the 3D view")
+	if full and budget != null:
+		await mesh_batches.rebuild_during_loading([buildings, agriculture, networks], budget)
+	elif full:
 		mesh_batches.rebuild([buildings, agriculture, networks])
 	else:
 		mesh_batches.update_regions([buildings, agriculture, networks], batch_regions)
-	var batches_us := Time.get_ticks_usec()-batches_started
+	var batches_us := int(work_clock.call())-batches_started
 	_apply_ground_occlusion()
 	_apply_analytics_visibility()
 	_update_notice()
 	_update_camera()
 	refresh_statistics = {"terrain_chunks": regions.size(), "network_chunks": network_regions.size(),
 		"terrain_rebuilt_chunks": _terrain_rebuild_regions.size(), "terrain_recolored_chunks": recolored,
-		"lots": buildings.last_updated_lots, "retained_lots": buildings.last_retained_lots, "microseconds": Time.get_ticks_usec()-started,
+		"lots": buildings.last_updated_lots, "retained_lots": buildings.last_retained_lots, "microseconds": int(work_clock.call())-started,
 		"terrain_us": terrain_us, "lots_us": lots_us, "networks_us": networks_us, "batches_us": batches_us}
 	_geometry_revision += 1
 	# An unchanged preview re-reads the rebuilt ground heights.
@@ -843,6 +901,14 @@ func traversal_snapshot() -> Dictionary:
 	return {"city": city, "chunks": _traversal_chunks, "networks": _traversal_networks, "revision": _geometry_revision}
 
 
+## Resolve detached network geometry before creating the Explore bodies.
+func traversal_snapshot_during_loading(budget: LoadBudget) -> Dictionary:
+	if not _traversal_networks_ready and networks != null and _has_rendered:
+		_traversal_networks = await networks.physical_data_during_loading(budget)
+		_traversal_networks_ready = true
+	return traversal_snapshot()
+
+
 ## True when the rendered geometry matches the bound city's current data.
 func is_geometry_current() -> bool:
 	return city != null and _has_rendered and _geometry_state == _geometry_inputs(city)
@@ -874,6 +940,22 @@ func set_exploration_camera(value: Camera3D) -> void:
 	if not is_instance_valid(value):
 		return
 	if street_signage != null: street_signage.set_explore_active(true)
+	_set_exploration_camera(value, true)
+
+
+## Prepare the street signs and the close-up regions before the first frame.
+func set_exploration_camera_during_loading(value: Camera3D, budget: LoadBudget) -> void:
+	if not is_instance_valid(value): return
+	if street_signage != null:
+		await budget.stage("Installing street signs")
+		await street_signage.prepare_for_explore(budget)
+	_set_exploration_camera(value, false)
+	await budget.stage("Preparing the street-level view")
+	while local_batches != null and not local_batches.is_complete():
+		await budget.next_frame()
+
+
+func _set_exploration_camera(value: Camera3D, finish_batches: bool) -> void:
 	# The perspective camera owns its background. Keep the aerial environment
 	# and the established material/interior lighting independent of the sky.
 	value.environment = _environment.duplicate() as Environment
@@ -886,7 +968,7 @@ func set_exploration_camera(value: Camera3D) -> void:
 	# from its first frame.
 	if local_batches != null:
 		_update_explore_layout()
-		local_batches.ensure_built()
+		if finish_batches: local_batches.ensure_built()
 	aerial_controls_enabled = false
 	_panning = false
 	clear_cursor()
@@ -1216,6 +1298,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _loading_cover: return
 	if is_instance_valid(_exploration_camera): _update_explore_layout()
 	if active:
 		water_style.advance(delta)

@@ -11,6 +11,8 @@
 class_name ExploreModeSwitch
 extends RefCounted
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 ## The simulation hold Explore keeps from entry until return.
 const HOLD := &"explore"
 
@@ -81,17 +83,21 @@ func _start(at_house: bool, loading: bool) -> bool:
 	var city := _host.sim.city
 	var token := _choice_token
 	if loading:
-		_host.run_loading("Preparing Explore…","Preparing walking paths, vehicles and station interiors.",_enter_current.bind(city,token,at_house))
+		_host.run_loading("Preparing Explore…","Preparing walking paths, vehicles and station interiors.",_enter_during_loading.bind(city,token,at_house))
 		return true
-	return _enter_current(city,token,at_house)
+	var enter_current := _enter_current
+	return enter_current.call(city, token, at_house, null)
+
+
+func _enter_during_loading(city: City, token: int, at_house: bool) -> bool:
+	var budget := LoadBudget.new(_host.get_tree(), _host.loading_screen.set_phase)
+	return await _enter_current(city, token, at_house, budget)
+
 
 ## Loading yields before its work runs. Revalidate on the far side of that
 ## yield, so replacing/closing a city or disposing the switch cancels entry.
-func _enter_current(city: City, token: int, at_house: bool) -> bool:
+func _enter_current(city: City, token: int, at_house: bool, budget: LoadBudget) -> bool:
 	if token != _choice_token or city != _host.sim.city or _host.stage != GameHost.Stage.PLAY or _host.is_exploring(): return false
-	return _enter(at_house)
-
-func _enter(at_house: bool = false) -> bool:
 	var host := _host
 	var view := host.city_view_3d
 	var snapshot := {"center":view.center,"quarter_turn":view.quarter_turn,
@@ -102,7 +108,8 @@ func _enter(at_house: bool = false) -> bool:
 	host.exploration.modal_open = host.is_input_blocked
 	host.exploration.window_open = func() -> bool:
 		return is_instance_valid(host.window_manager) and host.window_manager.front() != null
-	if not host.exploration.enter(host.sim.city,view.center,at_house):
+	var entered := await host.exploration.enter_during_loading(city, view.center, at_house, budget) if budget != null else host.exploration.enter(city, view.center, at_house)
+	if not entered:
 		host.notices.show("Cannot Enter Explore Mode", "Explore mode requires a safe outdoor road. Build a road with clear space and try again.")
 		return false
 	# A Build window (Budget, Graphs, Options…) would sit over the walk with

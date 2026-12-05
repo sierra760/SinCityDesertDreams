@@ -7,6 +7,8 @@
 ## animated and manually distance-faded visuals are left as they are.
 extends Node3D
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const DEFAULT_CHUNK_SIZE := 32
 ## Ordinary batches pick a level of detail as a lone model a quarter as far
 ## away would. A batch picks one level for all its rows from its bounds, which
@@ -148,6 +150,16 @@ func _restore_sources() -> void:
 ## Call after all lot/world transforms are final. These roots must be static
 ## city geometry; a later geometry rebuild clears and rebuilds the batches.
 func rebuild(roots: Array[Node3D], chunk_size: int = DEFAULT_CHUNK_SIZE) -> Dictionary:
+	# With no budget the shared implementation completes synchronously.
+	var build := _rebuild
+	return build.call(roots, chunk_size, null)
+
+
+func rebuild_during_loading(roots: Array[Node3D], budget: LoadBudget) -> Dictionary:
+	return await _rebuild(roots, DEFAULT_CHUNK_SIZE, budget)
+
+
+func _rebuild(roots: Array[Node3D], chunk_size: int, budget: LoadBudget) -> Dictionary:
 	clear()
 	if not is_inside_tree() or chunk_size <= 0:
 		return statistics.duplicate()
@@ -166,8 +178,12 @@ func rebuild(roots: Array[Node3D], chunk_size: int = DEFAULT_CHUNK_SIZE) -> Dict
 			_join_members(inventory, dirty)
 			statistics.source_meshes += int(inventory.meshes)
 			statistics.eligible_meshes += inventory.members.size()
+			if budget != null and budget.due(): await budget.next_frame()
 	_mesh_material_support.clear()
-	_remake_groups(dirty)
+	if budget != null:
+		await _build_groups(dirty, budget)
+	else:
+		_remake_groups(dirty)
 	_finish_tracking()
 	_emit_layout()
 	return statistics.duplicate()
@@ -477,8 +493,14 @@ static func _sort_members(live: Array) -> void:
 
 
 func _remake_groups(dirty: Dictionary) -> void:
+	var build := _build_groups
+	build.call(dirty, null)
+
+
+func _build_groups(dirty: Dictionary, budget: LoadBudget) -> void:
 	var branch_indices: Dictionary = {}
 	for key: Array in dirty:
+		if budget != null and budget.due(): await budget.next_frame()
 		var previous: MultiMeshInstance3D = _batches.get(key)
 		var members: Dictionary = _groups.get(key, {})
 		var live: Array = []

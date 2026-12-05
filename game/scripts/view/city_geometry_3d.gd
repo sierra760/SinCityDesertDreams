@@ -108,10 +108,14 @@ static func is_sampling_ground(city: City) -> bool:
 	return _ground_sampling_city == city
 
 
-static func begin_ground_sampling(city: City) -> Dictionary:
-	var previous := {"city": _ground_sampling_city, "vertices": _ground_vertex_cache, "corners": _ground_corner_cache, "tunnels": _road_tunnel_cache,
+static func _ground_sampling_state() -> Dictionary:
+	return {"city": _ground_sampling_city, "vertices": _ground_vertex_cache, "corners": _ground_corner_cache, "tunnels": _road_tunnel_cache,
 		"water_flow": _water_flow_table, "water_corners": _water_corner_table, "water_heights": _water_height_table,
 		"water_vertices": _water_vertex_table, "water_planes": _water_plane_table}
+
+
+static func begin_ground_sampling(city: City) -> Dictionary:
+	var previous := _ground_sampling_state()
 	_road_tunnel_cache = {}
 	_ground_sampling_city = city
 	_ground_vertex_cache = {}
@@ -129,6 +133,17 @@ static func end_ground_sampling(previous: Dictionary) -> void:
 		_water_plane_cache_city = weakref(_ground_sampling_city)
 		_water_plane_cache_inputs = _standing_plane_inputs(_ground_sampling_city)
 		_water_plane_cache = _water_plane_table.duplicate()
+	_restore_ground_sampling(previous)
+
+
+## Park an open sampling scope while loading yields to other scene owners.
+static func swap_ground_sampling(state: Dictionary) -> Dictionary:
+	var previous := _ground_sampling_state()
+	_restore_ground_sampling(state)
+	return previous
+
+
+static func _restore_ground_sampling(previous: Dictionary) -> void:
 	_road_tunnel_cache = previous.tunnels
 	_ground_sampling_city = previous.city
 	_ground_vertex_cache = previous.vertices

@@ -321,7 +321,7 @@ func _build_dialogs() -> void:
 	modal_layer.add_child(new_city_dialog)
 	load_dialog = LoadDialog.new()
 	load_dialog.load_requested.connect(files.load_selected_path)
-	load_dialog.bundled_city_requested.connect(func(path: String) -> void: run_loading("Opening included city…",path.get_file().get_basename(),session.open_included_city.bind(path)))
+	load_dialog.bundled_city_requested.connect(func(path: String) -> void: run_loading("Opening included city…",path.get_file().get_basename(),session.load_during_loading.bind(path, CitySession.LoadSource.INCLUDED)))
 	load_dialog.share_requested.connect(files.request_city_share)
 	load_dialog.closed.connect(pop_modal)
 	load_dialog.browse_requested.connect(files.open_native_load_dialog)
@@ -467,9 +467,8 @@ func return_to_build() -> void:
 
 # ── Loading and the application lifecycle ───────────────────────────────
 
-## Run slow synchronous `work` behind the loading screen. Simulation
-## processing (not the saved speed) is held across the draw boundaries so
-## loading cannot consume city time.
+## Run `work` behind the loading screen, including operations that yield
+## between slices. Hold simulation processing without changing saved speed.
 func run_loading(title: String, detail: String, work: Callable) -> Variant:
 	if loading_screen.visible or not work.is_valid(): return null
 	var focused := get_viewport().gui_get_focus_owner()
@@ -480,11 +479,14 @@ func run_loading(title: String, detail: String, work: Callable) -> Variant:
 	interrupt_map_input()
 	if is_instance_valid(exploration): exploration.set_physics_process(false)
 	loading_screen.open(title,detail)
+	city_view_3d.set_loading_cover(true)
 	await loading_screen.presented_frame()
-	var result: Variant = work.call()
+	var result: Variant = await work.call()
+	await city_view_3d.finish_loading_refresh(loading_screen.set_phase)
 	# Explore normally captures the pointer immediately. Keep the loading
 	# surface in control until its final covered frame has been presented.
 	if is_exploring(): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	city_view_3d.set_loading_cover(false)
 	await loading_screen.presented_frame()
 	var restore_focus := get_viewport().gui_get_focus_owner() == loading_screen or get_viewport().gui_get_focus_owner() == null
 	loading_screen.close()

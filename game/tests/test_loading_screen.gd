@@ -25,10 +25,31 @@ func _screen() -> Control:
 	return host.get("loading_screen") as Control
 
 func _settle() -> void:
-	for frame in 30:
+	var deadline := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		if not _screen().visible: return
 	check(false,"loading transition finishes")
+
+func test_city_geometry_progresses_under_the_loading_screen() -> void:
+	var view := host.city_view_3d
+	var revision := view.geometry_revision()
+	var stages: Array[String] = []
+	host.run_loading("Opening included city…","La Presa",
+		host.session.load_during_loading.bind("res://assets/cities/La Presa.sc2d", CitySession.LoadSource.INCLUDED))
+	var deadline := Time.get_ticks_msec() + 30000
+	while _screen().visible and Time.get_ticks_msec() < deadline:
+		await process_frame
+		var phase := _screen().get_node_or_null("Content/Panel/Column/Phase") as Label
+		if phase != null and not phase.text.is_empty() and not stages.has(phase.text): stages.append(phase.text)
+		if host.sim.city != null:
+			check(not CityGeometry3D.is_sampling_ground(host.sim.city), "no ground-sampling scope leaks across frames")
+	check(not _screen().visible,"the city is revealed")
+	check(stages.has("Shaping terrain") and stages.has("Building streets and utilities"),
+		"the screen presents real work stages on separate frames")
+	check_eq(view.geometry_revision(),revision+1,"only the finished geometry is published")
+	check(view.is_geometry_current(),"the visible city is complete")
+	check_eq(host.sim.speed,GameClock.Speed.PAUSED)
 
 func _play() -> void:
 	host.begin_city(flat_city(),{},4242,CityStats.new())
@@ -98,6 +119,23 @@ func test_failed_load_dismisses_loading_and_retains_error_and_city() -> void:
 	check_eq(host.modal_depth,0)
 	check(not host.is_input_blocked())
 
+func test_load_checks_authorization_after_yielding() -> void:
+	await _play()
+	var previous := host.sim.city
+	check_eq(SaveFormat.save(SAVE, flat_city(12345), host.sim.snapshot()), OK)
+	var state := {"authorized":true}
+	var guard := func() -> bool: return state.authorized
+	host.run_loading("Loading city…","",host.session.load_during_loading.bind(SAVE, CitySession.LoadSource.PERSONAL, guard))
+	var phase := _screen().get_node("Content/Panel/Column/Phase") as Label
+	var deadline := Time.get_ticks_msec() + 30000
+	while _screen().visible and phase.text != "Restoring the city simulation" and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check_eq(phase.text, "Restoring the city simulation")
+	state.authorized = false
+	await _settle()
+	check_eq(host.sim.city, previous,"authorization can be revoked before the city is installed")
+	check(not host.notice_dialog.is_open() and not host.is_input_blocked())
+
 func test_explore_menu_defers_entry_and_preserves_build_return() -> void:
 	await _play()
 	host.select_tool(Tools.Kind.ROAD)
@@ -156,10 +194,21 @@ func test_screen_fits_compact_and_high_density_display() -> void:
 		root.size = dimensions
 		host.display_layout.refresh_with_metrics(dimensions,2.0 if dimensions.x > 640 else 1.0)
 		host.run_loading("Importing classic city…","Preparing the city and its 3D view.",func():
-			var panel: Control = _screen().get_node("Center/Panel")
+			var panel: Control = _screen().get_node("Content/Panel")
 			check(host.display_layout.logical_rect().encloses(panel.get_global_rect()),"loading content fits display")
 			check_eq(_screen().size,host.display_layout.logical_rect().size,"screen covers whole logical canvas"))
 		await _settle()
+
+func test_screen_fits_phone_safe_area_with_keyboard() -> void:
+	root.size = Vector2i(390,400)
+	host.display_layout.refresh_with_mobile_metrics(root.size,1.0,Rect2i(10,20,370,365),160,"iOS")
+	host.run_loading("Importing a classic city with a very long name…","A very long city filename.".repeat(10),func():
+		host.loading_screen.set_phase("Building streets and utilities")
+		await process_frame
+		await process_frame
+		var panel: Control = _screen().get_node("Content/Panel")
+		check(host.display_layout.logical_rect().encloses(panel.get_global_rect()),"loading content fits the safe area above the keyboard"))
+	await _settle()
 
 func test_native_pickers_cover_import_and_load_failures_and_balance_modals() -> void:
 	await _play()

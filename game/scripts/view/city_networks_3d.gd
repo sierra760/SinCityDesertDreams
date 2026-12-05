@@ -6,6 +6,9 @@
 class_name CityNetworks3D
 extends Node3D
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+const NativePhysics := preload("res://scripts/view/city_network_physics_native.gd")
+
 ## Tile units, shared with the Explore tunnel track and 16 m-scale carriages.
 const RAIL_HALF_GAUGE := .065
 const RAIL_HEAD_WIDTH := .011
@@ -257,6 +260,11 @@ func rebuild(city: City) -> void:
 
 
 func _build_region(city: City, region: Rect2i, previous: CityNetworks3D = null, changed_cells: Dictionary = {}) -> void:
+	var build := _emit_region
+	build.call(city, region, previous, changed_cells, null)
+
+
+func _emit_region(city: City, region: Rect2i, previous: CityNetworks3D, changed_cells: Dictionary, budget: LoadBudget) -> void:
 	var drawn_blocks: Dictionary = {}
 	var reuse := previous != null and previous._span_index.size() == region.get_area()
 	_span_index = PackedInt32Array()
@@ -269,6 +277,7 @@ func _build_region(city: City, region: Rect2i, previous: CityNetworks3D = null, 
 	var affected := _affected_cells(changed_cells) if reuse else {}
 	var codes := city.building.data
 	for y: int in range(region.position.y, region.end.y):
+		if budget != null and budget.due(): await budget.next_frame()
 		for x: int in range(region.position.x, region.end.x):
 			var cell := Vector2i(x, y)
 			# Empty ground and developed lots without a bore emit nothing and
@@ -478,6 +487,16 @@ func _update_tunnel_light() -> void:
 ## Compare whole-span profiles before region work: a distant bank can change
 ## every bridge deck/cable along that span, even across several chunks.
 func update_regions(city: City, requested: Array[Rect2i], chunk_size: int = 16) -> Array[Rect2i]:
+	# With no budget the shared implementation completes synchronously.
+	var update := _update_regions
+	return update.call(city, requested, chunk_size, null)
+
+
+func update_regions_during_loading(city: City, requested: Array[Rect2i], chunk_size: int, budget: LoadBudget) -> Array[Rect2i]:
+	return await _update_regions(city, requested, chunk_size, budget)
+
+
+func _update_regions(city: City, requested: Array[Rect2i], chunk_size: int, budget: LoadBudget) -> Array[Rect2i]:
 	var next_profile_state := _profile_inputs(city)
 	_vegetation = VegetationZones.resolve(city)
 	_vegetation_levels = VegetationZones.level_table(_vegetation)
@@ -586,7 +605,11 @@ func update_regions(city: City, requested: Array[Rect2i], chunk_size: int = 16) 
 		region_layer._built_generation = _profile_generation
 		var changed_cells: Dictionary = {}
 		if previous != null: changed_cells = _changed_input_cells(dirty[origin], previous_inputs[origin], region_inputs)
-		region_layer._build_region(city, dirty[origin], previous, changed_cells)
+		if budget != null and previous == null:
+			await region_layer._emit_region(city, dirty[origin], null, changed_cells, budget)
+		else:
+			# Cell reuse reads the old region until it is freed at frame end.
+			region_layer._build_region(city, dirty[origin], previous, changed_cells)
 		_regions[origin] = region_layer
 		for size: Vector3 in region_layer._box_sizes_used:
 			_box_mesh_users[size] = int(_box_mesh_users.get(size, 0)) + 1
@@ -597,6 +620,7 @@ func update_regions(city: City, requested: Array[Rect2i], chunk_size: int = 16) 
 			else:
 				_box_mesh_users.erase(size)
 				_box_meshes.erase(size)
+		if budget != null and budget.due(): await budget.next_frame()
 	for origin: Vector2i in dirty: _physical_dirty[origin] = true
 	# Resolve physical surfaces globally to cancel shared deck boundaries. Region
 	# splitting must never introduce an invisible wall at a chunk boundary.
@@ -2547,8 +2571,16 @@ func _portal_strip(cell: Vector2i, profile: Dictionary, start: float, end: float
 ## Extraction is independent of mesh nodes, visibility and render batching.
 ## Callers receive detached snapshots; mutating them does not affect this layer.
 func physical_data() -> Dictionary:
-	if _physical_cache.is_empty():
-		_resolve_physical()
+	if _physical_cache.is_empty(): _resolve_physical()
+	return _copy_physical_data()
+
+
+func physical_data_during_loading(budget: LoadBudget) -> Dictionary:
+	if _physical_cache.is_empty(): await _resolve_physical_during_loading(budget)
+	return _copy_physical_data()
+
+
+func _copy_physical_data() -> Dictionary:
 	var result := _physical_cache.duplicate(true)
 	result["road_tunnels"] = _road_tunnels.duplicate(true)
 	return result
@@ -2602,6 +2634,18 @@ func _physical_patch_record(index: int) -> Dictionary:
 ## Asphalt owns its footprint, shoulder owns only its exposed strips, and verge
 ## fills the remainder. This also removes the overlapping rectangles of junctions.
 func _resolve_physical() -> void:
+	_physical_cache = _physical_work().call()
+	if not _regions.is_empty() and incremental_physics: _physical_dirty = {}
+
+
+func _resolve_physical_during_loading(budget: LoadBudget) -> void:
+	# Any extension registration belongs on the main thread.
+	NativePhysics.available()
+	_physical_cache = await budget.background(_physical_work())
+	if not _regions.is_empty() and incremental_physics: _physical_dirty = {}
+
+
+func _physical_work() -> Callable:
 	if not _regions.is_empty() and incremental_physics:
 		# Region layers re-resolve only what their changes can reach; the result
 		# is byte-identical to the full resolution below.
@@ -2613,13 +2657,14 @@ func _resolve_physical() -> void:
 		for origin: Vector2i in origins:
 			var part: CityNetworks3D = _regions[origin]
 			parts.append([part._physical_cells, part._physical_groups, part._physical_roles, part._physical_depths, part._physical_triangles, part._physical_obstacles])
-		var resolved: Array = _physics_incremental.resolve(origins, parts, [_physical_cells, _physical_groups, _physical_roles, _physical_depths, _physical_triangles, _physical_obstacles], _physical_dirty)
-		_physical_dirty = {}
-		_physical_cache = {"physical_floor_faces": resolved[0], "physical_obstacle_faces": resolved[1], "physical_boxes": _physical_boxes.duplicate(true)}
-		return
-	# The dispatcher runs the native kernel where it is available and the
-	# GDScript resolver elsewhere; both produce the same surfaces.
-	_physical_cache = preload("res://scripts/view/city_network_physics_native.gd").resolve_packed(_physical_cells, _physical_groups, _physical_roles, _physical_depths, _physical_triangles, _physical_boxes, _physical_obstacles)
+		var resolver := _physics_incremental
+		var aggregate := [_physical_cells, _physical_groups, _physical_roles, _physical_depths, _physical_triangles, _physical_obstacles]
+		var dirty := _physical_dirty
+		var boxes := _physical_boxes
+		return func() -> Dictionary:
+			var resolved: Array = resolver.resolve(origins, parts, aggregate, dirty)
+			return {"physical_floor_faces": resolved[0], "physical_obstacle_faces": resolved[1], "physical_boxes": boxes.duplicate(true)}
+	return NativePhysics.resolve_packed.bind(_physical_cells, _physical_groups, _physical_roles, _physical_depths, _physical_triangles, _physical_boxes, _physical_obstacles)
 
 
 ## Everything the bridge, approach, highway and tunnel profiles read: network

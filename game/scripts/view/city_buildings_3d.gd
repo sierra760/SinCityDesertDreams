@@ -6,6 +6,8 @@
 class_name CityBuildings3D
 extends Node3D
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const QUERY_LAYER := 2
 const MIN_MARINA_SCALE := 0.45
 const RegionIndex := preload("res://scripts/view/city_region_index_2d.gd")
@@ -165,6 +167,16 @@ func rebuild(city: City, catalog: CityModelCatalog = null) -> void:
 ## after this change. A touched ordinary lot whose own inputs are identical in
 ## both keeps its model, bodies and batch membership.
 func update_regions(city: City, catalog: CityModelCatalog, regions: Array[Rect2i], previous: Array = [], current: Array = []) -> Array[Rect2i]:
+	# With no budget the shared implementation completes synchronously.
+	var update := _update_regions
+	return update.call(city, catalog, regions, previous, current, null)
+
+
+func update_regions_during_loading(city: City, catalog: CityModelCatalog, regions: Array[Rect2i], previous: Array, current: Array, budget: LoadBudget) -> Array[Rect2i]:
+	return await _update_regions(city, catalog, regions, previous, current, budget)
+
+
+func _update_regions(city: City, catalog: CityModelCatalog, regions: Array[Rect2i], previous: Array, current: Array, budget: LoadBudget) -> Array[Rect2i]:
 	last_updated_lots = 0
 	last_retained_lots = 0
 	var affected: Array[Rect2i] = []
@@ -201,6 +213,7 @@ func update_regions(city: City, catalog: CityModelCatalog, regions: Array[Rect2i
 		if kept.has(_record_key(record, _lot_zone(city, record))): continue
 		affected.append(record.footprint)
 		_add_record(city, catalog, record)
+		if budget != null and budget.due(): await budget.next_frame()
 	return affected
 
 
