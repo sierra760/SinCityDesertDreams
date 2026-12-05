@@ -5,6 +5,72 @@
 ## Incidents must remain distinct from ordinary traffic in the actual 3D path.
 extends "res://tests/exploration/async_test_case.gd"
 
+func test_crash_plane_uses_the_traffic_mesh_and_flies_to_the_impact_tile() -> void:
+	var city := flat_city()
+	var sim := make_simulation(city)
+	var disasters := sim.get_system(&"disasters") as DisasterSystem
+	disasters.load({"active": {"kind": "plane_crash", "x": 40, "y": 40, "remaining": 8, "wrecked": 0, "burned": 0},
+		"entities": [{"kind": "plane", "x": 32, "y": 40, "tx": 40, "ty": 40, "frame": 2, "heading": 2}]})
+	var source := CityEntityRecords.new()
+	source.simulation = sim
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(city)
+	feedback.day_seconds = 0.08
+	feedback.sync_records(source.gather())
+	var impacts: Array[int] = []
+	feedback.plane_impacted.connect(func() -> void: impacts.append(1))
+	var start := feedback.moving_incident_point()
+	var surface := CityGeometry3D.surface_height(city, Vector2i(40, 40))
+	check_gt(start.y, surface + 1.0, "the aircraft starts in the air")
+	var aircraft: Node3D = feedback.disaster_visuals.get_child(0)
+	var shared_mesh := CityTrafficCatalog.mesh_for(&"plane")
+	check(aircraft.find_children("*", "MeshInstance3D", true, false).any(
+		func(part: MeshInstance3D) -> bool: return part.mesh == shared_mesh), "the crash uses the regular traffic aircraft mesh and materials")
+	check(aircraft.find_children("*", "AnimationPlayer", true, false).is_empty(), "the nose and bank are driven by the flight, with no repeating fall animation")
+	feedback.advance_disasters(0.0)
+	check_eq(feedback.moving_incident_point(), start, "pausing holds the crash approach")
+
+	sim.advance_day()
+	feedback.sync_records(source.gather())
+	check_eq(feedback.moving_incident_point(), start, "a fast simulation step keeps the rendered plane for the final descent")
+	feedback.advance_disasters(0.15)
+	var approach := feedback.moving_incident_point()
+	check(approach.x > start.x and approach.x < 40.5, "the plane visibly flies forward before impact")
+	check(approach.y < start.y and approach.y > surface, "the plane descends in the air")
+	check((-aircraft.basis.z).y < -0.05 and absf(aircraft.basis.x.y) > 0.03, "the plane banks and pitches nose-down")
+	check(impacts.is_empty(), "impact sound waits for the visible aircraft to reach the site")
+	feedback.advance_disasters(0.35)
+	var impact := feedback.moving_incident_point()
+	check(impact.distance_to(Vector3(40.5, surface, 40.5)) < 0.01, "the camera follows through contact with the simulated crash site")
+	check_eq(impacts.size(), 1, "the visual impact triggers exactly once")
+	var plume := aircraft.get_node_or_null("ImpactPlume") as CPUParticles3D
+	check(plume != null and plume.emitting and plume.global_position.distance_to(impact) < 0.25, "the impact raises a plume from the crash site")
+	feedback.advance_disasters(1.0)
+	check_eq(feedback.moving_incident_point(), Vector3.INF, "the crash effect clears after impact")
+	check_eq(impacts.size(), 1, "clearing the effect does not replay the impact")
+	feedback.free()
+	sim.free()
+	await process_frame
+
+
+func test_crash_started_and_finished_in_one_batch_can_still_be_seen() -> void:
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(flat_city())
+	feedback.day_seconds = GameClock.SECONDS_PER_DAY[GameClock.Speed.FASTEST]
+	feedback.begin_crash_plane(Vector2(0, 40), Vector2i(0, 40))
+	feedback.sync_records([])
+	var start := feedback.moving_incident_point()
+	feedback.advance_disasters(1.0 / 60.0)
+	var in_flight := feedback.moving_incident_point()
+	check(in_flight.is_finite() and in_flight.x < start.x, "a crash on its entry tile still has a visible approach")
+	feedback.bind_city(flat_city())
+	check_eq(feedback.moving_incident_point(), Vector3.INF, "loading a different city removes the pending crash")
+	feedback.free()
+	await process_frame
+
+
 func test_riots_are_published_and_disaster_planes_keep_their_owner() -> void:
 	var city := flat_city()
 	city.building.put(40, 40, Buildings.ROAD_FIRST)
@@ -21,7 +87,9 @@ func test_riots_are_published_and_disaster_planes_keep_their_owner() -> void:
 		"entities": [{"kind": "plane", "x": 15, "y": 20, "frame": 1, "heading": 2}]})
 	var planes := source.gather().filter(func(r: Dictionary) -> bool: return r.kind == &"plane")
 	check_eq(planes.size(), 1)
-	if not planes.is_empty(): check_eq(planes[0].get("source", &""), &"disasters", "crash plane bypasses ordinary traffic filtering")
+	if not planes.is_empty():
+		check_eq(planes[0].get("source", &""), &"disasters", "crash plane bypasses ordinary traffic filtering")
+		check_eq(planes[0].get("crash_site"), Vector2i(40, 40), "a restored plane can use the active incident's target")
 	sim._ctx.systems.clear()
 	sim.systems.clear()
 	sim.free()
@@ -87,7 +155,7 @@ func test_plane_and_monster_face_their_clockwise_simulation_heading() -> void:
 	await process_frame
 
 func test_disaster_assets_are_imported_editable_model_exports() -> void:
-	for kind: StringName in [&"tornado", &"monster", &"hurricane", &"beam", &"riot", &"plane", &"fire"]:
+	for kind: StringName in [&"tornado", &"monster", &"hurricane", &"beam", &"riot", &"fire"]:
 		var path := "res://assets/desert-dreams-disasters/%s.glb" % kind
 		check(ResourceLoader.exists(path), "authored Blender export exists: " + String(kind))
 		var visual := CityDisasterVisual3D.new()

@@ -263,6 +263,7 @@ func _ready() -> void:
 	add_child(audio)
 	audio.apply_preferences(preferences)
 	audio.bind(self)
+	city_view_3d.feedback.plane_impacted.connect(func() -> void: audio.play(&"explosion"))
 	exploration.audio = audio
 	menu_bar.popup_opened.connect(exploration.suspend)
 	get_window().focus_exited.connect(exploration.suspend)
@@ -1523,6 +1524,8 @@ func _on_disaster_started(kind: StringName, center: Vector2i) -> void:
 		# A moving disaster may start away from where it is headed: open on it.
 		var disasters := sim.get_system(&"disasters") as DisasterSystem
 		var live := disasters.emergency_target() if follow_disaster and disasters != null else Vector2i(-1, -1)
+		if kind == &"plane_crash" and live.x >= 0 and city_view_3d.feedback != null:
+			city_view_3d.feedback.begin_crash_plane(Vector2(live), center)
 		city_view_3d.set_center_cell(live if live.x >= 0 else center)
 	refresh_toolbar()
 

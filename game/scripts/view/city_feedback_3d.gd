@@ -6,12 +6,17 @@
 class_name CityFeedback3D
 extends Node3D
 
+const CrashPlane := preload("res://scripts/view/crash_plane_3d.gd")
+
+signal plane_impacted
+
 var city: City
 var catalog: CityModelCatalog
 var markers: Node3D
 var power_markers: Node3D
 var traffic: MultiMeshInstance3D
 var disaster_visuals: Node3D
+var _crash_plane: CrashPlane
 var _disaster_nodes: Dictionary = {}
 ## Per-visual glide between the simulation's daily positions:
 ## key -> {from, to, t, h_from, h_to, yaw}.
@@ -90,6 +95,7 @@ func clear() -> void:
 			child.queue_free()
 	if traffic != null:
 		traffic.multimesh = null
+	_clear_crash_plane()
 	_sync_disasters([])
 
 
@@ -230,6 +236,7 @@ func sync_records(records: Array) -> void:
 	var incidents: Array[Dictionary] = []
 	var fires: Array[Vector2i] = []
 	var crews: Dictionary = {}
+	var has_crash_plane := false
 	for raw: Variant in records:
 		var record := CityEntityRecords.normalize(raw, &"car")
 		if record.is_empty():
@@ -237,7 +244,14 @@ func sync_records(records: Array) -> void:
 		var position: Vector2 = record.pos
 		if not position.is_finite() or city == null or not city.in_bounds(int(position.x), int(position.y)):
 			continue
-		if CityDisasterVisual3D.KINDS.has(record.kind) or (record.kind == &"plane" and record.get("source", &"") == &"disasters"):
+		var is_crash: bool = record.kind == &"plane" and record.get("source", &"") == &"disasters"
+		var crash_site: Vector2i = record.get("crash_site", Vector2i(-1, -1))
+		if is_crash and city.in_bounds(crash_site.x, crash_site.y):
+			if _crash_plane == null or _crash_plane.crash_site != crash_site:
+				begin_crash_plane(position, crash_site)
+			if _crash_plane != null: _crash_plane.follow_record(position)
+			has_crash_plane = true
+		elif CityDisasterVisual3D.KINDS.has(record.kind) or is_crash:
 			incidents.append(record)
 		elif record.kind == &"fire":
 			fires.append(Vector2i(position))
@@ -245,8 +259,28 @@ func sync_records(records: Array) -> void:
 			crews[Vector2i(position)] = true
 		else:
 			vehicles.append(record)
+	if not has_crash_plane and _crash_plane != null: _crash_plane.finish_approach()
 	_sync_disasters(incidents)
 	sync_runtime(vehicles, {"fires": fires}, crews)
+
+
+## Start from the incident notice as well as from saved snapshots. An unpaced
+## simulation frame can otherwise start and finish a nearby crash in one batch.
+func begin_crash_plane(entry: Vector2, crash_site: Vector2i) -> void:
+	if disaster_visuals == null or city == null or not city.in_bounds(crash_site.x, crash_site.y): return
+	_clear_crash_plane()
+	_crash_plane = CrashPlane.new()
+	_crash_plane.name = "CrashPlane"
+	_crash_plane.impacted.connect(func() -> void: plane_impacted.emit())
+	disaster_visuals.add_child(_crash_plane)
+	_crash_plane.begin(city, entry, crash_site)
+
+
+func _clear_crash_plane() -> void:
+	if _crash_plane == null: return
+	disaster_visuals.remove_child(_crash_plane)
+	_crash_plane.queue_free()
+	_crash_plane = null
 
 
 func _sync_disasters(records: Array) -> void:
@@ -304,6 +338,8 @@ func advance_disasters(delta: float) -> void:
 	if not is_finite(delta) or delta < 0.0:
 		return
 	var span := maxf(day_seconds, 0.01)
+	if _crash_plane != null and not _crash_plane.advance(delta, span):
+		_clear_crash_plane()
 	for key: String in _disaster_nodes:
 		var visual: CityDisasterVisual3D = _disaster_nodes[key]
 		var motion: Dictionary = _disaster_motion[key]
@@ -324,6 +360,7 @@ func advance_disasters(delta: float) -> void:
 ## Where the first moving incident (the tornado, Tsawhawbitts, the hurricane's
 ## eye, a falling plane or a stray beam) is drawn now, or INF when there is none.
 func moving_incident_point() -> Vector3:
+	if _crash_plane != null: return _crash_plane.position
 	for key: String in _disaster_nodes:
 		var visual: CityDisasterVisual3D = _disaster_nodes[key]
 		if visual.kind in MOVING_INCIDENTS:
