@@ -8,6 +8,8 @@
 class_name StreetTopology
 extends RefCounted
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const Tunnels := preload("res://scripts/view/city_road_tunnels_3d.gd")
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 ## Process-local selection tokens, unrelated to saved street IDs or city RNG.
@@ -130,6 +132,15 @@ func flood_free(city: City) -> City:
 ## Returns whether the City binding, links, ramp terminals, or departures changed.
 ## Same-City geometry alone preserves selection tokens; points always refresh.
 func rebuild(city: City) -> bool:
+	var project := _rebuild
+	return project.call(city, null)
+
+
+func rebuild_during_loading(city: City, budget: LoadBudget) -> void:
+	await _rebuild(city, budget)
+
+
+func _rebuild(city: City, budget: LoadBudget) -> bool:
 	var city_id := city.get_instance_id() if city != null else 0
 	var binding_changed := city_id != _bound_city_id
 	_bound_city_id = city_id
@@ -167,13 +178,16 @@ func rebuild(city: City) -> bool:
 	if city != null:
 		# Floods are temporary. The bridge helpers consult is_water(), so build
 		# from a flood-free copy rather than the live city.
-		if incremental != -2: _graph.bind_city(structural)
+		if incremental != -2:
+			if budget != null: await _graph.bind_city_during_loading(structural, budget)
+			else: _graph.bind_city(structural)
 		_bores = Tunnels.profiles(structural)
 		# Classify each raw building code; empty cells that are not tunnel bores
 		# add no nodes.
 		var kinds := CityTrafficGraph.network_kinds()
 		var codes := structural.building.data
 		for y: int in City.HEIGHT:
+			if budget != null and budget.due(): await budget.next_frame()
 			var row := y * City.WIDTH
 			for x: int in City.WIDTH:
 				var code: int = codes[row + x]
@@ -186,6 +200,7 @@ func rebuild(city: City) -> bool:
 					_add_node(cell,&"open",mask)
 				if _bores.has(cell): _add_node(cell,&"bore",10 if _bores[cell].inward.x != 0 else 5)
 		for key: String in _nodes:
+			if budget != null and budget.due(): await budget.next_frame()
 			var node: Dictionary = _nodes[key]
 			for i: int in 4:
 				var other_key := _link_target(node,i)

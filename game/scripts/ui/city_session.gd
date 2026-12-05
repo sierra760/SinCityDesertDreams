@@ -15,6 +15,10 @@
 class_name CitySession
 extends RefCounted
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
+enum LoadSource { PERSONAL, BROWSED, INCLUDED }
+
 ## Imported and included cities open paused; use the player's real controls.
 func paused_hint() -> String:
 	var route := "Menu → Speed" if DisplayLayout.is_phone(_host.display_layout.metrics) else "Speed menu"
@@ -264,7 +268,27 @@ func _restore_mod_progress(result: Dictionary) -> void:
 ## Load a native save. Returns false (and shows why) when the file is bad.
 ## An unfounded map returns to the editing stage.
 func load_city(path: String, personal: bool = true) -> bool:
-	var result := SaveFormat.load(path)
+	return _apply_loaded_city(path, personal, SaveFormat.load(path))
+
+
+## Keep the current city while reading and validating the selected save.
+## A cloud caller can revalidate access after the decode has yielded.
+func load_during_loading(path: String, source: LoadSource = LoadSource.PERSONAL, authorized: Callable = Callable()) -> bool:
+	var budget := LoadBudget.new(_host.get_tree(), _host.loading_screen.set_phase)
+	var result := await SaveFormat.load_during_loading(path, budget)
+	var personal := source == LoadSource.PERSONAL or (source == LoadSource.BROWSED and _personal_browse(path))
+	if result.ok:
+		await budget.stage("Restoring the city simulation")
+		await budget.next_frame()
+	if authorized.is_valid() and not authorized.call(): return false
+	if source == LoadSource.INCLUDED: loaded_speed = GameClock.Speed.PAUSED
+	if not _apply_loaded_city(path, personal, result): return false
+	if source == LoadSource.INCLUDED: _finish_included_city()
+	if source == LoadSource.BROWSED and not personal: _finish_browsed_city()
+	return true
+
+
+func _apply_loaded_city(path: String, personal: bool, result: Dictionary) -> bool:
 	var topology: StreetTopology = result.get("topology", null)
 	if not bool(result["ok"]):
 		_host.notices.show("Cannot Load", "%s couldn't be opened. %s" % [path.get_file(), String(result["error"])])
@@ -329,16 +353,22 @@ func _keep_unsaved_recovery(path: String, city: City) -> bool:
 ## saved cities, where Load City lists it. A file picked from the saved cities
 ## folder itself opens as an ordinary load.
 func open_browsed_city(path: String) -> bool:
-	if CloudSaveStore.personal_path(path) or CityFileFlow.is_managed_recovery_path(path):
-		return load_city(path)
-	if not load_city(path, false):
-		return false
+	if _personal_browse(path): return load_city(path)
+	if not load_city(path, false): return false
+	_finish_browsed_city()
+	return true
+
+
+static func _personal_browse(path: String) -> bool:
+	return CloudSaveStore.personal_path(path) or CityFileFlow.is_managed_recovery_path(path)
+
+
+func _finish_browsed_city() -> void:
 	var sim := _host.sim
 	_host.save_path = ""
 	if _host.cloud_saves != null: _host.cloud_saves.begin_session()
 	var note := "Opened %s. Save it to keep it with your saved cities." % sim.city.name
 	_host.show_message(note if _host.stage == GameHost.Stage.EDITING or _host.modal_depth > 0 else "%s %s" % [note, paused_hint()])
-	return true
 
 
 ## Open an included city: a fully imported native save shipped with the game.
@@ -346,8 +376,12 @@ func open_browsed_city(path: String) -> bool:
 ## new personal save; the packaged file is never a save destination.
 func open_included_city(path: String) -> bool:
 	loaded_speed = GameClock.Speed.PAUSED
-	if not load_city(path, false):
-		return false
+	if not load_city(path, false): return false
+	_finish_included_city()
+	return true
+
+
+func _finish_included_city() -> void:
 	var sim := _host.sim
 	_host.save_path = ""
 	sim.city.mayor = _mayor_credit()
@@ -361,7 +395,6 @@ func open_included_city(path: String) -> bool:
 		sim.set_speed(GameClock.Speed.PAUSED)
 		_host.speed_before_modal = resume_speed
 	_host.show_message("Opened %s. %s" % [sim.city.name, paused_hint()])
-	return true
 
 
 ## Import a classic `.sc2` city; its tax rates go into the stats.
@@ -430,6 +463,7 @@ func begin_city(city: City, snapshot: Dictionary, seed_value: int, stats: CitySt
 	host.street_naming_service.bind_city(city,host.street_topology)
 	var view := host.city_view_3d
 	var saved_view := host.preferences.duplicate()
+	if host.loading_screen.visible: view.defer_refresh_for_loading()
 	host.presentation.bind_city(city)
 	view.bind_street_names(host.street_topology,host.street_naming_service)
 	host.mini_map.bind(city, view)

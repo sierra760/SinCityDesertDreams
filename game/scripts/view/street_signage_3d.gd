@@ -8,6 +8,7 @@ const Placement := preload("res://scripts/view/street_sign_placement_3d.gd")
 const Lettering := preload("res://scripts/view/street_sign_text_3d.gd")
 const Gantries := preload("res://scripts/view/highway_gantry_placement_3d.gd")
 const Batcher := preload("res://scripts/view/city_mesh_batcher_3d.gd")
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
 const BASE := "res://assets/street-name-signs/"
 static var _scenes: Dictionary = {}
 static var _contract: Dictionary = {}
@@ -108,6 +109,13 @@ func set_explore_active(on: bool) -> void:
 	visible=_explore and _labels
 	if _explore and _deferred: refresh()
 
+## Build full-city signs under the cover before Explore comes into view.
+func prepare_for_explore(budget: LoadBudget) -> void:
+	_explore = true
+	visible = _labels
+	if _deferred: await _refresh(budget)
+
+
 func set_labels_visible(on: bool) -> void:
 	_labels=on
 	visible=_explore and _labels
@@ -128,6 +136,11 @@ func clear() -> void:
 	_junction_list=[]
 
 func refresh(_affected: Dictionary = {}) -> void:
+	var rebuild := _refresh
+	rebuild.call(null)
+
+
+func _refresh(budget: LoadBudget) -> void:
 	if _sources==null: return
 	if not is_instance_valid(_view) or _view.city==null or _topology==null:
 		clear()
@@ -150,15 +163,20 @@ func refresh(_affected: Dictionary = {}) -> void:
 	var replanned:=plan_signature!=_plan_signature
 	if replanned:
 		if _plan_signature.is_empty() or geometry!=_plan_signature[0]: _topology.rebuild(city)
-		_plan=_whole_plan(city)
+		var make_plan := _whole_plan
+		_plan = await _whole_plan(city, budget) if budget != null else make_plan.call(city, null)
 		_plan_signature=plan_signature
 	var desired: Dictionary=_plan if focus_radius<=0.0 else _near(_plan)
 	# Only re-centring is spread over frames; a city or naming edit shows at once.
-	_retain_and_batch(desired,signature,not replanned)
+	if budget != null:
+		await _retain_and_batch(desired, signature, not replanned, budget)
+	else:
+		var apply_plan := _retain_and_batch
+		apply_plan.call(desired, signature, not replanned, null)
 
 ## Every sign the whole city calls for, by key, with placement failures in
 ## diagnostics.
-func _whole_plan(city: City) -> Dictionary:
+func _whole_plan(city: City, budget: LoadBudget) -> Dictionary:
 	if _contract.is_empty(): _contract=JSON.parse_string(FileAccess.get_file_as_string(BASE+"templates.json"))
 	var desired: Dictionary={}
 	diagnostics.clear()
@@ -166,6 +184,7 @@ func _whole_plan(city: City) -> Dictionary:
 	# Rendered support is read only by junctions whose ground corners all fail.
 	var support_state: Dictionary={}
 	for junction: Dictionary in _junctions(metadata.links):
+		if budget != null and budget.due(): await budget.next_frame()
 		var faces: Array[Dictionary]=[]
 		var seen: Dictionary={}
 		for approach: Dictionary in junction.approaches:
@@ -205,7 +224,7 @@ func _near(plan: Dictionary) -> Dictionary:
 		if Vector2(origin.x,origin.z).distance_to(_focus)<=focus_radius: near[key]=plan[key]
 	return near
 
-func _retain_and_batch(desired: Dictionary, signature: Array, recentred: bool = false) -> void:
+func _retain_and_batch(desired: Dictionary, signature: Array, recentred: bool, budget: LoadBudget) -> void:
 	var retained: Dictionary={}
 	var changed:=false
 	# A re-centred headset: release far signs now and queue the near ones.
@@ -224,6 +243,7 @@ func _retain_and_batch(desired: Dictionary, signature: Array, recentred: bool = 
 		if retained.has(key): continue
 		if streaming: _queue.append([key,desired[key]])
 		else:
+			if budget != null and budget.due(): await budget.next_frame()
 			_make(key,desired[key])
 			changed=true
 	_signature=signature
@@ -237,7 +257,10 @@ func _retain_and_batch(desired: Dictionary, signature: Array, recentred: bool = 
 	# Temporarily expose sources for the batcher's visibility filter; final
 	# Explore/preference visibility is restored without rebuilding buffers.
 	visible=true
-	_batches.rebuild([_sources],32)
+	if budget != null:
+		await _batches.rebuild_during_loading([_sources], budget)
+	else:
+		_batches.rebuild([_sources],32)
 	visible=_explore and _labels
 
 ## Remake only the batches whose signs changed in `regions`; the batcher

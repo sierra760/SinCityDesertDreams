@@ -7,13 +7,20 @@
 class_name GameLoadingScreen
 extends Control
 
+const ARTWORK := preload("res://assets/ui/oro-canyon-splash.png")
+const INK := Color("101f20")
+const SECONDARY := Color("ded7c8")
+const GOLD := Color("f0c67b")
+
 var heading: Label
 var detail: Label
-var _center: CenterContainer
+var _content: MarginContainer
+var _panel: PanelContainer
 var _column: VBoxContainer
 var _layout: DisplayLayout
 var _brand: Label
-var _wait: Label
+var _phase: Label
+
 
 func _init() -> void:
 	name = "LoadingScreen"
@@ -21,59 +28,91 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
+
 	var backdrop := ColorRect.new()
-	backdrop.color = UITheme.BACKDROP
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
-	var center := CenterContainer.new()
-	_center = center
-	center.name = "Center"
-	center.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	center.minimum_size_changed.connect(_fit)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	var panel := UIFactory.make_panel()
-	panel.name = "Panel"
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(panel)
-	var column := VBoxContainer.new()
-	_column = column
-	column.custom_minimum_size.x = 400
-	column.add_theme_constant_override("separation",16)
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(column)
-	var brand := UIFactory.make_label("SIN CITY · DESERT DREAMS",UITheme.FONT_SMALL,UITheme.HEADER)
-	_brand = brand
-	brand.add_theme_font_override("font",UITheme.LOGO_FONT)
-	brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(brand)
-	heading = UIFactory.make_label("Loading…",UITheme.FONT_TITLE)
-	heading.add_theme_font_override("font",UITheme.DISPLAY_FONT)
+	backdrop.color = INK
+	_fill_screen(backdrop)
+	var artwork := TextureRect.new()
+	artwork.texture = ARTWORK
+	artwork.texture_filter = Control.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_fill_screen(artwork)
+	var shade := TextureRect.new()
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	gradient.colors = PackedColorArray([Color(INK, 0.08), Color(INK, 0.27), Color(INK, 0.91)])
+	var gradient_texture := GradientTexture2D.new()
+	gradient_texture.width = 2
+	gradient_texture.height = 128
+	gradient_texture.gradient = gradient
+	gradient_texture.fill_to = Vector2(0, 1)
+	shade.texture = gradient_texture
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.texture_filter = Control.TEXTURE_FILTER_LINEAR
+	_fill_screen(shade)
+
+	_content = MarginContainer.new()
+	_content.name = "Content"
+	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_content)
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(INK, 0.94)
+	panel_style.border_color = Color(SECONDARY, 0.24)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(16)
+	panel_style.set_content_margin_all(24.0)
+	_panel.add_theme_stylebox_override("panel", panel_style)
+	_content.add_child(_panel)
+
+	_column = VBoxContainer.new()
+	_column.name = "Column"
+	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(_column)
+	_brand = UIFactory.make_label("SIN CITY  /  DESERT DREAMS", 14, GOLD)
+	_brand.add_theme_font_override("font", UITheme.FALLBACK_FONT)
+	_brand.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_column.add_child(_brand)
+	heading = UIFactory.make_label("Loading…", 32, UITheme.TITLE_TEXT)
+	heading.add_theme_font_override("font", UITheme.DISPLAY_FONT)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	column.add_child(heading)
-	detail = UIFactory.make_label("",UITheme.FONT_BODY,UITheme.TEXT_MUTED)
+	_column.add_child(heading)
+	detail = UIFactory.make_label("", UITheme.FONT_BODY, SECONDARY)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	column.add_child(detail)
+	_column.add_child(detail)
 	var activity := ProgressBar.new()
-	activity.custom_minimum_size.y = 8
+	activity.custom_minimum_size.y = 5
 	activity.show_percentage = false
 	activity.indeterminate = true
 	activity.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var track := StyleBoxFlat.new()
-	track.bg_color = UITheme.ROW_ALT
-	track.set_corner_radius_all(4)
-	activity.add_theme_stylebox_override("background",track)
+	track.bg_color = Color(SECONDARY, 0.23)
+	track.set_corner_radius_all(3)
+	activity.add_theme_stylebox_override("background", track)
 	var fill := track.duplicate() as StyleBoxFlat
-	fill.bg_color = UITheme.ACCENT_BRASS
-	activity.add_theme_stylebox_override("fill",fill)
-	column.add_child(activity)
-	_wait = UIFactory.make_label("Please wait.",UITheme.FONT_SMALL,UITheme.TEXT_MUTED)
-	column.add_child(_wait)
+	fill.bg_color = GOLD
+	activity.add_theme_stylebox_override("fill", fill)
+	_column.add_child(activity)
+	_phase = UIFactory.make_label("", UITheme.FONT_SMALL, GOLD)
+	_phase.name = "Phase"
+	_phase.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_column.add_child(_phase)
 	hide()
 	resized.connect(_fit)
+
+
+func _fill_screen(child: Control) -> void:
+	child.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(child)
+
 
 func _ready() -> void:
 	var ancestor := get_parent()
@@ -88,40 +127,49 @@ func _ready() -> void:
 func _fit() -> void:
 	if not is_inside_tree(): return
 	var usable := _layout.logical_rect() if is_instance_valid(_layout) else Rect2(Vector2.ZERO, size)
-	# Long filenames cannot grow this noninteractive surface off screen.
-	# With a keyboard or short landscape, retain the operation and activity
-	# indicator while the secondary branding yields its space.
-	var short := usable.size.y < 280.0
-	_brand.visible = not short
-	_wait.visible = not short
-	_column.add_theme_constant_override("separation", 8 if short else 16)
-	heading.max_lines_visible = 1 if short else 2
-	detail.max_lines_visible = 2 if short else 3
-	_center.position = usable.position
-	_center.size = usable.size
-	var panel := _column.get_parent() as PanelContainer
-	var padding := panel.get_theme_stylebox("panel").get_minimum_size().x
-	_column.custom_minimum_size.x = maxf(1.0, minf(400.0, usable.size.x - 32.0 - padding))
+	var compact := usable.size.y < 320.0 or usable.size.x < 520.0
+	var gutter := 12 if compact else roundi(clampf(usable.size.x * 0.045, 28, 64))
+	_content.add_theme_constant_override("margin_left", gutter)
+	_content.add_theme_constant_override("margin_right", gutter)
+	_content.add_theme_constant_override("margin_bottom", gutter)
+	var panel_style := _panel.get_theme_stylebox("panel") as StyleBoxFlat
+	panel_style.set_content_margin_all(12.0 if compact else 24.0)
+	_brand.visible = not compact
+	_column.add_theme_constant_override("separation", 5 if compact else 12)
+	heading.add_theme_font_size_override("font_size", 22 if compact else 32)
+	heading.max_lines_visible = 1 if compact else 2
+	detail.max_lines_visible = 1 if compact else 2
+	_column.custom_minimum_size.x = maxf(1.0, minf(460.0, usable.size.x - 2 * gutter - panel_style.get_minimum_size().x))
+	_content.position = usable.position
+	_content.size = usable.size
+
 
 func open(title: String, message: String) -> void:
 	heading.text = title
 	detail.text = message
+	detail.visible = not message.is_empty()
+	set_phase("")
 	_fit()
 	show()
 	grab_focus()
 
+
+## Name the work currently in progress. The indicator does not estimate time.
+func set_phase(phase: String) -> void:
+	_phase.text = phase
+	_phase.visible = not phase.is_empty()
+
+
 func close() -> void:
 	hide()
 
-## Wait until the current frame, with this screen in it, has been drawn.
+
+## Leave a full frame to draw the overlay. A minimized, headless or suspended
+## window may skip rendering, so do not require a renderer signal to proceed.
 func presented_frame() -> void:
 	await get_tree().process_frame
-	if DisplayServer.get_name() == "headless":
-		# Dummy rendering emits no post-draw signal. Keep the same deferred
-		# lifecycle in headless tools without waiting for a nonexistent draw.
-		await get_tree().process_frame
-	else:
-		await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+
 
 func _gui_input(_event: InputEvent) -> void:
 	accept_event()

@@ -26,6 +26,8 @@
 class_name SaveFormat
 extends RefCounted
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const FORMAT := "sc2d"
 const VERSION := 2
 const EXTENSION := "sc2d"
@@ -339,6 +341,18 @@ const MESSAGE_DAMAGED := "This city file is damaged and can't be opened."
 ## Read a save. Returns {ok, city, snapshot, stage, generator, error, version};
 ## `error` is player-facing, and a technical `detail` may accompany it.
 static func load(path: String) -> Dictionary:
+	var read := _load_path
+	return read.call(path, null)
+
+
+## Read and validate a city before changing the live session. The street
+## projection can share frames with the overlay while the old city is held.
+static func load_during_loading(path: String, budget: LoadBudget) -> Dictionary:
+	await budget.stage("Reading the city file")
+	return await _load_path(path, budget)
+
+
+static func _load_path(path: String, budget: LoadBudget) -> Dictionary:
 	var result := _load_result()
 	if not FileAccess.file_exists(path):
 		recover_interrupted_saves(path.get_base_dir())
@@ -357,6 +371,7 @@ static func load(path: String) -> Dictionary:
 		return result
 	var text := file.get_as_text()
 	file.close()
+	if budget != null: return await _decode_text(text, result, budget)
 	return _load_text(text, result)
 
 
@@ -380,14 +395,25 @@ static func _load_result() -> Dictionary:
 
 
 static func _load_text(text: String, result: Dictionary) -> Dictionary:
+	var decode := _decode_text
+	return decode.call(text, result, null)
+
+
+static func _decode_text(text: String, result: Dictionary, budget: LoadBudget) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		result["error"] = MESSAGE_NOT_A_CITY
 		return result
+	if budget != null: return await _decode_document(parsed, result, budget)
 	return _load_parsed(parsed, result)
 
 
 static func _load_parsed(doc: Dictionary, result: Dictionary) -> Dictionary:
+	var decode := _decode_document
+	return decode.call(doc, result, null)
+
+
+static func _decode_document(doc: Dictionary, result: Dictionary, budget: LoadBudget) -> Dictionary:
 	# A shared file is untrusted: check each value's type before converting it.
 	if typeof(doc.get("format", "")) != TYPE_STRING or doc.get("format", "") != FORMAT or not _is_whole(doc.get("version", 0)):
 		result["error"] = MESSAGE_NOT_A_CITY
@@ -410,7 +436,16 @@ static func _load_parsed(doc: Dictionary, result: Dictionary) -> Dictionary:
 		result["error"] = MESSAGE_DAMAGED
 		result["detail"] = "Save has no city."
 		return result
-	var decoded := decode_city(city_doc, version)
+	var decoded := _decode_city_layers(city_doc, version)
+	if decoded.city != null:
+		var topology := StreetTopology.new()
+		if budget != null:
+			await budget.stage("Reading the street network")
+			await topology.rebuild_during_loading(decoded.city, budget)
+			if budget.due(): await budget.next_frame()
+		else:
+			topology.rebuild(decoded.city)
+		decoded = _reconcile_decoded_city(decoded.city, topology)
 	if decoded["city"] == null:
 		# Keep the technical reason for diagnostics, out of the player's view.
 		result["error"] = MESSAGE_DAMAGED
@@ -959,6 +994,14 @@ static func encode_city(city: City, with_layers: bool = true, with_street_naming
 ## Rebuild a City from its document. Returns {city, error, topology}; `city`
 ## is null when the document is incomplete or damaged.
 static func decode_city(doc: Dictionary, version: int = VERSION) -> Dictionary:
+	var decoded := _decode_city_layers(doc, version)
+	if decoded.city == null: return decoded
+	var topology := StreetTopology.new()
+	topology.rebuild(decoded.city)
+	return _reconcile_decoded_city(decoded.city, topology)
+
+
+static func _decode_city_layers(doc: Dictionary, version: int) -> Dictionary:
 	if not doc.has("street_naming"):
 		return {"city": null, "error": "Save has no street naming metadata."}
 	var decoded_naming := _decode_street_naming(doc.street_naming)
@@ -1036,11 +1079,13 @@ static func decode_city(doc: Dictionary, version: int = VERSION) -> Dictionary:
 	if not parcels.ok: return {"city":null,"error":parcels.error}
 	city.agricultural_parcels = parcels.store
 	city.street_naming = decoded_naming.metadata
+	return {"city": city, "error": ""}
+
+
+static func _reconcile_decoded_city(city: City, topology: StreetTopology) -> Dictionary:
 	# Drop memberships and station names that no longer match the loaded
 	# streets. The host installs the station allocator before it binds or
 	# draws the city.
-	var topology := StreetTopology.new()
-	topology.rebuild(city)
 	var reconciled := StreetNamingService.new().bind_city(city, topology)
 	if not reconciled.ok:
 		return {"city": null, "error": "Invalid street naming metadata: " + reconciled.error}

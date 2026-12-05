@@ -7,6 +7,8 @@
 class_name CityExplorationController
 extends Node
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 signal return_requested
 signal status_changed(status: Dictionary)
 signal active_changed(on: bool)
@@ -156,14 +158,28 @@ func _set_camera_view(value: int) -> void:
 	hud.set_camera_view(camera_rig.view_mode)
 
 func enter(city: City, origin: Vector3, at_house: bool = false) -> bool:
+	var start := _enter
+	return start.call(city, origin, at_house, null)
+
+
+func enter_during_loading(city: City, origin: Vector3, at_house: bool, budget: LoadBudget) -> bool:
+	return await _enter(city, origin, at_house, budget)
+
+
+func _enter(city: City, origin: Vector3, at_house: bool, budget: LoadBudget) -> bool:
 	if _active or city == null or city != view.city or not origin.is_finite(): return false
 	_house = ExploreMayorsHouse.find(city)
 	var road_cells := _entry_road_cells(origin)
 	if road_cells.is_empty() and not (at_house and not _house.is_empty()): return false
-	var snapshot := view.traversal_snapshot()
+	if budget != null: await budget.stage("Reading the street network")
+	var snapshot := await view.traversal_snapshot_during_loading(budget) if budget != null else view.traversal_snapshot()
 	if snapshot.chunks.is_empty(): return false
 	traversal = _acquire_world(city)
-	traversal.rebuild(city,snapshot.chunks,snapshot.networks,snapshot.revision)
+	if budget != null:
+		await budget.stage("Preparing walking and driving surfaces")
+		await traversal.rebuild_during_loading(snapshot.chunks, snapshot.networks, snapshot.revision, budget)
+	else:
+		traversal.rebuild(city,snapshot.chunks,snapshot.networks,snapshot.revision)
 	var pose := _house_pose(ExploreMayorsHouse.pose(_house,ExploreMayorsHouse.layout().walk),ExploreActorProfile.shape(0)) if at_house and not _house.is_empty() else {}
 	var house_fallback := at_house and pose.is_empty()
 	if pose.is_empty(): pose = _road_entry_pose(road_cells,origin)
@@ -200,7 +216,10 @@ func enter(city: City, origin: Vector3, at_house: bool = false) -> bool:
 	camera_rig.configure_target(occupied,mode)
 	hud.set_camera_view(camera_rig.view_mode)
 	camera_rig.update_follow(0)
-	view.set_exploration_camera(camera_rig.camera)
+	if budget != null:
+		await view.set_exploration_camera_during_loading(camera_rig.camera, budget)
+	else:
+		view.set_exploration_camera(camera_rig.camera)
 	view.traffic.set_detail_enabled(true)
 	_traffic_bodies = ExploreTrafficBodies.new()
 	_traffic_bodies.name = "ExploreTrafficBodies"

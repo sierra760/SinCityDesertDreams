@@ -171,7 +171,12 @@ func _load_cloud_intent(intent: Dictionary) -> bool:
 	var entry := _cloud_entry(intent.slot_id)
 	var path := String(entry.get("path", ""))
 	if path.is_empty(): return false
-	return _host.session.load_city(path)
+	return await _host.session.load_during_loading(path, CitySession.LoadSource.PERSONAL, _cloud_load_still_allowed.bind(intent, path))
+
+
+func _cloud_load_still_allowed(intent: Dictionary, path: String) -> bool:
+	_host.cloud_saves.coordinator.advance(Time.get_ticks_msec())
+	return _valid_cloud_intent(intent) and _cloud_entry(intent.slot_id).get("path", "") == path
 
 
 func load_selected_path(path: String) -> void:
@@ -181,7 +186,7 @@ func load_selected_path(path: String) -> void:
 		var intent := {"slot_id": entry.slot_id, "owner": status.owner, "epoch": status.epoch}
 		_host.run_loading("Loading city…", String(entry.get("name", "City")), _load_cloud_intent.bind(intent))
 	else:
-		_host.run_loading("Loading city…", path.get_file(), _host.session.load_city.bind(path))
+		_host.run_loading("Loading city…", path.get_file(), _host.session.load_during_loading.bind(path))
 
 
 func restore_last_manual_save(id: String) -> void:
@@ -276,7 +281,7 @@ func open_native_load_dialog() -> void:
 		native_load_dialog.file_selected.connect(func(path: String) -> void:
 			_browse_from_load = false
 			_end_file_picker()
-			_host.run_loading("Loading city…",path.get_file(),_host.session.open_browsed_city.bind(path)))
+			_host.run_loading("Loading city…",path.get_file(),_host.session.load_during_loading.bind(path, CitySession.LoadSource.BROWSED)))
 		native_load_dialog.canceled.connect(_return_to_load_list)
 	_host.push_modal()
 	picker_modal = true
@@ -466,9 +471,8 @@ func reset() -> void:
 	_saved_content = {}
 	_generated_content = {}
 	_failed_save_name = ""
-	# A close that waited for a dialog is dropped when that dialog started or
-	# loaded a city instead of being cancelled.
-	_quit_waiting = false
+	# A close made during a load should still run once the cover comes down.
+	if not _host.loading_screen.visible: _quit_waiting = false
 
 
 ## Leave the current city (New, Load, Import, Regenerate or Quit), first

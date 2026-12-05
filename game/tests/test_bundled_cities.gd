@@ -141,9 +141,8 @@ func test_main_picker_opens_every_included_city_as_new_paused_playable_city() ->
 		host.load_dialog.select(index)
 		host.load_dialog.confirm()
 		check(host.loading_screen.visible, "included selection draws loading feedback")
-		for frame in 30:
-			await process_frame
-			if not host.loading_screen.visible: break
+		var deadline := Time.get_ticks_msec() + 30000
+		while host.loading_screen.visible and Time.get_ticks_msec() < deadline: await process_frame
 		check(not host.loading_screen.visible, "import finishes")
 		check(host.in_game and host.stage == GameHost.Stage.PLAY)
 		check_eq(host.sim.city.name, expected.name)
@@ -172,9 +171,8 @@ func test_classic_signs_are_removed_but_personal_signs_still_draw() -> void:
 	if index >= 0:
 		host.load_dialog.select(index)
 		host.load_dialog.confirm()
-		for frame in 30:
-			await process_frame
-			if not host.loading_screen.visible: break
+		var deadline := Time.get_ticks_msec() + 30000
+		while host.loading_screen.visible and Time.get_ticks_msec() < deadline: await process_frame
 		var signs: Dictionary = host.sim.city.signs
 		check_eq(signs.size(), 0, "classic signs are removed from the included city")
 		check_eq(host.city_view_3d._labels.get_child_count(), 0, "no classic labels remain")

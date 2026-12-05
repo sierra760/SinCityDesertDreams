@@ -6,6 +6,8 @@
 class_name CityTraversalWorld3D
 extends Node3D
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 var revision: int = -1
 var rebuild_count: int = 0
 ## Observational wall-clock telemetry; never used by movement or geometry.
@@ -39,13 +41,24 @@ func clear() -> void:
 	revision = -1
 
 func rebuild(_city: City, chunks: Array[Dictionary], networks: Dictionary, revision_id: int) -> void:
-	var started_usec := Time.get_ticks_usec()
+	var build := _rebuild
+	build.call(chunks, networks, revision_id, null)
+
+
+func rebuild_during_loading(chunks: Array[Dictionary], networks: Dictionary, revision_id: int, budget: LoadBudget) -> void:
+	await _rebuild(chunks, networks, revision_id, budget)
+
+
+func _rebuild(chunks: Array[Dictionary], networks: Dictionary, revision_id: int, budget: LoadBudget) -> void:
+	var work_clock := Time.get_ticks_usec if budget == null else budget.work_clock_usec
+	var started_usec: int = work_clock.call()
 	_road_tunnels = networks.get("road_tunnels",{}).duplicate(true)
 	_water.clear()
 	_used.clear()
 	_used_shapes.clear()
 	var highest := 0.0
 	for index: int in chunks.size():
+		if budget != null and budget.due(): await budget.next_frame()
 		var chunk := chunks[index]
 		highest = maxf(highest,_retained_faces(Vector2i(index,0),chunk.get("physical_floor_faces",PackedVector3Array()),ExploreActorProfile.FLOOR))
 		highest = maxf(highest,_retained_faces(Vector2i(index,1),chunk.get("physical_obstacle_faces",PackedVector3Array()),ExploreActorProfile.OBSTACLE))
@@ -53,10 +66,16 @@ func rebuild(_city: City, chunks: Array[Dictionary], networks: Dictionary, revis
 			var cell: Vector2i = region.cell
 			if not _water.has(cell): _water[cell] = []
 			_water[cell].append(region.duplicate(true))
-	highest = maxf(highest,_retained_segments(Vector2i(-1,0),networks.get("physical_floor_faces",PackedVector3Array()),ExploreActorProfile.FLOOR))
-	highest = maxf(highest,_retained_segments(Vector2i(-1,1),networks.get("physical_obstacle_faces",PackedVector3Array()),ExploreActorProfile.OBSTACLE))
+	for layer: int in [ExploreActorProfile.FLOOR, ExploreActorProfile.OBSTACLE]:
+		var key := Vector2i(-1, int(layer == ExploreActorProfile.OBSTACLE))
+		var field := "physical_floor_faces" if layer == ExploreActorProfile.FLOOR else "physical_obstacle_faces"
+		var points: PackedVector3Array = networks.get(field, PackedVector3Array())
+		var build_segments := _retained_segments
+		var top: float = await _retained_segments(key, points, layer, budget) if budget != null else build_segments.call(key, points, layer, null)
+		highest = maxf(highest, top)
 	var boxes: Array = networks.get("physical_boxes",[])
 	for index: int in boxes.size():
+		if budget != null and budget.due(): await budget.next_frame()
 		var record: Dictionary = boxes[index]
 		var key := Vector2i(index,2)
 		_used[key] = true
@@ -74,14 +93,17 @@ func rebuild(_city: City, chunks: Array[Dictionary], networks: Dictionary, revis
 	# Existing mask 4 building/palm shells belong to the view, not this node.
 	if get_parent() != null:
 		for sibling: Node in get_parent().get_children():
-			if sibling != self: highest = maxf(highest,_sibling_top(sibling))
+			if sibling == self: continue
+			var scan := _sibling_top
+			var top: float = await _sibling_top(sibling, budget) if budget != null else scan.call(sibling, null)
+			highest = maxf(highest, top)
 	for shape: Shape3D in _shape_bounds.keys():
 		if not _used_shapes.has(shape): _shape_bounds.erase(shape)
 	_ceiling = highest+8.0
 	revision = revision_id
 	rebuild_count += 1
 	_ready_revision = true
-	last_rebuild_ms = float(Time.get_ticks_usec()-started_usec)/1000.0
+	last_rebuild_ms = float(int(work_clock.call())-started_usec)/1000.0
 	total_rebuild_ms += last_rebuild_ms
 
 func _remove_retained(key: Vector2i) -> void:
@@ -101,7 +123,7 @@ func _remove_retained(key: Vector2i) -> void:
 ## whole city's surface. The union of the segments is always exactly `points`.
 const SEGMENT_POINTS := 98304
 
-func _retained_segments(key: Vector2i, points: PackedVector3Array, layer: int) -> float:
+func _retained_segments(key: Vector2i, points: PackedVector3Array, layer: int, budget: LoadBudget) -> float:
 	if points.is_empty(): return 0.0
 	_used[key] = true
 	var retained: Dictionary = _retained.get(key,{})
@@ -139,6 +161,7 @@ func _retained_segments(key: Vector2i, points: PackedVector3Array, layer: int) -
 		parts[index].body.free()
 	var result: Array = parts.slice(0,front)
 	for start: int in range(front_points,front_points+middle_size,SEGMENT_POINTS):
+		if budget != null and budget.due(): await budget.next_frame()
 		var size := mini(SEGMENT_POINTS,front_points+middle_size-start)
 		var top := _faces(points.slice(start,start+size),layer)
 		result.append({"start":start,"size":size,"top":top,"body":get_child(get_child_count()-1)})
@@ -217,11 +240,13 @@ func _shape_top(shape: Shape3D, at: Transform3D) -> float:
 ## node lives, so each is scanned once; other branches are scanned every time.
 var _shell_tops: Dictionary = {}
 
-func _sibling_top(sibling: Node) -> float:
+func _sibling_top(sibling: Node, budget: LoadBudget) -> float:
 	var highest := 0.0
 	if sibling is CollisionShape3D: highest = _shell_top(sibling)
 	var live: Dictionary = {}
 	for child: Node in sibling.get_children():
+		if budget != null and budget.due(): await budget.next_frame()
+		if not is_instance_valid(child): continue
 		if child.get_meta("batch_immutable", false):
 			var id := child.get_instance_id()
 			if not _shell_tops.has(id): _shell_tops[id] = _shell_top(child)

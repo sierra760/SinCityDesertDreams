@@ -6,6 +6,8 @@
 class_name CityTrafficGraph
 extends RefCounted
 
+const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const INVALID := Vector2i(-1, -1)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 var city: City
@@ -78,7 +80,15 @@ var highways := preload("res://scripts/traffic/city_traffic_highways.gd").new()
 const HighwayHeight := preload("res://scripts/view/city_highway_height_3d.gd")
 
 func bind_city(value: City) -> void:
-	if city == value: return
+	if _bind_city(value): refresh()
+
+
+func bind_city_during_loading(value: City, budget: LoadBudget) -> void:
+	if _bind_city(value): await _refresh(budget)
+
+
+func _bind_city(value: City) -> bool:
+	if city == value: return false
 	city = value
 	_signature = null
 	_traffic_signature = null
@@ -97,7 +107,7 @@ func bind_city(value: City) -> void:
 		_approaches.clear()
 		facilities.clear()
 		developed = 0
-	refresh()
+	return true
 
 ## Continue this projection on `value`, another instance carrying the same
 ## map: a flood-free copy of the projected city taken after later edits. The
@@ -111,6 +121,11 @@ func carry_on(value: City) -> void:
 
 
 func refresh() -> bool:
+	var rebuild := _refresh
+	return rebuild.call(null)
+
+
+func _refresh(budget: LoadBudget) -> bool:
 	last_change = CHANGE_NONE
 	if city == null: return false
 	var vertices: PackedByteArray = city.terrain_surface.vertices if city.terrain_surface is TerrainSurface else PackedByteArray()
@@ -173,7 +188,9 @@ func refresh() -> bool:
 	# surrounding scope before this function returns. Bridge profiles are
 	# shared with the renderer.
 	var sampling: Dictionary = {}
-	if not CityGeometry3D.is_sampling_ground(city):
+	if budget != null:
+		budget.begin_ground(city)
+	elif not CityGeometry3D.is_sampling_ground(city):
 		sampling = CityGeometry3D.begin_ground_sampling(city)
 	var shared := CityNetworks3D.shared_bridge_profiles(city)
 	_decks = shared[0].duplicate(true)
@@ -183,6 +200,7 @@ func refresh() -> bool:
 	var kinds := network_kinds()
 	var codes := city.building.data
 	for y: int in City.HEIGHT:
+		if budget != null and budget.due(): await budget.next_frame()
 		var row := y * City.WIDTH
 		for x: int in City.WIDTH:
 			var code: int = codes[row + x]
@@ -208,11 +226,13 @@ func refresh() -> bool:
 	var demand_tables := _demand_tables()
 	for domain: StringName in _nodes:
 		for cell: Vector2i in _nodes[domain]:
+			if budget != null and budget.due(): await budget.next_frame()
 			var entry: Dictionary = _nodes[domain][cell]
 			entry.neighbors = _entry_neighbors(domain, cell, entry)
 			if not entry.neighbors.is_empty(): _lists[domain].append(cell)
 			if domain in [&"road",&"highway"] and not _demand.has(cell): _demand[cell] = _local_demand(cell, demand_tables)
-	if not sampling.is_empty(): CityGeometry3D.end_ground_sampling(sampling)
+	if budget != null: budget.end_ground()
+	elif not sampling.is_empty(): CityGeometry3D.end_ground_sampling(sampling)
 	_axis_signature = _current_axis_signature()
 	_publish_completed(raw_inputs)
 	revision += 1
