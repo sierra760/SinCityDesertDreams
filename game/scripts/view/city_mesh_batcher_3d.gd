@@ -155,8 +155,8 @@ func rebuild(roots: Array[Node3D], chunk_size: int = DEFAULT_CHUNK_SIZE) -> Dict
 	return build.call(roots, chunk_size, null)
 
 
-func rebuild_during_loading(roots: Array[Node3D], budget: LoadBudget) -> Dictionary:
-	return await _rebuild(roots, DEFAULT_CHUNK_SIZE, budget)
+func rebuild_during_loading(roots: Array[Node3D], budget: LoadBudget, chunk_size: int = DEFAULT_CHUNK_SIZE) -> Dictionary:
+	return await _rebuild(roots, chunk_size, budget)
 
 
 func _rebuild(roots: Array[Node3D], chunk_size: int, budget: LoadBudget) -> Dictionary:

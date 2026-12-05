@@ -939,7 +939,9 @@ func overlay_kind() -> StringName:
 func set_exploration_camera(value: Camera3D) -> void:
 	if not is_instance_valid(value):
 		return
-	if street_signage != null: street_signage.set_explore_active(true)
+	if street_signage != null:
+		street_signage.focus_explore_spawn(value.global_position)
+		street_signage.set_explore_active(true)
 	_set_exploration_camera(value, true)
 
 
@@ -948,6 +950,7 @@ func set_exploration_camera_during_loading(value: Camera3D, budget: LoadBudget) 
 	if not is_instance_valid(value): return
 	if street_signage != null:
 		await budget.stage("Installing street signs")
+		street_signage.focus_explore_spawn(value.global_position)
 		await street_signage.prepare_for_explore(budget)
 	_set_exploration_camera(value, false)
 	await budget.stage("Preparing the street-level view")
