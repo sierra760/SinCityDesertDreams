@@ -20,6 +20,7 @@ signal news_published(story: Dictionary)
 signal notice_raised(kind: StringName, payload: Dictionary)
 signal disaster_started(kind: StringName, center: Vector2i)
 signal disaster_ended(kind: StringName)
+signal earthquake_shake_changed(severity: int, elapsed: float)
 signal map_changed(rect: Rect2i)
 signal speed_changed(speed: int)
 ## Interactive processing admitted one or more days this frame. Listeners may
@@ -113,9 +114,16 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _ready_to_run or speed == GameClock.Speed.PAUSED or budget_review_pending or is_mayor_dismissed():
+	if not _ready_to_run or not is_finite(delta) or delta < 0.0 or is_mayor_dismissed():
 		return
-	if not is_finite(delta) or delta < 0.0:
+	var disasters := get_system(&"disasters") as DisasterSystem
+	if disasters != null and disasters.is_earthquake_shaking():
+		var changed := disasters.advance_earthquake(_ctx, minf(delta, 0.25))
+		earthquake_shake_changed.emit(disasters.earthquake_severity(), disasters.earthquake_elapsed())
+		if changed:
+			_publish_disaster_changes()
+		return
+	if speed == GameClock.Speed.PAUSED or budget_review_pending:
 		return
 	# Fastest admits work immediately within the frame budget. Preserve saved
 	# elapsed debt for a later paced speed without adding new unpaced debt.
@@ -138,6 +146,8 @@ func _process(delta: float) -> void:
 			_accumulator -= per_day
 		advance_day()
 		guard += 1
+		if disasters != null and disasters.is_earthquake_shaking():
+			break
 	batching = false
 	if guard > 0:
 		days_batch_finished.emit()
@@ -308,11 +318,15 @@ func request_disaster(kind: StringName, at: Vector2i = Vector2i(-1, -1)) -> bool
 	if d == null or not d.has_method("request"):
 		return false
 	var ok: bool = d.call("request", _ctx, kind, at)
+	_publish_disaster_changes()
+	return ok
+
+
+func _publish_disaster_changes() -> void:
 	tourism().reconcile_now()
 	_refresh_farm_census()
 	_emit_scalars()
 	_drain_events()
-	return ok
 
 
 ## Apply a deliberately entered secret code, publish effects immediately even

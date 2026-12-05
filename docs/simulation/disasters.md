@@ -184,11 +184,16 @@ A `riot` seeds one riot on the nearest road to its point; `mass_riots` seeds
 
 ### 6. Earthquake
 
-On the first day every tile inside a square of half-width
-`EARTHQUAKE_RADIUS` around the epicenter has a 1 in `EARTHQUAKE_HIT_ODDS` chance
-of being struck; a struck built tile is wrecked, except 1 in
-`EARTHQUAKE_FIRE_ODDS` which ignites instead. For `EARTHQUAKE_AFTERSHOCK_DAYS`
-afterwards, each day has a 1 in 2 chance of wrecking one random developed tile.
+An earthquake draws a mild, moderate, or severe intensity from the city's
+seeded random stream. The Build view shakes for 1.4, 2.1, or 3.15 seconds,
+with the city calendar held during the shock. Every 0.35 seconds, a pulse
+strikes a wider band around the epicenter. Stronger quakes reach farther
+and are more likely to strike each built tile. A struck tile usually
+becomes rubble, with a one-in-four chance of igniting instead.
+
+The view settles after the final pulse. Fires continue on the city's
+calendar, and the earthquake remains an emergency for three simulated days.
+Saving during the shock preserves its severity and progress.
 
 ### 7. Tornado
 
@@ -344,7 +349,7 @@ All values live in `DisasterParams` (`game/scripts/sim/data/disaster_params.gd`)
 | `CREW_RADIUS`, `CREW_FIRE_ODDS`, `CREW_POLICE_ODDS`, `CREW_MILITARY_ODDS` | crew effect |
 | `MAX_CREWS`, `MILITARY_CREWS` | crew limits |
 | `RIOT_*`, `MASS_RIOT_*` | riot behavior |
-| `EARTHQUAKE_*` | earthquake area, hit odds, aftershocks |
+| `EARTHQUAKE_*` | earthquake area, hit odds, damage pulses and aftermath |
 | `TORNADO_*`, `MONSTER_*`, `PLANE_STEP`, `BEAM_*` | moving disasters |
 | `HURRICANE_DAYS`, `HURRICANE_WRECK_ODDS` | citywide wind duration and damage chance |
 | `FLOOD_*`, `MAJOR_FLOOD_*`, `HURRICANE_FLOOD_*` | flood extent and timing |

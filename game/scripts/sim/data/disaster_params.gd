@@ -111,11 +111,13 @@ const MASS_RIOT_SEEDS := 6
 const MASS_RIOT_SPREAD := 16
 
 # ── Earthquake ───────────────────────────────────────────────────────────
-## Half-width of the shaken square.
-const EARTHQUAKE_RADIUS := 32
-const EARTHQUAKE_HIT_ODDS := 6
+## Entries are ordered from mild (severity 1) to severe.
+const EARTHQUAKE_RADII: Array[int] = [20, 32, 42]
+const EARTHQUAKE_HIT_ODDS: Array[int] = [12, 6, 4]
+const EARTHQUAKE_PULSES: Array[int] = [3, 5, 8]
+const EARTHQUAKE_PULSE_SECONDS := 0.35
 const EARTHQUAKE_FIRE_ODDS := 4
-const EARTHQUAKE_AFTERSHOCK_DAYS := 3
+const EARTHQUAKE_AFTERMATH_DAYS := 3
 
 # ── Tornado ──────────────────────────────────────────────────────────────
 const TORNADO_STEP := 3
@@ -197,3 +199,8 @@ const SCHOOL_PER_RESIDENT := 20000
 const SEAPORT_INDUSTRY_TILES := 200
 const AIRPORT_COMMERCE_TILES := 150
 const RECREATION_PER_RESIDENT := 1000
+
+
+## Shaking continues for one interval after the last damage pulse.
+static func earthquake_duration(severity: int) -> float:
+	return (EARTHQUAKE_PULSES[severity - 1] + 1) * EARTHQUAKE_PULSE_SECONDS

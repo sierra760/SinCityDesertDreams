@@ -62,6 +62,9 @@ func setup(ctx: SimContext) -> void:
 
 func daily(ctx: SimContext) -> void:
 	_ctx = ctx
+	# Tools can step a day directly. Apply the pending pulses before that day.
+	if is_earthquake_shaking():
+		advance_earthquake(ctx, DisasterParams.earthquake_duration(earthquake_severity()))
 	if not _active.is_empty():
 		_step_active(ctx)
 	_step_fires(ctx)
@@ -317,6 +320,45 @@ func active() -> Dictionary:
 	return _active.duplicate(true)
 
 
+func earthquake_severity() -> int:
+	return int(_active.get("quake_severity", 0))
+
+
+func earthquake_elapsed() -> float:
+	return float(_active.get("quake_elapsed", 0.0))
+
+
+func is_earthquake_shaking() -> bool:
+	var severity := earthquake_severity()
+	return severity > 0 and earthquake_elapsed() < DisasterParams.earthquake_duration(severity)
+
+
+## Advance the initial shock in seconds, independently of calendar days.
+## True if a pulse changed tiles or started a fire.
+func advance_earthquake(ctx: SimContext, seconds: float) -> bool:
+	var severity := earthquake_severity()
+	var elapsed := earthquake_elapsed()
+	var duration := DisasterParams.earthquake_duration(severity)
+	var next_elapsed := minf(elapsed + seconds, duration)
+	var interval := DisasterParams.EARTHQUAKE_PULSE_SECONDS
+	# Frame and save rounding can leave an exact boundary a fraction short.
+	const TIME_EPSILON := 0.000001
+	if duration - next_elapsed < TIME_EPSILON:
+		next_elapsed = duration
+	_active["quake_elapsed"] = next_elapsed
+	var pulses := DisasterParams.EARTHQUAKE_PULSES[severity - 1]
+	var first := floori((elapsed + TIME_EPSILON) / interval) + 1
+	var last := mini(pulses, floori((next_elapsed + TIME_EPSILON) / interval))
+	if last < first:
+		return false
+	var center := Vector2i(int(_active["x"]), int(_active["y"]))
+	for pulse in range(first, last + 1):
+		_earthquake_pulse(ctx, center, severity, pulse)
+	_refresh_utilities(ctx)
+	_sync_stats(ctx)
+	return ctx.events.map_dirty.has_area()
+
+
 # ── Save state ───────────────────────────────────────────────────────────
 
 func save() -> Dictionary:
@@ -349,7 +391,10 @@ func load(data: Dictionary) -> void:
 	_active = {}
 	for k in active_in:
 		var v: Variant = active_in[k]
-		_active[String(k)] = int(v) if typeof(v) == TYPE_FLOAT else v
+		if k == "quake_elapsed":
+			_active["quake_elapsed"] = float(v)
+		else:
+			_active[String(k)] = int(v) if typeof(v) == TYPE_FLOAT else v
 	_fire_recap = _ints(data.get("fire_recap", {}))
 	if not data.has("fire_recap") and _active.is_empty() and not _fires.is_empty():
 		# Older saves kept the flames but have no record of earlier fire damage.
@@ -549,8 +594,9 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 		&"hazard":
 			_begin_hazard(ctx, point)
 		&"earthquake":
-			_shake(ctx, point)
-			_active["remaining"] = DisasterParams.EARTHQUAKE_AFTERSHOCK_DAYS
+			_active["quake_severity"] = ctx.rng.range_int(1, DisasterParams.EARTHQUAKE_PULSES.size())
+			_active["quake_elapsed"] = 0.0
+			_active["remaining"] = DisasterParams.EARTHQUAKE_AFTERMATH_DAYS
 		&"tornado":
 			_entities.append({"kind": "tornado", "x": point.x, "y": point.y, "frame": 0,
 				"heading": ctx.rng.below(8)})
@@ -744,20 +790,25 @@ func _begin_spill(ctx: SimContext, anchor: Vector2i) -> void:
 			_contaminate(ctx, p, 0)
 
 
-func _shake(ctx: SimContext, center: Vector2i) -> void:
+## Each pulse visits a wider band around the epicenter. Square-root spacing
+## gives each band a similar area.
+func _earthquake_pulse(ctx: SimContext, center: Vector2i, severity: int, pulse: int) -> void:
 	var city := ctx.city
-	var r := DisasterParams.EARTHQUAKE_RADIUS
-	for dy in range(-r, r + 1):
-		for dx in range(-r, r + 1):
-			var p := center + Vector2i(dx, dy)
-			if not city.in_bounds(p.x, p.y) or not ctx.rng.chance(1, DisasterParams.EARTHQUAKE_HIT_ODDS):
+	var radius := DisasterParams.EARTHQUAKE_RADII[severity - 1]
+	var pulses := DisasterParams.EARTHQUAKE_PULSES[severity - 1]
+	var odds := DisasterParams.EARTHQUAKE_HIT_ODDS[severity - 1]
+	var inner := -1 if pulse == 1 else floori(radius * sqrt(float(pulse - 1) / pulses))
+	var outer := floori(radius * sqrt(float(pulse) / pulses))
+	for y in range(maxi(0, center.y - outer), mini(City.HEIGHT, center.y + outer + 1)):
+		for x in range(maxi(0, center.x - outer), mini(City.WIDTH, center.x + outer + 1)):
+			if maxi(absi(x - center.x), absi(y - center.y)) <= inner:
 				continue
-			if not _is_built(city.building_at(p.x, p.y)):
+			if not _is_built(city.building_at(x, y)) or not ctx.rng.chance(1, odds):
 				continue
 			if ctx.rng.chance(1, DisasterParams.EARTHQUAKE_FIRE_ODDS):
-				_ignite(ctx, p.x, p.y)
+				_ignite(ctx, x, y)
 			else:
-				_wreck(ctx, p.x, p.y)
+				_wreck(ctx, x, y)
 
 
 ## Lift the vent by VOLCANO_RISE; the ground around it is pulled up into a
@@ -846,11 +897,6 @@ static func _raise_lattice_cone(city: City, lattice: TerrainSurface, vent: Vecto
 
 func _step_active(ctx: SimContext) -> void:
 	match String(_active["kind"]):
-		"earthquake":
-			if ctx.rng.chance(1, 2):
-				var t := _random_developed_tile(ctx)
-				if t.x >= 0:
-					_wreck(ctx, t.x, t.y)
 		"tornado":
 			_step_tornado(ctx)
 		"monster":

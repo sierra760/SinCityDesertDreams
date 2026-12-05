@@ -693,8 +693,19 @@ static func _nested_system_problem(key: String, saved: Dictionary) -> String:
 		if not active.is_empty():
 			var problem := _record_problem(active, {
 				"kind": "", "x": 0, "y": 0, "remaining": 0, "wrecked": 0, "burned": 0, "flooded": 0,
+				"quake_severity": 0, "quake_elapsed": 0.0,
 			}, "disasters.active", ["kind", "x", "y", "remaining", "wrecked", "burned"])
 			if problem != "": return problem
+			if active.has("quake_severity") or active.has("quake_elapsed"):
+				if active.kind != "earthquake" or not _is_whole(active.get("quake_severity")) \
+						or not _is_whole(active.get("quake_elapsed")):
+					return "Snapshot earthquake timing is invalid."
+				var severity := int(active.quake_severity)
+				var elapsed := float(active.quake_elapsed)
+				if severity < 1 or severity > DisasterParams.EARTHQUAKE_PULSES.size() \
+						or severity != active.quake_severity or elapsed < 0.0 \
+						or elapsed > DisasterParams.earthquake_duration(severity) + 0.000001:
+					return "Snapshot earthquake timing is invalid."
 		var fire_recap: Dictionary = saved.get("fire_recap", {})
 		if not fire_recap.is_empty():
 			var problem := _record_problem(fire_recap, {"kind": "", "x": 0, "y": 0, "wrecked": 0},

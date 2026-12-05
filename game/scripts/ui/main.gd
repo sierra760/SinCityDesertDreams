@@ -364,6 +364,7 @@ func _connect_simulation() -> void:
 	sim.budget_review_due.connect(_on_budget_review_due)
 	sim.notice_raised.connect(notices.raise)
 	sim.disaster_started.connect(_on_disaster_started)
+	sim.earthquake_shake_changed.connect(city_view_3d.set_earthquake_shake)
 	sim.disaster_ended.connect(func(_k: StringName) -> void: refresh_toolbar())
 
 

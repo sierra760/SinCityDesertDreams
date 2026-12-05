@@ -131,6 +131,7 @@ var active := false
 var center := Vector3(64, 0, 64)
 ## How quickly a followed disaster pulls the camera along (per second).
 const FOLLOW_RATE := 3.0
+var _earthquake_shake := Vector2.ZERO
 var quarter_turn := 0
 var camera_size := 64.0
 var input_blocked: Callable
@@ -362,6 +363,7 @@ func bind_street_names(topology: StreetTopology, names: StreetNamingService) -> 
 func bind_city(value: City) -> void:
 	if city == value:
 		return
+	_stop_earthquake_shake()
 	var reuse := value != null and _has_rendered and _geometry_inputs(value) == _geometry_state
 	city = value
 	if query_feedback != null: query_feedback.clear()
@@ -405,6 +407,7 @@ func set_active(value: bool) -> void:
 		refresh()
 		_update_camera()
 	else:
+		_stop_earthquake_shake()
 		clear_cursor()
 		if query_feedback != null: query_feedback.clear()
 		if ramp_highlight != null: ramp_highlight.clear()
@@ -966,6 +969,7 @@ func _set_exploration_camera(value: Camera3D, finish_batches: bool) -> void:
 	value.environment.sky = EXPLORE_SKY
 	value.environment.ambient_light_sky_contribution = 0.0
 	value.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_stop_earthquake_shake()
 	_exploration_camera = value
 	# Explore draws the regions around the explorer in the finer batch layout
 	# from its first frame.
@@ -1020,6 +1024,8 @@ func _update_camera() -> void:
 	if camera == null or is_instance_valid(_exploration_camera):
 		return
 	camera.size = camera_size
+	if _earthquake_shake != Vector2.ZERO:
+		_apply_earthquake_shake()
 	var angle := PI / 4.0 + quarter_turn * PI / 2.0
 	# A 30-degree elevation draws each tile as a 2:1 diamond.
 	var distance := 160.0
@@ -1029,6 +1035,33 @@ func _update_camera() -> void:
 	RenderQuality.apply_shadow_focus(self)
 	_update_labels()
 	view_changed.emit()
+
+
+## Use the same elapsed time that drives the damage pulses.
+func set_earthquake_shake(severity: int, elapsed: float) -> void:
+	if not active or not aerial_controls_enabled:
+		return
+	var progress := elapsed / DisasterParams.earthquake_duration(severity)
+	var rise := smoothstep(0.0, 0.16, progress)
+	var fade := 1.0 - smoothstep(0.35, 1.0, progress)
+	var strength := rise * fade * (0.55 + 0.25 * severity)
+	_earthquake_shake = strength * Vector2(0.018 * sin(TAU * 5.8 * elapsed), 0.009 * sin(TAU * 8.3 * elapsed))
+	_apply_earthquake_shake()
+	_update_labels()
+
+
+func _apply_earthquake_shake() -> void:
+	# Scale the offsets by the visible height to keep the shake readable at every zoom.
+	camera.h_offset = camera.size * _earthquake_shake.x
+	camera.v_offset = camera.size * _earthquake_shake.y
+
+
+func _stop_earthquake_shake() -> void:
+	if _earthquake_shake == Vector2.ZERO:
+		return
+	_earthquake_shake = Vector2.ZERO
+	_apply_earthquake_shake()
+	_update_labels()
 
 
 ## The finer batch layout draws every region when little of the city is in

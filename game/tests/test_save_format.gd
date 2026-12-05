@@ -342,9 +342,17 @@ func test_valid_nested_records_and_legacy_absent_fields_still_load() -> void:
 	var loaded := SaveFormat.load(path)
 	check(loaded.ok, str(loaded.get("detail", "")))
 	check_eq(loaded.snapshot.systems.disasters, JSON.parse_string(JSON.stringify(snapshot.systems.disasters, "", false)))
-	for legacy: Dictionary in [{}, {"systems": {"ports": {}, "services": {}, "disasters": {}}}]:
+	var legacy_quake := {"kind": "earthquake", "x": 40, "y": 40, "remaining": 2, "wrecked": 12, "burned": 0}
+	for legacy: Dictionary in [{}, {"systems": {"ports": {}, "services": {}, "disasters": {}}},
+			{"systems": {"disasters": {"active": legacy_quake}}}]:
 		check_eq(SaveFormat.save(path, flat_city(), legacy), OK)
 		check(SaveFormat.load(path).ok, "missing legacy fields retain defaults")
+	for timing: Dictionary in [{"quake_severity": 2}, {"quake_elapsed": 0.5},
+			{"quake_severity": 4, "quake_elapsed": 0.5}, {"quake_severity": 1, "quake_elapsed": 2.0}]:
+		var active := legacy_quake.duplicate()
+		active.merge(timing)
+		var invalid := {"systems": {"disasters": {"active": active}}}
+		check_eq(SaveFormat.save(path, sim.city, invalid), ERR_INVALID_DATA, "invalid quake timing is refused")
 	sim.free()
 
 
