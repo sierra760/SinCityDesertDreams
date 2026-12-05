@@ -224,13 +224,75 @@ func test_earthquake_clears_buildings() -> void:
 	var h := _make(c, 5)
 	var sys: DisasterSystem = h["sys"]
 	check(_request(h, &"earthquake", Vector2i(45, 45)))
+	check_eq(_count_in(c, 30, 30, 30, 30, _is_rubble), 0, "shaking starts before the first damage")
+	_advance(h, 1)
 	var houses := _count_in(c, 30, 30, 30, 30, func(id: int) -> bool: return id == Buildings.RES_1X1_FIRST)
 	check_lt(houses, 900, "some houses fell")
 	var rubble := _count_in(c, 30, 30, 30, 30, _is_rubble)
 	check_gt(rubble, 0)
 	check_gt(rubble + _stats(h).active_fires, 50, "a real quake, not a tremor")
 	_advance(h, 10)
-	check(sys.active().is_empty(), "aftershocks over")
+	check(sys.active().is_empty(), "the emergency ends")
+
+
+func test_stronger_quakes_shake_longer_and_damage_more() -> void:
+	var city := flat_city()
+	_fill_houses(city, 20, 20, 88, 88)
+	var damaged: Array[int] = []
+	for seed_value: int in [1, 5]:
+		var sim := make_simulation(city.duplicate_city())
+		sim.rng.set_state(SimRng.new(seed_value).state())
+		var disasters := sim.get_system(&"disasters") as DisasterSystem
+		check(sim.request_disaster(&"earthquake", Vector2i(64, 64)))
+		var expected_severity := 1 if seed_value == 1 else 3
+		check_eq(disasters.active().get("quake_severity"), expected_severity)
+		var day := sim.city.day
+		sim.set_speed(GameClock.Speed.FASTEST)
+		for frame in 6:
+			sim._process(0.25)
+		check_eq(sim.city.day, day, "even Fastest gives the quake time to play")
+		sim.set_speed(GameClock.Speed.PAUSED)
+		var halfway := _count_in(sim.city, 20, 20, 88, 88, _is_rubble)
+		check_gt(halfway, 0, "each severity causes damage during the shake")
+		for frame in 8:
+			sim._process(0.25)
+		var total := _count_in(sim.city, 20, 20, 88, 88, _is_rubble)
+		if expected_severity == 1:
+			check_eq(total, halfway, "a mild quake has already settled")
+		else:
+			check_gt(total, halfway, "a severe quake is still causing damage after a mild one would have settled")
+		damaged.append(total)
+		sim.free()
+	check_gt(damaged[1], damaged[0])
+
+
+func test_saved_earthquake_resumes_the_remaining_damage_pulses() -> void:
+	var city := flat_city()
+	_fill_houses(city, 40, 40, 48, 48)
+	var sim := make_simulation(city)
+	sim.rng.set_state(SimRng.new(5).state())
+	check(sim.request_disaster(&"earthquake", Vector2i(64, 64)))
+	for frame in 4:
+		sim._process(0.2)
+	var partial := _count_in(city, 40, 40, 48, 48, _is_rubble)
+	check_gt(partial, 0, "the first pulses are already visible")
+	var path := "user://test_mid_earthquake.sc2d"
+	check_eq(SaveFormat.save(path, city, sim.snapshot()), OK)
+	var loaded := SaveFormat.load(path)
+	check(loaded.ok, "a city can be saved mid-shake")
+	if loaded.ok:
+		var restored := make_simulation(loaded.city)
+		check_eq(restored.restore(loaded.snapshot), OK)
+		for frame in 30:
+			restored._process(0.1)
+		for frame in 12:
+			sim._process(0.25)
+		check_gt(_count_in(restored.city, 40, 40, 48, 48, _is_rubble), partial, "the pending pulses still happen")
+		check(SaveFormat.encode_city(restored.city) == SaveFormat.encode_city(city), "the same lots are damaged")
+		check_eq(restored.rng.state(), sim.rng.state(), "frame pacing and reloading give the same damage rolls")
+		restored.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	sim.free()
 
 
 func test_flood_raises_overlay_then_recedes() -> void:
