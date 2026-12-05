@@ -28,7 +28,7 @@ const NO_TOOL := -1
 ## Visible time for transient feedback, independent of simulation speed.
 const MESSAGE_SECONDS := 7.0
 ## Disasters that travel across the city; the camera follows them by default.
-const FOLLOWED_DISASTERS: Array[StringName] = [&"tornado", &"monster", &"hurricane", &"plane_crash", &"microwave"]
+const FOLLOWED_DISASTERS: Array[StringName] = [&"tornado", &"monster", &"plane_crash", &"microwave"]
 
 @onready var sim: Simulation = $Simulation
 var street_names: StreetNamesSession
@@ -1519,7 +1519,9 @@ func _finish_budget_review() -> void:
 
 
 func _on_disaster_started(kind: StringName, center: Vector2i) -> void:
-	if center.x >= 0 and in_game and not is_exploring():
+	if kind == &"hurricane":
+		follow_disaster = false
+	elif center.x >= 0 and in_game and not is_exploring():
 		follow_disaster = kind in FOLLOWED_DISASTERS
 		# A moving disaster may start away from where it is headed: open on it.
 		var disasters := sim.get_system(&"disasters") as DisasterSystem

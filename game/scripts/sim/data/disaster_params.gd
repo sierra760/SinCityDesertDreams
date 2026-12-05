@@ -151,9 +151,7 @@ const FLOOD_DRAIN_ODDS := 3
 
 # ── Hurricane ────────────────────────────────────────────────────────────
 const HURRICANE_DAYS := 20
-const HURRICANE_RADIUS := 4
-const HURRICANE_WRECK_ODDS := 16
-const HURRICANE_FLOOD_RADIUS := 6
+const HURRICANE_WRECK_ODDS := 144
 const HURRICANE_FLOOD_SEEDS := 3
 const HURRICANE_FLOOD_DAYS := 40
 

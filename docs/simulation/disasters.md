@@ -55,7 +55,7 @@ request(ctx, kind: StringName, at: Vector2i = (-1,-1)) -> bool
 dispatch(kind: StringName, at: Vector2i) -> bool     # &"fire", &"police", &"military"
 crews() -> Array[Dictionary]                          # {kind, x, y, pos}
 crews_available(kind: StringName) -> int
-entities() -> Array[Dictionary]                       # {kind, x, y, pos, heading, frame}; kinds tornado, monster, hurricane, plane, beam
+entities() -> Array[Dictionary]                       # {kind, x, y, pos, heading, frame}; kinds tornado, monster, plane, beam
 fires() -> Array[Vector2i]
 flooded() -> Array[Vector2i]
 advice() -> Array[StringName]
@@ -229,13 +229,12 @@ final day. The disaster ends when the overlay is empty. Durations are
 
 ### 10. Hurricane
 
-The eye enters at a random shoreline tile and moves one tile a day toward the
-developed center (heading drifts with chance 1 in 4) for `HURRICANE_DAYS`.
-Each day, built tiles within `HURRICANE_RADIUS` of the eye are wrecked with
-chance 1 in `HURRICANE_WRECK_ODDS` (trees cleared), and up to
-`HURRICANE_FLOOD_SEEDS` shoreline tiles within `HURRICANE_FLOOD_RADIUS` of the
-eye flood. The flood then behaves as Rule 9 with `HURRICANE_FLOOD_DAYS` and the
-disaster ends when the water has drained.
+The hurricane affects the whole city for `HURRICANE_DAYS`. Each day, buildings,
+infrastructure and trees anywhere on the map have a 1 in `HURRICANE_WRECK_ODDS`
+chance of wind damage. Storm surge floods up to `HURRICANE_FLOOD_SEEDS` dry tiles
+along the city's shorelines each day. Floodwater spreads and drains as in Rule 9
+on the `HURRICANE_FLOOD_DAYS` schedule. The camera stays in place when the storm
+starts, and Go to Emergency can locate flooded tiles as they appear.
 
 ### 11. Meltdown, chemical spill, hazard, contamination
 
@@ -346,7 +345,8 @@ All values live in `DisasterParams` (`game/scripts/sim/data/disaster_params.gd`)
 | `MAX_CREWS`, `MILITARY_CREWS` | crew limits |
 | `RIOT_*`, `MASS_RIOT_*` | riot behavior |
 | `EARTHQUAKE_*` | earthquake area, hit odds, aftershocks |
-| `TORNADO_*`, `MONSTER_*`, `HURRICANE_*`, `PLANE_STEP`, `BEAM_*` | moving disasters |
+| `TORNADO_*`, `MONSTER_*`, `PLANE_STEP`, `BEAM_*` | moving disasters |
+| `HURRICANE_DAYS`, `HURRICANE_WRECK_ODDS` | citywide wind duration and damage chance |
 | `FLOOD_*`, `MAJOR_FLOOD_*`, `HURRICANE_FLOOD_*` | flood extent and timing |
 | `MELTDOWN_*`, `SPILL_*`, `CONTAMINATION_*` | contamination |
 | `VOLCANO_*` | cone size and ember rain |
@@ -382,7 +382,7 @@ and underground/data overlays clear so the incident is visible. The action
 preserves simulation speed, the selected construction tool, city data and RNG.
 
 The 3D feedback layer uses editable Blender models made for this game for
-tornadoes, monsters, hurricanes, microwave beams, riot crowds, crash aircraft
+tornadoes, monsters, microwave beams, riot crowds, crash aircraft
 and fires. The stylized geometry shares imported mesh/material resources. Authored
 eight-second Blender clips animate skeletons, morphs and local transforms with
 independent playback; the monster is an original interpretation of Tsawhawbitts.
