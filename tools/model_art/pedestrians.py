@@ -200,14 +200,18 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
     # Skin-graph shells: a vertex per joint with a cross-section radius, grown
     # into one closed quad surface and subdivided once for smooth silhouettes.
     # ---------------------------------------------------------------------------
-    def cut_faces(obj, open_ends=(), covered=()):
-        """Open a shell with clean planar cuts, and drop faces hidden under clothing."""
+    def cut_faces(obj, open_ends, closed_ends, covered):
+        """Trim a shell and cap garment ends whose insides would be visible."""
         bm = bmesh.new()
         bm.from_mesh(obj.data)
-        for origin, direction in open_ends:
-            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-            bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(origin), plane_no=Vector(direction).normalized(),
-                clear_outer=True, clear_inner=False)
+        for ends, close in ((open_ends, False), (closed_ends, True)):
+            for origin, direction in ends:
+                geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+                cut = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(origin),
+                    plane_no=Vector(direction).normalized(), clear_outer=True, clear_inner=False)
+                if close:
+                    rim = [edge for edge in cut["geom_cut"] if isinstance(edge, bmesh.types.BMEdge) and edge.is_boundary]
+                    bmesh.ops.holes_fill(bm, edges=rim, sides=0)
         if covered:
             doomed = [face for face in bm.faces if any(test(face.calc_center_median()) for test in covered)]
             bmesh.ops.delete(bm, geom=doomed, context="FACES")
@@ -226,7 +230,8 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
         bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
-    def skin_shell(name, nodes, edges, root, mat, bones, subdivisions=1, open_ends=(), smoothing=0.0, covered=(), thickness=0.0):
+    def skin_shell(name, nodes, edges, root, mat, bones, subdivisions=1, open_ends=(), smoothing=0.0,
+                   covered=(), thickness=0.0, closed_ends=()):
         mesh = bpy.data.meshes.new(name + "Mesh")
         names = list(nodes)
         mesh.from_pydata([nodes[n][0] for n in names], [(names.index(a), names.index(b)) for a, b in edges], [])
@@ -250,8 +255,8 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
         bpy.ops.object.modifier_apply(modifier="Skin")
         bpy.ops.object.modifier_apply(modifier="Smooth")
         obj.select_set(False)
-        if open_ends or covered:
-            cut_faces(obj, open_ends, covered)
+        if open_ends or closed_ends or covered:
+            cut_faces(obj, open_ends, closed_ends, covered)
         if thickness:
             solidify(obj, thickness)
         return register(obj, mat, bones)
@@ -341,7 +346,7 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
         if c.z < S["pelvis"] + 0.06:
             return abs(c.x) < S["hip_x"] + S["thigh_r"][0] + 0.03
         if c.z > S["neck_base"] - 0.035 and math.hypot(c.x, c.y - 0.004) < 0.066:
-            return False  # the neck column fills the collar opening
+            return False  # keep the visible skin above the neckline
         if abs(c.x) > sx - 0.04 and c.z < sleeve_cuff_z + 0.02:
             return False  # the arm shows below the sleeve
         return abs(c.x) < sx + 0.05
@@ -383,7 +388,7 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
 
     # --- Clothing shells sit a little outside the body.
     if WOMAN:
-        # Cream blouse with cap sleeves, tucked into high-waist teal capris.
+        # Cream blouse with cap sleeves over high-waist teal capris.
         shirt_nodes = {
             "hem": ((0, 0.004, shirt_hem - 0.02), (S["waist_r"][0] + GAP * 0.7, S["waist_r"][1] + GAP * 0.7)),
             "waist": ((0, 0.005, S["waist"] + 0.04), (S["waist_r"][0] + GAP, S["waist_r"][1] + GAP)),
@@ -407,13 +412,10 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
     for side, sign in (("L", -1), ("R", 1)):
         shirt_nodes[side + "shoulder"] = ((sign * (sx - 0.012), 0, sz - 0.004), S["shoulder_r"][0] * 0.74 + GAP * 1.6)
         shirt_edges.append(("collar", side + "shoulder"))
-    # The hem is a planar cut hidden inside the trousers. The neck is a local
-    # circular opening so the shoulder tops stay closed; its edge sits under the
-    # collar band or scarf.
-    NECK_OPENING = 0.088
+    # The neck passes through the closed shirt top under the collar band or
+    # scarf. The hem is also closed because it floats above the trousers.
     skin_shell("Shirt", shirt_nodes, shirt_edges, "chest", shirt_mat, TORSO + ["LeftUpperArm", "RightUpperArm"], subdivisions=2,
-        open_ends=[((0, 0, shirt_hem), (0, 0, -1))],
-        covered=[lambda c: c.z > S["neck_base"] - 0.012 and math.hypot(c.x, c.y - 0.004) < NECK_OPENING],
+        closed_ends=[((0, 0, shirt_hem), (0, 0, -1)), ((0, 0, S["neck_base"] - .023), (0, 0, 1))],
         smoothing=0.3)
     for side, sign in (("Left", -1), ("Right", 1)):
         shoulder = Vector((sign * sx, 0, sz))
@@ -441,7 +443,6 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
         "pelvis": ((0, 0, S["pelvis"] - 0.01), (S["pelvis_r"][0] + GAP, S["pelvis_r"][1] + GAP)),
     }
     trouser_edges = [("waist_end", "waist"), ("waist", "pelvis")]
-    open_ends = [((0, 0, waist_cut), (0, 0, 1)), ((0, 0, cuff_z), (0, 0, -1))]
     for side, sign in (("L", -1), ("R", 1)):
         trouser_nodes.update({
             side + "hip": ((sign * S["hip_x"], 0, S["pelvis"] - 0.035), (S["thigh_r"][0] + GAP, S["thigh_r"][1] + GAP)),
@@ -453,7 +454,8 @@ def build_character(variant: str, detail: str, envelope: dict) -> dict:
         trouser_edges += [("pelvis", side + "hip"), (side + "hip", side + "thigh"), (side + "thigh", side + "knee"),
             (side + "knee", side + "cuff"), (side + "cuff", side + "cuff_end")]
     skin_shell("Trousers", trouser_nodes, trouser_edges, "pelvis", trouser_mat,
-        LEGS + ["Spine"], subdivisions=1, open_ends=open_ends, smoothing=.25, thickness=.006 if WOMAN else 0.0)
+        LEGS + ["Spine"], subdivisions=1, open_ends=[((0, 0, cuff_z), (0, 0, -1))],
+        closed_ends=[((0, 0, waist_cut), (0, 0, 1))], smoothing=.25, thickness=.006 if WOMAN else 0.0)
 
     # The belt floats visibly around the clothes. Keeping it on Hips makes
     # the band and buckle move as a unit through both gait and seated poses.

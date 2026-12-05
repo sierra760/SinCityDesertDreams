@@ -1,11 +1,11 @@
 {
   "audience": {
     "moviegoers.res": {
-      "bytes": 2862205,
+      "bytes": 2857247,
       "figures": 16,
       "license": "CC-BY-NC-SA-4.0",
       "method": "the project's own street-crowd figures (game/assets/desert-dreams-traffic/pedestrian_NN_detail.glb) posed sitting and given distance detail levels by game/tools/bake_drive_in_audience.gd",
-      "sha256": "520f39905411f45f305cbb7c1610f76db6520b2521bdff2ac4ca33dd7275c919"
+      "sha256": "fffa176c539c8c4b54d88ef5317fe977be1d63b2667fb26682272cb56ba51781"
     }
   },
   "films": {
