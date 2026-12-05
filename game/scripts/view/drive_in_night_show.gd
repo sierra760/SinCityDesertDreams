@@ -15,6 +15,8 @@
 class_name DriveInNightShow
 extends Node3D
 
+const NightBudget := preload("res://scripts/view/night_frame_budget.gd")
+
 const SHADER := preload("res://shaders/drive_in_screen.gdshader")
 const FILM := "res://assets/drive-in/the-great-train-robbery.ogv"
 ## Crowd figures posed sitting, baked by tools/bake_drive_in_audience.gd.
@@ -62,6 +64,7 @@ var _car_places: Dictionary = {}
 var _audience: Dictionary = {}
 ## Waiting for the audience library to finish loading in the background.
 var _awaiting_audience := false
+var _preparing_cars := false
 static var _parked_meshes: Dictionary = {}
 static var _seated_meshes: Dictionary = {}
 static var _library: MeshLibrary
@@ -110,11 +113,22 @@ func _screen_seen(on: bool) -> void:
 	_screens_on_camera = maxi(_screens_on_camera+(1 if on else -1),0)
 	_sync_film()
 
-func rebuild() -> void:
+func rebuild(budget: NightBudget = null) -> void:
 	_clear_lots()
 	_built_from = _signature()
-	for lot: Node3D in _lots(): _add_lot(lot)
-	_draw_cars()
+	_preparing_cars = budget != null
+	for lot: Variant in _lots():
+		if budget != null and budget.due() and not (await budget.next_frame()): return
+		if is_instance_valid(lot) and lot.get_parent() == _view.buildings: _add_lot(lot)
+	if budget == null:
+		_draw_cars()
+	else:
+		await _draw_cars(budget)
+		if not budget.active: return
+		# A cold car mesh can consume its frame on its own. Start the film
+		# and request the audience resources on the following frame.
+		if not (await budget.next_frame()): return
+	_preparing_cars = false
 	_draw_audience()
 	# A new or replaced drive-in joins the reel already showing.
 	if _screens.is_empty(): _stop_film()
@@ -132,6 +146,13 @@ func refresh() -> bool:
 	rebuild()
 	return true
 
+func refresh_during_dusk(budget: NightBudget) -> void:
+	if _signature() == _built_from:
+		_sync_visibility()
+	else:
+		await rebuild(budget)
+
+
 func clear() -> void:
 	_clear_lots()
 	_stop_film()
@@ -143,6 +164,7 @@ func _clear_lots() -> void:
 	_car_places.clear()
 	_audience.clear()
 	_awaiting_audience = false
+	_preparing_cars = false
 	_screens_on_camera = 0
 	set_process(false)
 	for child: Node in get_children():
@@ -270,8 +292,9 @@ func _add_car(parent: Node3D, kind: StringName, at: Vector2, yaw: float) -> Node
 	return slot
 
 ## One MultiMesh per make holds every parked car of that make in the city.
-func _draw_cars() -> void:
+func _draw_cars(budget: NightBudget = null) -> void:
 	for kind: StringName in _car_places:
+		if budget != null and not (await budget.next_frame()): return
 		var slots: Array = _car_places[kind]
 		var batch := _batch("Cars_"+String(kind),parked_mesh(kind),slots.size(),true)
 		for i: int in slots.size():
@@ -434,7 +457,7 @@ static func parked_mesh(kind: StringName) -> Mesh:
 
 ## {"service": slot, "gap": metres} for the nearest parked car within reach.
 func nearest(feet: Vector3, reach: float) -> Dictionary:
-	if not visible: return {}
+	if not visible or _preparing_cars: return {}
 	return CityServiceParking.nearest_in(_cells,feet,reach)
 
 func driveway(slot: Node3D) -> Dictionary:

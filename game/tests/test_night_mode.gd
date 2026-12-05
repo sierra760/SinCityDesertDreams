@@ -420,3 +420,50 @@ func test_basque_flag_keeps_its_green_saltire_at_night() -> void:
 	view.set_night_mode(false,true)
 	for name: String in flags: check_eq(CityNightMode._save(flags[name]),before[name],"flag restores exactly by day")
 	view.free()
+
+
+func test_interactive_dusk_spreads_material_setup_and_cancels_on_dawn() -> void:
+	var view := _stub()
+	var night := CityNightMode.new()
+	night.bind(view)
+	view.add_child(night)
+	var glass := _named("glass")
+	var prototype := _mesh_with([glass])
+	var mesh := prototype.mesh
+	prototype.free()
+	for i: int in 12000:
+		var instance := MeshInstance3D.new()
+		instance.mesh = mesh
+		view.world.add_child(instance)
+	var final_glass := _named("glass")
+	view.world.add_child(_mesh_with([final_glass]))
+	var removed_glass := _named("glass")
+	var old_lot := _mesh_with([removed_glass])
+	view.world.add_child(old_lot)
+	night.set_enabled(true)
+	night._process(0.1)
+	check(night.amount > 0.0, "the dusk fade starts while work remains")
+	check(not final_glass.emission_enabled, "one interactive update cannot scan the whole city")
+	old_lot.free()
+	var added_glass := _named("glass")
+	view.world.add_child(_mesh_with([added_glass]))
+	for i: int in 300:
+		await process_frame
+		if final_glass.emission_enabled and added_glass.emission_enabled: break
+	check(final_glass.emission_enabled, "the scan eventually reaches the rest of the city")
+	check(added_glass.emission_enabled, "geometry added while scanning also lights up")
+	check(not removed_glass.emission_enabled, "a demolished lot is skipped")
+	night.set_enabled(false,true)
+	check(not glass.emission_enabled and not final_glass.emission_enabled, "instant day restores all discovered materials")
+	night.set_enabled(true)
+	night._process(0.1)
+	night.set_enabled(false,true)
+	await process_frame
+	await process_frame
+	check(not glass.emission_enabled and not final_glass.emission_enabled, "cancelled work cannot light any more materials")
+	night.set_enabled(true)
+	night._process(0.1)
+	view.free()
+	await process_frame
+	await process_frame
+	check(not CityNightMode.materials_modified(), "closing the view cancels work and restores its materials")

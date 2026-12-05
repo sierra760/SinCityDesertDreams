@@ -15,6 +15,8 @@ const Globals := preload("res://scripts/view/city_night_globals.gd")
 const Signatures := preload("res://scripts/view/casino_night_signatures.gd")
 const SpheroidShow := preload("res://scripts/view/spheroid_night_show.gd")
 const DriveInShow := preload("res://scripts/view/drive_in_night_show.gd")
+const NightBudget := preload("res://scripts/view/night_frame_budget.gd")
+
 const FADE_SECONDS := 1.5
 
 ## Material roles, found by material name in the authored models.
@@ -69,6 +71,7 @@ var _prepared: Dictionary = {}
 ## ordinary glass.
 var _casino_glass: Dictionary = {}
 var _pending: Array[Node] = []
+var _pending_head := 0
 var _watching := false
 var _night_sky: Sky
 var _applied_explore: Environment
@@ -79,6 +82,9 @@ var spheroid: Node3D
 ## Films and parked cars at drive-in theaters while it is night.
 var drive_ins: DriveInNightShow
 var _casinos_dirty := false
+var _dusk: NightBudget
+var _incomplete_dusk := false
+var _paced_night := false
 
 static var _window_texture: ImageTexture
 static var _star_texture: ImageTexture
@@ -112,11 +118,21 @@ func set_enabled(on: bool, instant: bool = false) -> void:
 	if on != enabled:
 		enabled = on
 		changed.emit(on)
-	if instant: _set_amount(1.0 if on else 0.0)
+	if not on or instant:
+		if _dusk != null: _incomplete_dusk = true
+		_cancel_dusk()
+	if instant:
+		var finish_setup := on and _incomplete_dusk and amount > 0.0
+		_incomplete_dusk = false
+		_paced_night = false
+		if finish_setup:
+			_collect(_world())
+			_rebuild_effects()
+		_set_amount(1.0 if on else 0.0)
 	set_process(true)
 
 func is_transitioning() -> bool:
-	return amount != (1.0 if enabled else 0.0)
+	return amount != (1.0 if enabled else 0.0) or (enabled and _incomplete_dusk)
 
 func _ready() -> void:
 	set_process(true)
@@ -129,38 +145,93 @@ func _process(delta: float) -> void:
 	var target := 1.0 if enabled else 0.0
 	if amount != target:
 		var step := delta/FADE_SECONDS if delta > 0.0 else 0.0
-		_set_amount(move_toward(amount,target,step))
-	elif not _pending.is_empty():
-		_prepare_pending()
-	if _casinos_dirty and amount > 0.0:
-		_casinos_dirty = false
-		# Geometry changes all the time while the city grows; only a change to
-		# a casino or landmark lot itself rebuilds its lights.
-		_ensure_casinos().refresh()
-		_ensure_spheroid().refresh()
-		_ensure_drive_ins().refresh()
+		_set_amount(move_toward(amount,target,step),true)
+	if _dusk == null and enabled and amount > 0.0:
+		if _incomplete_dusk:
+			_dusk = NightBudget.new(get_tree())
+			_build_dusk(_dusk)
+		elif _casinos_dirty:
+			_casinos_dirty = false
+			if _paced_night:
+				_dusk = NightBudget.new(get_tree())
+				_refresh_dusk(_dusk)
+			else:
+				_ensure_casinos().refresh()
+				_ensure_spheroid().refresh()
+				_ensure_drive_ins().refresh()
+	if _dusk == null and not _pending.is_empty():
+		_prepare_pending(Time.get_ticks_usec()+NightBudget.SLICE_USEC)
 	# Mods and Explore entry replace the camera environment; restate night.
 	var explore := _explore_environment()
 	if explore != null and explore != _applied_explore and (amount > 0.0 or _applied_explore != null):
 		_apply_environment()
 	if amount == target and _pending.is_empty() and amount == 0.0: set_process(false)
 
-func _set_amount(value: float) -> void:
+func _cancel_dusk() -> void:
+	if _dusk == null: return
+	_dusk.active = false
+	_dusk = null
+
+
+func _build_dusk(budget: NightBudget) -> void:
+	# The world remains live during dusk. Traverse only current nodes, with
+	# additions covered by the ordinary node-added watcher.
+	var world := _world()
+	var stack: Array[Node] = []
+	var seen_meshes := {}
+	if world != null: stack.append(world)
+	while not stack.is_empty():
+		if budget.due() and not (await budget.next_frame()): return
+		var node: Variant = stack.pop_back()
+		if not is_instance_valid(world): break
+		if not is_instance_valid(node) or (node != world and not world.is_ancestor_of(node)): continue
+		if node is GeometryInstance3D: _collect_instance(node,_code_of(node,world),seen_meshes)
+		var children: Array[Node] = node.get_children()
+		for i: int in range(children.size()-1,-1,-1): stack.append(children[i])
+	if not (await budget.next_frame()): return
+	await _ensure_casinos().rebuild(budget)
+	if not budget.active or not (await budget.next_frame()): return
+	_ensure_spheroid().rebuild()
+	if not (await budget.next_frame()): return
+	await _ensure_drive_ins().rebuild(budget)
+	if not budget.active: return
+	_incomplete_dusk = false
+	_dusk = null
+
+
+func _refresh_dusk(budget: NightBudget) -> void:
+	await _ensure_casinos().refresh_during_dusk(budget)
+	if not budget.active: return
+	_ensure_spheroid().refresh()
+	await _ensure_drive_ins().refresh_during_dusk(budget)
+	if budget.active: _dusk = null
+
+
+func _rebuild_effects() -> void:
+	_ensure_casinos().rebuild()
+	_ensure_spheroid().rebuild()
+	_ensure_drive_ins().rebuild()
+
+
+func _set_amount(value: float, staged: bool = false) -> void:
 	value = clampf(value,0.0,1.0)
 	var entering := value > 0.0 and amount == 0.0
 	if entering:
 		_watch(true)
-		_collect(_world())
+		if staged:
+			_incomplete_dusk = true
+			_paced_night = true
+		else:
+			_collect(_world())
 	amount = value
-	_prepare_pending()
+	if not staged: _prepare_pending()
 	Globals.set_night(amount)
 	_apply_environment()
 	for record: Dictionary in _prepared.values(): _apply_material(record)
-	if entering:
-		_ensure_casinos().rebuild()
-		_ensure_spheroid().rebuild()
-		_ensure_drive_ins().rebuild()
+	if entering and not staged: _rebuild_effects()
 	if amount == 0.0:
+		_cancel_dusk()
+		_incomplete_dusk = false
 		_restore_all()
 		_watch(false)
 		_casinos_dirty = false
@@ -311,13 +382,16 @@ func _node_added(node: Node) -> void:
 	elif node.has_meta("code") and (Signatures.has(int(node.get_meta("code"))) or int(node.get_meta("code")) in [Buildings.NEON_DOME,DriveInShow.code()]): _mark_casinos()
 	set_process(true)
 
-func _prepare_pending() -> void:
-	if _pending.is_empty(): return
+func _prepare_pending(deadline: int = -1) -> void:
 	var world := _world()
-	var nodes := _pending
-	_pending = []
-	for node: Node in nodes:
+	while _pending_head < _pending.size():
+		var node: Variant = _pending[_pending_head]
+		_pending_head += 1
 		if is_instance_valid(node) and world != null and world.is_ancestor_of(node): _collect_instance(node,_code_of(node,world))
+		if deadline >= 0 and Time.get_ticks_usec() >= deadline: break
+	if _pending_head == _pending.size():
+		_pending.clear()
+		_pending_head = 0
 
 ## The building code of the lot holding `node`, or -1.
 static func _code_of(node: Node, world: Node) -> int:
@@ -333,7 +407,7 @@ func _collect(root: Node, code: int = -1) -> void:
 	if root is GeometryInstance3D: _collect_instance(root,code)
 	for child: Node in root.get_children(): _collect(child,code)
 
-func _collect_instance(node: Node, code: int = -1) -> void:
+func _collect_instance(node: Node, code: int = -1, seen_meshes: Variant = null) -> void:
 	var instance := node as GeometryInstance3D
 	if instance == null or instance.layers & INTERIOR_LAYER: return
 	if instance.material_override != null: _consider(instance.material_override,code)
@@ -345,6 +419,11 @@ func _collect_instance(node: Node, code: int = -1) -> void:
 	elif instance is MultiMeshInstance3D and (instance as MultiMeshInstance3D).multimesh != null:
 		mesh = (instance as MultiMeshInstance3D).multimesh.mesh
 	if mesh != null:
+		if seen_meshes != null and not Signatures.has(code):
+			# A repeated ordinary mesh contributes the same base materials.
+			# Casino roles and instance overrides keep their own checks.
+			if seen_meshes.has(mesh): return
+			seen_meshes[mesh] = true
 		for surface: int in mesh.get_surface_count(): _consider(mesh.surface_get_material(surface),code)
 
 func _consider(material: Material, code: int = -1) -> void:
@@ -454,6 +533,7 @@ func _restore_all() -> void:
 	_prepared.clear()
 	_casino_glass.clear()
 	_pending.clear()
+	_pending_head = 0
 
 # --- textures -------------------------------------------------------------
 
