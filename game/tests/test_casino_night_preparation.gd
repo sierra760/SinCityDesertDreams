@@ -84,3 +84,41 @@ func test_disk_cached_models_use_the_same_prepared_geometry() -> void:
 	first.free()
 	cached.free()
 	Edges.clear_cache()
+
+
+func test_baked_panes_match_live_for_every_casino_and_facing() -> void:
+	var catalog := CityModelCatalog.new()
+	catalog.compiled_cache_enabled = false
+	check_eq(catalog.load_manifest(CityModelCatalog.ROOT+"catalog.json"),OK)
+	var signatures := preload("res://scripts/view/casino_night_signatures.gd")
+	var lights := CityCasinoLights3D.new()
+	root.add_child(lights)
+	var prepared_lots := 0
+	for code: int in CODES:
+		var wrapper := catalog.instantiate_model(code)
+		root.add_child(wrapper)
+		var model := wrapper.get_child(0) as Node3D
+		var source: String = model.get_meta("night_geometry_source","")
+		for facing: int in 4:
+			wrapper.rotation.y = (PI * .5) * facing
+			wrapper.position = Vector3(17 + 23 * facing,.4 + facing * .15,93 - 11 * facing)
+			var baked := {"node":wrapper,"code":code,"bounds":CityCasinoLights3D._bounds(wrapper),"signature":signatures.of(code)}
+			var live := baked.duplicate()
+			if not CityCasinoLights3D._prepared_pane_sources(baked).is_empty(): prepared_lots += 1
+			lights._add_panes(baked)
+			model.remove_meta("night_geometry_source")
+			lights._add_panes(live)
+			model.set_meta("night_geometry_source",source)
+			var baked_mesh: MeshInstance3D = baked.get("panes")
+			var live_mesh: MeshInstance3D = live.get("panes")
+			var matching := (baked_mesh == null) == (live_mesh == null)
+			if baked_mesh != null and live_mesh != null:
+				var a := baked_mesh.mesh.surface_get_arrays(0)
+				var b := live_mesh.mesh.surface_get_arrays(0)
+				matching = a[Mesh.ARRAY_VERTEX] == b[Mesh.ARRAY_VERTEX] 					and a[Mesh.ARRAY_NORMAL] == b[Mesh.ARRAY_NORMAL] 					and a[Mesh.ARRAY_COLOR] == b[Mesh.ARRAY_COLOR]
+			check(matching,"window geometry and lighting for casino %d, quarter turn %d" % [code,facing])
+			if baked_mesh != null: baked_mesh.free()
+			if live_mesh != null: live_mesh.free()
+		wrapper.free()
+	check_eq(prepared_lots,CODES.size()*4,"each shipped lot uses its baked model geometry")
+	lights.free()
