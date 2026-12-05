@@ -195,6 +195,36 @@ func test_returning_planes_converge_from_every_heading_and_side() -> void:
 			check_eq(v.phase, &"land", "return from %s heading %d reaches the runway" % [offset, heading])
 
 
+func test_helicopter_patrol_clears_a_casino_instead_of_repeating_two_tiles() -> void:
+	var c := flat_city()
+	var ctx := _context(c)
+	var airport := Rect2i(20, 20, 12, 12)
+	_zone_rect(c, airport, Zones.AIRPORT)
+	_power_rect(c, airport)
+	for x: int in range(22, 22 + PortParams.RUNWAY_LENGTH):
+		c.stamp_building(x, 22, Buildings.RUNWAY, Zones.AIRPORT)
+	c.stamp_building(50, 50, Buildings.ARCOLOGY_COMSTOCK)
+	var ports := _make_ports(ctx)
+	check(ports.port_report()[0].operating, "the fixture airport can keep its helicopter in flight")
+	for destination: Vector2i in [Vector2i(45, 54), Vector2i(51, 51)]:
+		# The free waypoint traps the original steering east of the casino.
+		# The other waypoint is inside the casino, as an old save can request.
+		ports.load({"vehicles": [{"kind": "helicopter", "x": 54, "y": 50, "heading": 4, "frame": 20,
+			"altitude": 8, "phase": "fly", "days": 0, "target": [destination.x, destination.y], "port": [20, 20]}]})
+		var positions := {}
+		for _day: int in 18:
+			ports.daily(ctx)
+			for record: Dictionary in ports.vehicles():
+				if record.kind != &"helicopter": continue
+				var at := Vector2i(int(record.x), int(record.y))
+				positions[at] = true
+				check(not Buildings.is_arcology(c.building.atv(at)), "patrol keeps clear of the casino footprint")
+		check_gt(positions.size(), 8, "patrol to %s leaves the casino behind" % destination)
+		if destination.x == 45:
+			check(positions.keys().any(func(at: Vector2i) -> bool: return at.distance_squared_to(destination) <= 2),
+				"helicopter reaches the original open waypoint on the other side")
+
+
 func check_le_planes(vehicles: Array[Dictionary]) -> void:
 	check(_count_kind(vehicles, &"plane") <= PortParams.MAX_PLANES, "plane count is capped")
 	check(_count_kind(vehicles, &"helicopter") <= 1, "one helicopter at most")

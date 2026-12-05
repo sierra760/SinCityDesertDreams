@@ -71,6 +71,8 @@ var _external: Array[Dictionary] = []
 var _external_states: Dictionary = {}
 ## Port planes and helicopters fly continuous paths through their daily points.
 var _air := CityAirFlights.new()
+## Airport helicopters are few enough to draw with their authored rotor rigs.
+var _port_helicopters: Dictionary = {}
 ## Real seconds one simulated day takes at the current game speed.
 var day_seconds := 0.8
 ## The simulation's clock is stopped (Explore holds the city, or it is paused):
@@ -134,6 +136,8 @@ func bind_city(city: City) -> void:
 	_external.clear()
 	_external_states.clear()
 	_air.clear()
+	for visual: ExploreActorVisual in _port_helicopters.values(): visual.free()
+	_port_helicopters.clear()
 	_elapsed = 0
 	_accumulator = 0
 	_next_id = 1
@@ -886,10 +890,15 @@ func _render(camera: Camera3D) -> void:
 		else: group.poses.append(pose)
 		group.custom.append(Color(float(a.get("mod_phase",_elapsed*float(a.speed)*16.0+float(a.id)*.173)),0.0 if a.stopped else 1.0,float(a.get("visual_gesture_time",0.0))/1.5,1.0 if a.get("visual_gesture","")=="wave" else 0.0))
 		visible_count += 1
+	var live_helicopters := {}
 	for record: Dictionary in _external:
-		if _claims.has(record.presentation_id): continue
 		var position: Vector3 = record.presentation_position
-		if _culled(position,camera): continue
+		var on_screen := not _claims.has(record.presentation_id) and not _culled(position,camera)
+		if camera != null and record.kind == &"helicopter":
+			_draw_port_helicopter(record,on_screen,live_helicopters)
+			if on_screen: visible_count += 1
+			continue
+		if not on_screen: continue
 		var low := camera != null and (_camera_size > 16.0 if _camera_orthographic else _camera_position.distance_squared_to(position) > 400)
 		var group_key := Vector3i(_name_id(record.kind),0,1 if low else 0)
 		var group: Variant = groups.get(group_key)
@@ -904,6 +913,10 @@ func _render(camera: Camera3D) -> void:
 		else: group.poses.append(pose)
 		group.custom.append(Color(0,0,0,0))
 		visible_count += 1
+	for id: int in _port_helicopters.keys():
+		if live_helicopters.has(id): continue
+		_port_helicopters[id].free()
+		_port_helicopters.erase(id)
 	var drawn: Dictionary = {}
 	for group: Dictionary in groups.values(): drawn[group.name] = true
 	for key: String in _batches:
@@ -1069,6 +1082,21 @@ func _camera_state(camera: Camera3D) -> Array:
 		camera.size,camera.fov,camera.near,camera.far,camera.keep_aspect,camera.frustum_offset,
 		camera.h_offset,camera.v_offset,camera.get_viewport().get_instance_id(),
 		camera.get_viewport().get_visible_rect()]
+
+func _draw_port_helicopter(record: Dictionary, on_screen: bool, live: Dictionary) -> void:
+	var id: int = record.presentation_id
+	var visual: ExploreActorVisual = _port_helicopters.get(id)
+	if visual == null:
+		if not on_screen: return
+		visual = CityTrafficCatalog.make_nearby_visual(&"helicopter")
+		add_child(visual)
+		_port_helicopters[id] = visual
+	live[id] = true
+	visual.visible = on_screen
+	if on_screen:
+		visual.transform = Transform3D(record.presentation_basis,record.presentation_position)
+		visual.advance_visual(_render_delta)
+
 
 func _render_state(camera: Camera3D) -> Array:
 	return [actors,_external,_claims,graph.revision,_elapsed,_accumulator,_step_interval,
@@ -1588,7 +1616,7 @@ func _detail_visual_states(camera: Camera3D, selected_only: bool = false, owner_
 			result.append(_visual_state(actor,pose))
 	if not selected_only:
 		for record: Dictionary in _external:
-			if _claims.has(record.presentation_id): continue
+			if record.kind == &"helicopter" or _claims.has(record.presentation_id): continue
 			var point: Vector3=record.presentation_position
 			var kind := StringName(record.kind)
 			if not radii.has(kind): radii[kind] = ExploreActorDetailManager.detail_radius(kind,camera,true,true)

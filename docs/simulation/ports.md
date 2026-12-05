@@ -148,11 +148,11 @@ Events:
    helicopter does. Planes move
    `PLANE_SPEED` tiles per day.
 10. **Helicopter.** An operating airport spawns the city's single helicopter
-    with probability `1 / HELICOPTER_SPAWN_DENOMINATOR` per day. It turns
-    straight toward its target and flies `HELICOPTER_SPEED` tiles per day
-    toward a random tile within `HELICOPTER_RANGE` of the city center, picks a
-    new target on arrival, and never targets a tile off the map. It is removed
-    when no airport operates.
+    with probability `1 / HELICOPTER_SPAWN_DENOMINATOR` per day. It flies
+    `HELICOPTER_SPEED` tiles per day toward a patrol waypoint picked around the
+    city center within `HELICOPTER_RANGE`. It moves blocked picks to clear
+    tiles, routes around arcologies and picks another waypoint on arrival or
+    when the route is blocked. It is removed when no airport operates.
 11. **Ships.** An operating seaport spawns a ship with probability
     `1 / SHIP_SPAWN_DENOMINATOR` per day when no ship is present. The ship
     needs a route over open water free of buildings (bridge spans excepted)
