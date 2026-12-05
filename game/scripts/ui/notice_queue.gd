@@ -18,9 +18,8 @@ func _init(host: GameHost) -> void:
 
 
 ## Flavour notices with nothing to decide: they go to the status line instead
-## of pausing the city behind a dialog. A disaster is announced by the extra
-## edition of the newspaper that breaks with it, so its own notice is only a
-## status line rather than a second dialog in front of the paper.
+## of pausing the city behind a dialog. Disaster alerts stay on the status
+## line while the emergency unfolds.
 const STATUS_ONLY: Array[StringName] = [&"tree_protest", &"approval_milestone", &"disaster"]
 
 
@@ -59,7 +58,7 @@ func notice_for(kind: StringName, payload: Dictionary) -> Dictionary:
 				return {}
 			var extra := lines(kind, payload)
 			extra["choices"] = [["Read", &"read"], ["Close", &"ok"]]
-			extra["handler"] = _on_newspaper_answered
+			extra["handler"] = _on_newspaper_answered.bind(payload)
 			return extra
 		&"reward_offered":
 			return _reward_notice(payload)
@@ -97,9 +96,12 @@ func _reward_notice(payload: Dictionary) -> Dictionary:
 # Handlers are method callables rather than lambdas: a lambda would hold this
 # queue alive from inside its own queue and leak it when the host is freed.
 
-func _on_newspaper_answered(choice: StringName) -> void:
-	if choice == &"read":
-		_host.window_manager.open("newspaper")
+func _on_newspaper_answered(choice: StringName, issue: Dictionary) -> void:
+	if choice != &"read":
+		return
+	var window := _host.window_manager.open("newspaper") as NewspaperWindow
+	if window != null:
+		window.show_issue(_host.sim.stats.newspaper_archive.rfind(issue))
 
 
 func _on_retired_plant_answered(choice: StringName, anchor: Vector2i) -> void:

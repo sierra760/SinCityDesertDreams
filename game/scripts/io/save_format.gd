@@ -692,8 +692,13 @@ static func _nested_system_problem(key: String, saved: Dictionary) -> String:
 		var active: Dictionary = saved.get("active", {})
 		if not active.is_empty():
 			var problem := _record_problem(active, {
-				"kind": "", "x": 0, "y": 0, "remaining": 0, "wrecked": 0, "burned": 0,
+				"kind": "", "x": 0, "y": 0, "remaining": 0, "wrecked": 0, "burned": 0, "flooded": 0,
 			}, "disasters.active", ["kind", "x", "y", "remaining", "wrecked", "burned"])
+			if problem != "": return problem
+		var fire_recap: Dictionary = saved.get("fire_recap", {})
+		if not fire_recap.is_empty():
+			var problem := _record_problem(fire_recap, {"kind": "", "x": 0, "y": 0, "wrecked": 0},
+				"disasters.fire_recap", ["kind", "x", "y"])
 			if problem != "": return problem
 		for entity: Variant in saved.get("entities", []):
 			var problem := _record_problem(entity, {
@@ -745,8 +750,12 @@ static func _news_args_problem(kind: String, args: Dictionary) -> String:
 			return "Snapshot newspaper count '%s' is damaged." % field
 	if args.has("need") and typeof(args.need) not in [TYPE_STRING, TYPE_STRING_NAME]:
 		return "Snapshot newspaper need is damaged."
-	if kind == "disaster_started" and args.has("kind") and typeof(args.kind) not in [TYPE_STRING, TYPE_STRING_NAME]:
+	if kind in ["disaster_started", "disaster_ended"] and args.has("kind") and typeof(args.kind) not in [TYPE_STRING, TYPE_STRING_NAME]:
 		return "Snapshot newspaper disaster kind is damaged."
+	if kind == "disaster_ended":
+		for field in ["wrecked", "flooded"]:
+			if args.has(field) and not _is_whole(args[field]):
+				return "Snapshot newspaper disaster count '%s' is damaged." % field
 	if args.has("x") and args.has("y"):
 		for field in ["x", "y"]:
 			if not _news_coordinate(args[field]): return "Snapshot newspaper coordinate is damaged."

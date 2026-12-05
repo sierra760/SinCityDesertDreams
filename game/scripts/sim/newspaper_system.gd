@@ -9,6 +9,8 @@
 ## news lands), and answers the advisor panel from the same context.
 extends SimSystem
 
+const DISASTER_ONSET: Array[StringName] = [&"disaster_started", &"fire_reported"]
+
 ## Pending stories: {kind: StringName, args: Dictionary, priority: int,
 ## born_day: int, seq: int}. Kept sorted, highest priority first.
 var _queue: Array[Dictionary] = []
@@ -94,14 +96,16 @@ func absorb(ctx: SimContext) -> void:
 	_print_extra(ctx, _absorb(ctx))
 
 
-## Print an extra edition when urgent news has just come in. Other urgent news
-## gets at most one extra a day, but a disaster always breaks the moment it
-## starts, so the article is read while the emergency is unfolding.
+## Recaps waiting on secondary fires become urgent as soon as the fires are out.
 func _print_extra(ctx: SimContext, fresh: Array[Dictionary]) -> void:
+	if ctx.stats.active_fires == 0 and _queue.any(func(s: Dictionary) -> bool: return s["kind"] == &"disaster_ended"):
+		_publish(ctx, true)
+		_extra_day = ctx.clock.day
+		return
 	for story in fresh:
-		if int(story["priority"]) < NewspaperParams.EXTRA_PRIORITY:
+		if story["kind"] == &"disaster_ended" or int(story["priority"]) < NewspaperParams.EXTRA_PRIORITY:
 			continue
-		if _extra_day == ctx.clock.day and story["kind"] not in [&"disaster_started", &"recall_called", &"recall_update", &"recall_removed", &"recall_survived"]:
+		if _extra_day == ctx.clock.day and story["kind"] not in [&"recall_called", &"recall_update", &"recall_removed", &"recall_survived"]:
 			continue
 		_publish(ctx, true)
 		_extra_day = ctx.clock.day
@@ -136,10 +140,12 @@ func _absorb(ctx: SimContext) -> Array[Dictionary]:
 ## Insert or refresh a story; returns the queued story, or {} when the queue
 ## was full of more important news.
 func _enqueue(ctx: SimContext, kind: StringName, args: Dictionary, report_priority: int) -> Dictionary:
+	if kind in DISASTER_ONSET:
+		return {}
 	var priority := maxi(NewsStories.priority_of(kind, args), priority_floor(report_priority))
 	var clean := _json_args(args)
 	for existing in _queue:
-		if existing["kind"] == kind and _same_subject(existing["args"], clean):
+		if existing["kind"] == kind and kind != &"disaster_ended" and _same_subject(existing["args"], clean):
 			existing["priority"] = maxi(int(existing["priority"]), priority)
 			existing["born_day"] = ctx.clock.day
 			_sort_queue()
@@ -171,6 +177,9 @@ func _sort_queue() -> void:
 func _decay() -> void:
 	var kept: Array[Dictionary] = []
 	for s in _queue:
+		if s["kind"] == &"disaster_ended":
+			kept.append(s)
+			continue
 		var p := int(s["priority"]) - NewsStories.decay_of(s["kind"], s["args"])
 		if p > 0:
 			s["priority"] = p
@@ -184,11 +193,14 @@ func _decay() -> void:
 func _publish(ctx: SimContext, extra: bool) -> void:
 	var city := ctx.city
 	var stories: Array = []
-	var printed := 0
-	while printed < NewspaperParams.LEAD_COUNT and not _queue.is_empty():
-		var s: Dictionary = _queue.pop_front()
+	var index := 0
+	while stories.size() < NewspaperParams.LEAD_COUNT and index < _queue.size():
+		var s := _queue[index]
+		if s["kind"] == &"disaster_ended" and ctx.stats.active_fires > 0:
+			index += 1
+			continue
+		_queue.remove_at(index)
 		stories.append(_format(ctx, s["kind"], s["args"], int(s["priority"])))
-		printed += 1
 	if stories.is_empty():
 		stories.append(_format(ctx, NewsStories.QUIET, {}, 0))
 	var values := NewsStories.values_for(&"", {}, city.name, city.mayor, ctx.year())
@@ -321,11 +333,17 @@ func load(data: Dictionary) -> void:
 			if typeof(item) != TYPE_DICTIONARY:
 				continue
 			var d: Dictionary = item
+			var kind := StringName(String(d.get("kind", "generic")))
+			if kind in DISASTER_ONSET:
+				continue
 			var args: Variant = d.get("args", {})
+			var priority := int(d.get("priority", 0))
+			if kind == &"disaster_ended":
+				priority = maxi(priority, NewspaperParams.PRIORITY_URGENT)
 			_queue.append({
-				"kind": StringName(String(d.get("kind", "generic"))),
+				"kind": kind,
 				"args": _json_ints(args) if typeof(args) == TYPE_DICTIONARY else {},
-				"priority": int(d.get("priority", 0)),
+				"priority": priority,
 				"born_day": int(d.get("born_day", 0)),
 				"seq": int(d.get("seq", 0)),
 			})

@@ -36,6 +36,7 @@ var _flooded: Dictionary = {}     ## Vector2i -> depth
 var _flood_remaining := 0
 var _flood_total := 0
 var _active: Dictionary = {}      ## the running major disaster, or empty
+var _fire_recap: Dictionary = {}  ## Standalone fires that share a burning period.
 var _entities: Array[Dictionary] = []
 var _crews: Array[Dictionary] = []
 var _advice: Array[StringName] = []
@@ -325,6 +326,7 @@ func save() -> Dictionary:
 		"flood_remaining": _flood_remaining,
 		"flood_total": _flood_total,
 		"active": _active.duplicate(true),
+		"fire_recap": _fire_recap.duplicate(true),
 		"entities": _entities.duplicate(true),
 		"crews": _crews.duplicate(true),
 		"advice": _advice_to_json(),
@@ -346,6 +348,11 @@ func load(data: Dictionary) -> void:
 	for k in active_in:
 		var v: Variant = active_in[k]
 		_active[String(k)] = int(v) if typeof(v) == TYPE_FLOAT else v
+	_fire_recap = _ints(data.get("fire_recap", {}))
+	if not data.has("fire_recap") and _active.is_empty() and not _fires.is_empty():
+		# Older saves kept the flames but have no record of earlier fire damage.
+		var tile: Vector2i = _fires.keys()[0]
+		_fire_recap = {"kind": "fire", "x": tile.x, "y": tile.y}
 	_entities.clear()
 	var entities_in: Array = data.get("entities", [])
 	for e in entities_in:
@@ -516,6 +523,8 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 	var major := not _is_fire_only(kind)
 	if major:
 		_active = {"kind": String(kind), "x": point.x, "y": point.y, "remaining": 1, "wrecked": 0, "burned": 0}
+		if kind in [&"flood", &"major_flood", &"hurricane"]:
+			_active["flooded"] = 0
 	var ok := true
 	match kind:
 		&"fire":
@@ -577,6 +586,12 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 			_entities.clear()
 		return false
 	var args := {"kind": String(kind), "x": point.x, "y": point.y}
+	if not major:
+		if _fire_recap.is_empty():
+			_fire_recap = args.duplicate()
+			_fire_recap["wrecked"] = 0
+		elif kind == &"firestorm" and _fire_recap["kind"] == "fire":
+			_fire_recap.merge(args, true)
 	ctx.events.report(&"disaster_started", args, 3)
 	ctx.events.notify(&"disaster", args)
 	if major and _count_anchors(ctx.city, Buildings.FIRE_STATION) == 0 \
@@ -1075,6 +1090,8 @@ func _finish_if_done(ctx: SimContext) -> void:
 		return
 	var args := {"kind": String(_active["kind"]), "x": int(_active["x"]), "y": int(_active["y"]),
 		"wrecked": int(_active["wrecked"]), "burned": int(_active["burned"])}
+	if _active.has("flooded"):
+		args["flooded"] = int(_active["flooded"])
 	ctx.events.report(&"disaster_ended", args, 2)
 	_active = {}
 	_entities.clear()
@@ -1097,8 +1114,12 @@ func _step_fires(ctx: SimContext) -> void:
 		var fuel := int(_fires[t]) - 1
 		if fuel <= 0:
 			_fires.erase(t)
-			if _wreck(ctx, t.x, t.y) > 0 and not _active.is_empty():
-				_active["burned"] = int(_active["burned"]) + 1
+			var wrecked := _wreck(ctx, t.x, t.y)
+			if wrecked > 0:
+				if not _active.is_empty():
+					_active["burned"] = int(_active["burned"]) + 1
+				if _fire_recap.has("wrecked"):
+					_fire_recap["wrecked"] = int(_fire_recap["wrecked"]) + wrecked
 			ctx.events.mark_tile(t.x, t.y)
 			continue
 		_fires[t] = fuel
@@ -1360,6 +1381,8 @@ func _flood_tile(ctx: SimContext, t: Vector2i) -> void:
 		return
 	_fires.erase(t)
 	_flood_total += 1
+	if _active.has("flooded"):
+		_active["flooded"] = int(_active["flooded"]) + 1
 	ctx.events.mark_tile(t.x, t.y)
 
 
@@ -1552,6 +1575,9 @@ func _sync_stats(ctx: SimContext) -> void:
 	ctx.stats.active_fires = _fires.size()
 	if _fires.is_empty():
 		_outbreak_reported = false
+		if not _fire_recap.is_empty():
+			ctx.events.report(&"disaster_ended", _fire_recap, 2)
+			_fire_recap = {}
 	if not _active.is_empty():
 		ctx.stats.active_disaster = StringName(String(_active["kind"]))
 	elif not _fires.is_empty():

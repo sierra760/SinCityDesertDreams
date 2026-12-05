@@ -78,13 +78,12 @@ An issue is a JSON-safe Dictionary:
    until the issue has `ISSUE_STORIES` stories. Published stories leave the
    queue. When nothing is pending, the lead is a `quiet_month` story.
 5. After every monthly issue each remaining pending story loses its
-   template's `decay`. Stories at zero or below are dropped. So a minor story
-   lasts a few months and a disaster is either printed the month it happens
-   or forgotten.
+   template's `decay`. Stories at zero or below are dropped. Disaster recaps
+   retain their priority while fires are still burning.
 6. An extra edition is published from `daily` when a newly absorbed story has
    priority at or above `EXTRA_PRIORITY`. It uses the same layout, flagged
-   `extra: true`, and consumes the stories it prints. At most one extra per
-   day.
+   `extra: true`, and consumes the stories it prints. Disaster recaps and
+   recall reports can trigger another extra on the same day.
 7. Placeholders in story text are `{city}`, `{mayor}`, `{year}`, `{count}`,
    `{place}` and `{kind}`. `count` comes from the first present of the
    report's `count`, `amount`, `population`, `value`, `unpowered`,
@@ -106,11 +105,11 @@ An issue is a JSON-safe Dictionary:
    is used as written, a `key` prints its gift's building name or "Military
    Base", a numeric port `kind` prints the zone's name and disaster kinds use
    their display names), else the story kind's label.
-8. `disaster_started` reports pick the template for their disaster kind
-   (`disaster_fire`, `disaster_flood`, ...) when one exists, otherwise the
-   generic `disaster_started` template. `military_base` reports pick
-   `military_base_accepted` or `military_base_declined` by their `accepted`
-   argument.
+8. `disaster_ended` reports become extra editions once any fires have gone
+   out. Each recap names the disaster and its district, with damage and
+   flooding totals when recorded. Onset reports drive the emergency alert and
+   stay out of the newspaper queue. `military_base` reports pick their template
+   from the `accepted` argument.
 9. The archive keeps the newest `ARCHIVE_ISSUES` issues.
 10. Fillers are chosen at random from `NewsStories.FILLERS` without repeating
     inside one issue.

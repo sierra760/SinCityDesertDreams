@@ -612,6 +612,32 @@ func test_save_load_round_trip_mid_disaster() -> void:
 	check_eq(sys2.save(), sys.save(), "state stays in step")
 
 
+func test_requested_fire_makes_the_paper_after_the_last_flame() -> void:
+	var c := flat_city()
+	var at := Vector2i(20, 20)
+	_fill_houses(c, at.x, at.y, 1, 1)
+	var sim := make_simulation(c, 17)
+	var notices: Array[StringName] = []
+	sim.notice_raised.connect(func(kind: StringName, _payload: Dictionary) -> void: notices.append(kind))
+	check(sim.request_disaster(&"fire", at))
+	check(notices.has(&"disaster"), "the fire raises the emergency alert immediately")
+	check(not notices.has(&"newspaper"), "the paper waits while the fire is burning")
+	for day in 15:
+		if sim.stats.active_fires == 0:
+			break
+		sim.advance_day()
+	check_eq(sim.stats.active_fires, 0)
+	check_eq(notices.count(&"newspaper"), 1)
+	var issue: Dictionary = sim.get_system(&"newspaper").call("latest_issue")
+	check(not issue.is_empty(), "the fire has an extra edition after it ends")
+	if issue.is_empty():
+		return
+	check_eq(issue["stories"][0]["kind"], "disaster_ended")
+	var body: String = issue["stories"][0]["body"]
+	check(body.contains("the northwest corner"), body)
+	check(body.contains("1 tile") if _is_rubble(c.building_at(at.x, at.y)) else body.contains("no destruction"), body)
+
+
 func test_flood_survives_save_and_load() -> void:
 	var c := flat_city()
 	_water_columns(c, 60, 63)
@@ -628,6 +654,14 @@ func test_flood_survives_save_and_load() -> void:
 	sim2.advance_days(70)
 	check_eq(c.flood_overlay.size(), 0)
 	check_eq(c2.flood_overlay.size(), 0)
+	var flood_recaps: Array[Dictionary] = []
+	for issue: Dictionary in sim2.stats.newspaper_archive:
+		for story: Dictionary in issue.stories:
+			if story.kind == "disaster_ended":
+				flood_recaps.append(story)
+	check_eq(flood_recaps.size(), 1, "the restored flood gets one recap")
+	if flood_recaps.size() == 1:
+		check(String(flood_recaps[0].body).contains("Floodwater reached"), "the recap describes the flood's reach")
 
 
 ## Every menu kind must start with its physical ingredients, change state,
@@ -643,6 +677,7 @@ func test_all_sixteen_kinds_progress_restore_and_finish() -> void:
 		city.stamp_building(45, 45, Buildings.IND_1X1_FIRST, Zones.IND_LOW)
 		city.pollution.fill(200)
 		var fixture := _make(city, 17)
+		_news.clear()
 		_stats(fixture).disasters_enabled = false
 		var sys: DisasterSystem = fixture.sys
 		var at := Vector2i(48, 48)
@@ -664,13 +699,20 @@ func test_all_sixteen_kinds_progress_restore_and_finish() -> void:
 		other.stats.disasters_enabled = false
 		var sys2: DisasterSystem = restored.sys
 		sys2.load(native.snapshot.systems.disasters)
+		var pre_restore_news := _news.duplicate()
 		_advance(fixture, 5)
+		var original_news := _news.duplicate()
+		_news = pre_restore_news
 		_advance(restored, 5)
+		check_eq(_news, original_news, "%s restored reports match" % kind)
 		check_eq(sys2.save(), sys.save(), "%s restored continuation matches" % kind)
 		check_eq(SaveFormat.encode_city(other.city), SaveFormat.encode_city(city), "%s damage continuation matches" % kind)
-		_advance(fixture, 300)
-		check(not sys.is_emergency(), "%s ends" % kind)
-		check(sys.entities().is_empty() and sys.crews().is_empty(), "%s releases transient records" % kind)
+		_advance(restored, 300)
+		check(not sys2.is_emergency(), "%s ends" % kind)
+		check(sys2.entities().is_empty() and sys2.crews().is_empty(), "%s releases transient records" % kind)
+		var recaps := _news.filter(func(story: Dictionary) -> bool:
+			return story.kind == &"disaster_ended" and story.args.kind == String(kind))
+		check_eq(recaps.size(), 1, "%s has one completion report" % kind)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
