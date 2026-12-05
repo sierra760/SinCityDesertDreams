@@ -836,9 +836,9 @@
       "name": "four-array-navy-solar-farm",
       "master_blend_sha256": "2dd7a1d218d1808db18a2cba9c970e9c68d36d4e2491ce93154377c04cb61c71",
       "standalone_glb_sha256": "6f10f202e70669a5be5461a1ab01c85c674b8395f4c629a742cd2483022bbe02",
-      "runtime_glb_sha256": "ccf1d7ec42ff754b54126a47aa815cc6b1679482d84ea3f7c9b502e49827ced9",
+      "runtime_glb_sha256": "c77a1ed1eaf683545fcf4a61f0f3df96bfbaa734ade8d2dc2861c3d53b1a1f71",
       "textured_materials": 3,
-      "runtime_bytes": 143732
+      "runtime_bytes": 143684
     },
     {
       "code": 205,
@@ -899,9 +899,9 @@
       "name": "cream-fire-station-red-double-bays",
       "master_blend_sha256": "8f41f1a1d5137d39c55dd613821ca75022737cd95a6d39ef5b483c9db4f1d58d",
       "standalone_glb_sha256": "95d79d611738530ff56f74c7c2a0791dc8c047017da20f80958b229578b65f08",
-      "runtime_glb_sha256": "4ed3921c1812e6f61acfa260b7e1c94caebb822d6ecf73da80e895eebc7a889a",
+      "runtime_glb_sha256": "69183b7127cc34bcfe071ec814bdf2dfecad77163fe39b06ed619e9efa059210",
       "textured_materials": 5,
-      "runtime_bytes": 230620
+      "runtime_bytes": 231208
     },
     {
       "code": 212,
