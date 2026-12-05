@@ -85,6 +85,19 @@ func test_moving_incident_target_tracks_entity_and_skips_invalid_records() -> vo
 	_system().load(saved)
 	check_eq(_target(), live, "out-of-city entities cannot become navigation targets")
 
+func test_hurricane_leaves_camera_in_place_and_navigation_finds_flooding() -> void:
+	var city := host.sim.city
+	city.terrain.put(110, 95, Terrain.make(Terrain.FLAT, Terrain.SURFACE))
+	city.set_heights(110, 95, 2, 4)
+	host.city_view_3d.set_center_cell(Vector2i(32, 40))
+	var center := host.city_view_3d.center
+	check(host.sim.request_disaster(&"hurricane", Vector2i(109, 95)))
+	check_eq(host.city_view_3d.center, center, "the storm leaves the camera in place")
+	check(not host.follow_disaster, "there is no storm to follow")
+	check_eq(_target(), Vector2i(-1, -1), "a citywide storm has no point to jump to before flooding")
+	_system().daily(host.sim._ctx)
+	check(city.flood_overlay.has(_target()), "the emergency action can locate actual flooding")
+
 func test_riot_flood_and_aftermath_targets_survive_json_restore() -> void:
 	for entry: Array in [["riots", "33,40", 1, Vector2i(33, 40)],
 			["flood", "44,40", 2, Vector2i(44, 40)], ["hot", "55,39", 3, Vector2i(55, 39)]]:

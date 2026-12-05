@@ -6,7 +6,7 @@
 class_name CityDisasterVisual3D
 extends Node3D
 
-const KINDS: Array[StringName] = [&"tornado", &"monster", &"hurricane", &"beam", &"riot"]
+const KINDS: Array[StringName] = [&"tornado", &"monster", &"beam", &"riot"]
 const METRES_PER_TILE := 16.0
 const MODEL_ROOT := "res://assets/desert-dreams-disasters/"
 ## City presentation loads before an incident exists. Retain each authored
@@ -20,7 +20,6 @@ static var _fire_mesh: ArrayMesh
 const MODELS := {
 	&"tornado": MODEL_ROOT + "tornado.glb",
 	&"monster": MODEL_ROOT + "monster.glb",
-	&"hurricane": MODEL_ROOT + "hurricane.glb",
 	&"beam": MODEL_ROOT + "beam.glb",
 	&"riot": MODEL_ROOT + "riot.glb",
 	&"fire": MODEL_ROOT + "fire.glb",

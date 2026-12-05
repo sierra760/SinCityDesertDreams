@@ -9,7 +9,7 @@
 ## from DisasterParams. Fires, riots, hot contamination and flood water are
 ## tile sets the system owns; the running major disaster is one record with a
 ## kind, a point and a day count, plus moving entities for tornado, monster,
-## hurricane eye, plane and microwave beam.
+## plane and microwave beam.
 class_name DisasterSystem
 extends SimSystem
 
@@ -254,7 +254,7 @@ func crews() -> Array[Dictionary]:
 	return out
 
 
-## Moving things for the renderer: tornado, monster, hurricane eye, plane, beam.
+## Moving things for the renderer: tornado, monster, plane, beam.
 func entities() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for e in _entities:
@@ -300,6 +300,8 @@ func emergency_target() -> Vector2i:
 	for tiles: Dictionary in [_riots, _fires, _flooded, _hot]:
 		for point: Vector2i in tiles:
 			if _city.in_bounds(point.x, point.y): return point
+	if _active.get("kind", "") == "hurricane":
+		return Vector2i(-1, -1)
 	var origin := Vector2i(int(_active.get("x", -1)), int(_active.get("y", -1)))
 	return origin if _city.in_bounds(origin.x, origin.y) else Vector2i(-1, -1)
 
@@ -356,7 +358,9 @@ func load(data: Dictionary) -> void:
 	_entities.clear()
 	var entities_in: Array = data.get("entities", [])
 	for e in entities_in:
-		_entities.append(_ints(e))
+		# Older saves store an eye alongside the hurricane's active record.
+		if e.get("kind", "") != "hurricane":
+			_entities.append(_ints(e))
 	_crews.clear()
 	var crews_in: Array = data.get("crews", [])
 	for c in crews_in:
@@ -472,6 +476,7 @@ func _precondition(stats: CityStats, survey: Dictionary, kind: StringName, natur
 
 ## One pass over the map collecting everything the preconditions need.
 func _survey(city: City) -> Dictionary:
+	var terrain := city.terrain.data
 	var s := {
 		"has_flammable": false, "has_shore": false, "has_road": false, "has_nuclear": false,
 		"has_microwave": false, "has_industrial": false, "has_runway": false,
@@ -502,7 +507,7 @@ func _survey(city: City) -> Dictionary:
 				if rise > 0 and vent_score > best_vent_score:
 					best_vent_score = vent_score
 					s["volcano_vent"] = Vector2i(x, y)
-				if not s["has_shore"] and _touches_water(city, x, y):
+				if not s["has_shore"] and _touches_water(terrain, x, y):
 					s["has_shore"] = true
 	s["max_ground"] = max_ground
 	for cy in City.HALF:
@@ -570,9 +575,6 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 			_begin_spill(ctx, point)
 			_active["remaining"] = DisasterParams.CONTAMINATION_SPREAD_DAYS
 		&"hurricane":
-			var target := _developed_centroid(ctx.city)
-			_entities.append({"kind": "hurricane", "x": point.x, "y": point.y, "frame": 0,
-				"heading": _heading_toward(point, target), "tx": target.x, "ty": target.y})
 			_flood_remaining = DisasterParams.HURRICANE_FLOOD_DAYS
 			_active["remaining"] = DisasterParams.HURRICANE_DAYS
 		&"plane_crash":
@@ -968,45 +970,33 @@ func _turn_toward(heading: int, desired: int) -> int:
 
 
 func _step_hurricane(ctx: SimContext) -> void:
-	var e := _entity("hurricane")
-	if e.is_empty():
+	if int(_active["remaining"]) <= 0:
 		return
-	if int(_active["remaining"]) <= 1:
-		_remove_entity("hurricane")
-		return
+	_hurricane_wind(ctx)
+	var shore := _shoreline(ctx.city)
+	for i in mini(DisasterParams.HURRICANE_FLOOD_SEEDS, shore.size()):
+		var pick := ctx.rng.below(shore.size())
+		_flood_tile(ctx, shore[pick])
+		shore[pick] = shore.back()
+		shore.pop_back()
+
+
+func _hurricane_wind(ctx: SimContext) -> void:
 	var city := ctx.city
-	var pos := Vector2i(int(e["x"]), int(e["y"]))
-	var target := Vector2i(int(e["tx"]), int(e["ty"]))
-	var heading := _heading_toward(pos, target)
-	if ctx.rng.chance(1, 4):
-		heading = posmod(heading + ctx.rng.below(3) - 1, 8)
-	pos += DIRS_8[heading]
-	pos = Vector2i(clampi(pos.x, 0, City.WIDTH - 1), clampi(pos.y, 0, City.HEIGHT - 1))
-	e["x"] = pos.x
-	e["y"] = pos.y
-	e["heading"] = heading
-	e["frame"] = int(e["frame"]) + 1
-	var r := DisasterParams.HURRICANE_RADIUS
-	for dy in range(-r, r + 1):
-		for dx in range(-r, r + 1):
-			var p := pos + Vector2i(dx, dy)
-			if not city.in_bounds(p.x, p.y):
-				continue
-			var id := city.building_at(p.x, p.y)
+	var buildings := city.building
+	for y in City.HEIGHT:
+		var row := y * City.WIDTH
+		for x in City.WIDTH:
+			var id := buildings.data[row + x]
 			if id == Buildings.NONE or Buildings.is_rubble(id):
 				continue
-			if ctx.rng.chance(1, DisasterParams.HURRICANE_WRECK_ODDS):
-				_wreck_wind(ctx, p)
-	var candidates: Array[Vector2i] = []
-	var fr := DisasterParams.HURRICANE_FLOOD_RADIUS
-	for dy in range(-fr, fr + 1):
-		for dx in range(-fr, fr + 1):
-			var p := pos + Vector2i(dx, dy)
-			if city.in_bounds(p.x, p.y) and not city.is_water(p.x, p.y) and _touches_water(city, p.x, p.y):
-				candidates.append(p)
-	for i in mini(DisasterParams.HURRICANE_FLOOD_SEEDS, candidates.size()):
-		var pick: Vector2i = candidates[ctx.rng.below(candidates.size())]
-		_flood_tile(ctx, pick)
+			var p := Vector2i(x, y)
+			if not ctx.rng.chance(1, DisasterParams.HURRICANE_WRECK_ODDS):
+				continue
+			# Each building gets one effective roll, regardless of footprint size.
+			if Buildings.is_multi_tile(id) and city.anchor_of(x, y) != p:
+				continue
+			_wreck_wind(ctx, p)
 
 
 func _step_plane(ctx: SimContext) -> void:
@@ -1616,20 +1606,26 @@ func _heading_toward(from: Vector2i, to: Vector2i) -> int:
 	return 0
 
 
-func _touches_water(city: City, x: int, y: int) -> bool:
-	for d in DIRS_4:
-		if city.in_bounds(x + d.x, y + d.y) and city.is_water(x + d.x, y + d.y):
-			return true
-	return false
+func _touches_water(terrain: PackedByteArray, x: int, y: int) -> bool:
+	var i := y * City.WIDTH + x
+	return (y > 0 and Terrain.is_water(terrain[i - City.WIDTH])) \
+		or (x < City.WIDTH - 1 and Terrain.is_water(terrain[i + 1])) \
+		or (y < City.HEIGHT - 1 and Terrain.is_water(terrain[i + City.WIDTH])) \
+		or (x > 0 and Terrain.is_water(terrain[i - 1]))
 
 
-## Dry tiles that touch water.
+## Dry tiles that touch permanent water. Floodwater spreads under its own rules.
 func _shoreline(city: City) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var terrain := city.terrain.data
 	for y in City.HEIGHT:
+		var row := y * City.WIDTH
 		for x in City.WIDTH:
-			if not city.is_water(x, y) and _touches_water(city, x, y):
-				out.append(Vector2i(x, y))
+			if Terrain.is_water(terrain[row + x]) or not _touches_water(terrain, x, y):
+				continue
+			var p := Vector2i(x, y)
+			if not city.flood_overlay.has(p):
+				out.append(p)
 	return out
 
 
