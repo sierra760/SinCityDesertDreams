@@ -34,8 +34,8 @@
     "wave": 36
   },
   "fps": 24,
-  "triangles": 12832,
-  "vertices": 6546,
+  "triangles": 12840,
+  "vertices": 6531,
   "mesh_parts": 1,
   "shared_materials": [
     "teal",

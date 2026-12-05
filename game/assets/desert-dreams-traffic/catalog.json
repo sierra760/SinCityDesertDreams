@@ -13355,7 +13355,7 @@
       "original_middle_triangles": 320,
       "tiers": {
         "detailed": {
-          "triangles": 10108,
+          "triangles": 10116,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -13391,7 +13391,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10108,
+          "source_triangles": 10116,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -13804,7 +13804,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8104,
+          "triangles": 8094,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -13840,7 +13840,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8104,
+          "source_triangles": 8094,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -14248,7 +14248,7 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 10208,
+          "triangles": 10216,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -14284,7 +14284,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10208,
+          "source_triangles": 10216,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -14744,7 +14744,7 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 8068,
+          "triangles": 8058,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -14780,7 +14780,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8068,
+          "source_triangles": 8058,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -15193,7 +15193,7 @@
       "original_middle_triangles": 320,
       "tiers": {
         "detailed": {
-          "triangles": 10108,
+          "triangles": 10116,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -15229,7 +15229,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10108,
+          "source_triangles": 10116,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -15637,7 +15637,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8104,
+          "triangles": 8094,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -15673,7 +15673,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8104,
+          "source_triangles": 8094,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -16082,7 +16082,7 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 10208,
+          "triangles": 10216,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -16118,7 +16118,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10208,
+          "source_triangles": 10216,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -16582,7 +16582,7 @@
       "original_middle_triangles": 252,
       "tiers": {
         "detailed": {
-          "triangles": 8068,
+          "triangles": 8058,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -16618,7 +16618,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8068,
+          "source_triangles": 8058,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -17026,7 +17026,7 @@
       "original_middle_triangles": 332,
       "tiers": {
         "detailed": {
-          "triangles": 10296,
+          "triangles": 10304,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -17062,7 +17062,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10296,
+          "source_triangles": 10304,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -17471,7 +17471,7 @@
       "original_middle_triangles": 276,
       "tiers": {
         "detailed": {
-          "triangles": 8292,
+          "triangles": 8282,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -17507,7 +17507,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8292,
+          "source_triangles": 8282,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -17920,7 +17920,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 10396,
+          "triangles": 10404,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -17956,7 +17956,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10396,
+          "source_triangles": 10404,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -18415,7 +18415,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8256,
+          "triangles": 8246,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -18451,7 +18451,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8256,
+          "source_triangles": 8246,
           "accessory_connections": [
             {
               "part": "Hip satchel",
@@ -18860,7 +18860,7 @@
       "original_middle_triangles": 332,
       "tiers": {
         "detailed": {
-          "triangles": 10408,
+          "triangles": 10402,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -18896,7 +18896,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10408,
+          "source_triangles": 10402,
           "accessory_connections": [
             {
               "part": "Sunhat brim",
@@ -19309,7 +19309,7 @@
       "original_middle_triangles": 276,
       "tiers": {
         "detailed": {
-          "triangles": 8376,
+          "triangles": 8364,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -19345,7 +19345,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8376,
+          "source_triangles": 8364,
           "accessory_connections": [
             {
               "part": "Cap crown",
@@ -19753,7 +19753,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 10508,
+          "triangles": 10502,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -19789,7 +19789,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 10508,
+          "source_triangles": 10502,
           "accessory_connections": [
             {
               "part": "Backpack",
@@ -20249,7 +20249,7 @@
       "original_middle_triangles": 264,
       "tiers": {
         "detailed": {
-          "triangles": 8340,
+          "triangles": 8328,
           "materials": 11,
           "bounds_source_m": [
             [
@@ -20285,7 +20285,7 @@
             "11 Crowd accessory"
           ],
           "mesh_parts": 1,
-          "source_triangles": 8340,
+          "source_triangles": 8328,
           "accessory_connections": [
             {
               "part": "Hip satchel",

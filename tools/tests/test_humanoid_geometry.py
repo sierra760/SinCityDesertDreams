@@ -169,6 +169,31 @@ def test_pedestrians_have_a_waist_gap_and_floating_belt(path):
             assert _back_depth(clothing, (x, y)).size, "keep clothing on both sides of the gap"
 
 
+@pytest.mark.parametrize("path", sorted(PLAYERS.glob("pedestrian*.glb")) + sorted(TRAFFIC.glob("pedestrian_*_detail.glb")),
+                         ids=lambda path: path.parent.name + "/" + path.stem)
+def test_detailed_pedestrian_garment_ends_are_closed(path):
+    rings, clothing = _waist_rings(path, (.83, 1.13, .046), (.25, .50), (.19, .43))
+    assert len(rings) == 1
+    center = (rings[0].min((0, 1)) + rings[0].max((0, 1))) * .5
+    woman = "woman" in path.stem or (path.parent == TRAFFIC and int(path.stem.split("_")[1]) % 2 == 0)
+    scale = center[1] / (.982 if woman else .992)
+    angles = np.arange(8) * np.pi / 4
+    ring = np.column_stack((np.cos(angles), np.sin(angles)))
+
+    # Downward views around the neck and onto the trousers, and an upward
+    # view into the shirt hem. Winding matters with back-face culling.
+    heights = clothing[:, :, 1]
+    normals_y = np.cross(clothing[:, 1] - clothing[:, 0], clothing[:, 2] - clothing[:, 0])[:, 1]
+    for edge, height, radius, facing in (
+        ("collar", (1.44 if woman else 1.525) - .023, .055, 1),
+        ("shirt hem", 1.00 if woman else 1.01, .035, -1),
+        ("trouser waist", .962 if woman else .972, .065, 1),
+    ):
+        faces = clothing[(np.abs(heights - scale * height) < .004).all(1) & (facing * normals_y > 0.0)]
+        samples = center[[0, 2]] + radius * scale * ring
+        assert projected_contains(faces[:, :, [0, 2]], samples).any(1).all(), f"open {edge}"
+
+
 @pytest.mark.parametrize(("name", "count", "height", "width", "depth"), [
     ("riot", 7, (.82, 1.16, .060), (.41, .70), (.28, .53)),
     ("monster", 0, (23.5, 28.0, 1.6), (22.0, 28.0), (14.0, 21.0)),
