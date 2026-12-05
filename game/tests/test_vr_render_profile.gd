@@ -88,6 +88,7 @@ func _view() -> CityView3D:
 
 func test_apply_sets_the_headset_tier_and_restore_returns_exactly() -> void:
 	var view := _view()
+	view.traffic.detail_interval = 0.25
 	var before := _state(view, [view.viewport])
 	check(view.mesh_batches.get_child_count() > 0, "fixture has batches")
 	VrRenderProfile.apply(view.viewport, view)
@@ -132,7 +133,7 @@ func test_apply_sets_the_headset_tier_and_restore_returns_exactly() -> void:
 	VrRenderProfile.restore(view.viewport, view)
 	check(not VrRenderProfile.is_active(view))
 	check(_state(view, [view.viewport]) == before, "restore returns every value, batch and hidden mesh")
-	check_eq(view.traffic.detail_interval, 0.0, "the ordinary view chooses detail every frame again")
+	check_eq(view.traffic.detail_interval, 0.25, "the headset restores the previous selection interval")
 	view.free()
 
 

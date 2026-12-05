@@ -72,3 +72,50 @@ func test_water_network_and_terrain_changes_keep_full_invalidation() -> void:
 	graph.refresh()
 	check_gt(graph.revision,revision,"network edits retain full invalidation")
 	_compare_fresh(graph,city)
+
+func _check_total(graph: CityTrafficGraph, focus: Vector2 = Vector2.INF, radius: float = 0.0) -> Dictionary:
+	var expected := {"cars": 0.0, "people": 0.0, "highway_cars": 0.0}
+	for domain: StringName in [&"road", &"highway"]:
+		for cell: Vector2i in graph.cells(domain):
+			if focus.is_finite() and focus.distance_squared_to(Vector2(cell)) > radius * radius: continue
+			var local := graph.demand(cell)
+			if domain == &"highway": expected.highway_cars += float(local.cars) * .5
+			else:
+				expected.people += float(local.people) * .7
+				if not graph.is_upper_road(cell): expected.cars += float(local.cars) * .5
+	var total := graph.population_demand(focus, radius)
+	check_eq(total, expected, "cached totals match a fresh sum of the current routes")
+	return total
+
+func test_population_totals_follow_graph_edits_focus_and_city_replacement() -> void:
+	var graph := CityTrafficGraph.new()
+	var city := _city()
+	for x in range(16,34): city.building.put(x, 26, NetworkShapes.HIGHWAY_EW)
+	graph.bind_city(city)
+	var first := _check_total(graph)
+	check_gt(first.highway_cars, 0.0)
+	graph.refresh()
+	check(is_same(first, _check_total(graph)), "unchanged graph reuses its totals")
+	city.traffic.put(11,12,255)
+	graph.refresh()
+	var congested := _check_total(graph)
+	check_gt(congested.cars, first.cars)
+	city.building.put(22,24,Buildings.NONE)
+	graph.refresh()
+	check_lt(_check_total(graph).people, congested.people)
+	city.building.put(22,25,Buildings.NONE)
+	graph.refresh()
+	_check_total(graph)
+	var local := _check_total(graph, Vector2(23,25), 2.0)
+	check(is_same(local, _check_total(graph, Vector2(23,25), 2.0)))
+	_check_total(graph, Vector2(23,25), 6.0)
+	_check_total(graph, Vector2(34,25), 6.0)
+	_check_total(graph)
+	var empty := CityTrafficGraph.new()
+	empty.bind_city(flat_city())
+	graph.copy_from(empty)
+	check_eq(_check_total(graph).cars, 0.0)
+	graph.bind_city(city)
+	check_gt(_check_total(graph).cars, 0.0)
+	graph.bind_city(null)
+	check_eq(_check_total(graph).cars, 0.0)

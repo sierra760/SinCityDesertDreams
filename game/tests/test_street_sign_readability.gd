@@ -17,7 +17,8 @@ func test_lettering_uses_reserved_readable_face_without_growing_depth() -> void:
 			check(layout.lines.size()<=2)
 			check(layout.bounds.size.x<safe.x and layout.bounds.size.y<safe.y,"unchanged face inset")
 			check_gt(maxf(layout.bounds.size.x/safe.x,layout.bounds.size.y/safe.y),.85,"actual glyphs use available face instead of tiny nominal font")
-			check(layout.bounds.size.z<=.00101,"XY growth never grows physical text extrusion")
+			for line: Dictionary in layout.meshes:
+				check_eq((line.mesh as TextMesh).depth, 0.0, "only the visible glyph faces are generated")
 			if id=="highway-exit" and text=="Canyon Way":check_gt(layout.bounds.size.y,.4,"ordinary exit destination letters exceed 40cm within existing 1m reserve")
 
 func test_grown_header_and_arrow_remain_in_separate_reserved_rectangles() -> void:

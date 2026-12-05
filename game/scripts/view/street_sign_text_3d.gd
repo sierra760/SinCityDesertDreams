@@ -64,8 +64,7 @@ static func layout(text: String, face: Dictionary) -> Dictionary:
 	for i: int in meshes.size():
 		var mesh := meshes[i]
 		var box := mesh.get_aabb()
-		# Grow only the lettering plane. The fixed millimetre extrusion stays
-		# within the face mount and its physical reservation at every font fit.
+		# Fit the outline in the plane of the sign.
 		var scale := Vector3(factor,factor,1.0)
 		var position := Vector3(center.x,center.y+(cursor-box.size.y*.5)*factor,0)-box.get_center()*scale
 		var transform := Transform3D(Basis.from_scale(scale),position)
@@ -90,7 +89,7 @@ static func layout(text: String, face: Dictionary) -> Dictionary:
 
 ## Glyph meshes depend only on the line, font and letter size, while layouts
 ## also key on each face's rectangles (corner blades vary in width). Sharing
-## the immutable mesh avoids rebuilding the same extruded glyphs per face and
+## the immutable mesh avoids rebuilding the same glyphs per face and
 ## lets the batcher draw every copy of a line together.
 const MESH_LIMIT := 2048
 static var _meshes: Dictionary = {}
@@ -118,7 +117,8 @@ static func _new_mesh(text: String, font: Font, em: float) -> TextMesh:
 	mesh.font=font
 	mesh.font_size=64
 	mesh.pixel_size=em/64.0
-	mesh.depth=.001
+	# Each operational face has its own outward-facing text mount.
+	mesh.depth=0.0
 	mesh.text=text
 	mesh.material=_legend
 	return mesh

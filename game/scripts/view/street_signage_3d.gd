@@ -456,8 +456,9 @@ static func _add_text(parent: Node3D, mount: Transform3D, layout: Dictionary) ->
 	for record: Dictionary in layout.meshes:
 		var instance:=MeshInstance3D.new()
 		instance.mesh=record.mesh
-		instance.transform=mount*record.transform
-		# The raised legend lies inside its board's silhouette, so the board
+		# Keep the lettering at the front of its original 1 mm envelope.
+		instance.transform=mount.translated_local(Vector3(0, 0, .0005))*record.transform
+		# The legend lies inside its board's silhouette, so the board
 		# already casts its shadow. Lettering is about 16 million triangles
 		# city-wide; drawing it into every shadow cascade cost several ms.
 		instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
