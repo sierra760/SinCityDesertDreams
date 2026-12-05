@@ -196,3 +196,43 @@ func _wait_boarding() -> bool:
 		service.step(.1,walker)
 		if service.state == "boarding": return true
 	return false
+
+
+func test_every_seated_variant_keeps_its_shoes_above_the_carriage_floor() -> void:
+	var seat := ExploreTransitRiders.SEAT_TOP - ExploreTransitTrain.FLOOR_Y
+	for variant in CityTrafficCatalog.pedestrian_variants():
+		var rider := ExploreTransitRiders.Visual.new()
+		rider.configure(variant)
+		root.add_child(rider)
+		rider.advance(.1, 0.0, seat)
+		var sole := _posed_sole_height(rider)
+		check_between(sole, -.000625, .0025, "variant %d's shoes clear the floor without hovering" % variant)
+		rider.free()
+	await process_frame
+
+
+func _posed_sole_height(rider: Node3D) -> float:
+	var lowest := INF
+	var skeleton := rider.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var to_rider := rider.global_transform.affine_inverse() * skeleton.global_transform
+	for part: MeshInstance3D in rider.find_children("*", "MeshInstance3D", true, false):
+		if part.skin == null: continue
+		var skin := part.skin
+		var binds: Array[Transform3D] = []
+		for bind in skin.get_bind_count():
+			var bone := skin.get_bind_bone(bind)
+			if bone < 0: bone = skeleton.find_bone(skin.get_bind_name(bind))
+			binds.append(to_rider * skeleton.get_bone_global_pose(bone) * skin.get_bind_pose(bind))
+		for surface in part.mesh.get_surface_count():
+			var arrays := part.mesh.surface_get_arrays(surface)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var per_vertex := weights.size() / verts.size()
+			for v in verts.size():
+				var y := 0.0
+				for slot in per_vertex:
+					var i := v * per_vertex + slot
+					if weights[i] > 0.0: y += (binds[bones[i]] * verts[v]).y * weights[i]
+				lowest = minf(lowest, y)
+	return lowest

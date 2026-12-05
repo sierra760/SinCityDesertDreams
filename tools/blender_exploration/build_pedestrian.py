@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--character", choices=("man", "woman"), default="man")
 parser.add_argument("--skip-render", action="store_true")
+parser.add_argument("--rebuild-geometry", action="store_true", help="replace the player mesh and master from the shared source, not just the wave")
 parser.add_argument("--stage", help="write master/GLB/previews under this directory instead of the project")
 parser.add_argument("--debug-colors", action="store_true", help="give every construction part its own flat color")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
@@ -215,6 +216,6 @@ print("PEDESTRIAN_SOURCE", json.dumps(summary, sort_keys=True))
 # Retained editable player masters are authoritative for accepted faces/outfits.
 # Preserve their exact geometry while adding the newly authored animation.
 from model_art.pedestrians import preserve_player_geometry
-if len(identity_paths)==2 and not args.debug_colors:
+if len(identity_paths)==2 and not args.debug_colors and not args.rebuild_geometry:
     preserve_player_geometry(identity_paths[0], GLB, identity_paths[1], SOURCE / (MODEL + '.blend'))
 identity_backup.cleanup()

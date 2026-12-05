@@ -137,11 +137,15 @@ def ellipsoid(name, loc, size, material, uneven=0, segments=16, rings=10):
     return finish(obj, name, material)
 
 
-def tube(name, points, radii, material, sides=12, vertical_scale=1):
+def tube(name, points, radii, material, sides=12, vertical_scale=1, closed=False):
+    """Extrude a capped path, or wrap the rings into a loop without end caps."""
     verts = []
     for i, (point, radius) in enumerate(zip(points, radii)):
         point = Vector(point)
-        tangent = Vector(points[min(i+1,len(points)-1)]) - Vector(points[max(0,i-1)])
+        n = len(points)
+        after = (i+1) % n if closed else min(i+1,n-1)
+        before = (i-1) % n if closed else max(0,i-1)
+        tangent = Vector(points[after]) - Vector(points[before])
         tangent.normalize()
         ref = Vector((0,0,1)) if abs(tangent.z) < .85 else Vector((0,1,0))
         u = tangent.cross(ref).normalized()
@@ -151,12 +155,14 @@ def tube(name, points, radii, material, sides=12, vertical_scale=1):
             offset = (u*math.cos(angle) + v*math.sin(angle)) * radius
             offset.z *= vertical_scale
             verts.append(point + offset)
-    faces = [tuple(reversed(range(sides)))]
-    for i in range(len(points)-1):
+    faces = [] if closed else [tuple(reversed(range(sides)))]
+    for i in range(len(points) if closed else len(points)-1):
+        next_ring = (i+1) % len(points)
         for j in range(sides):
-            a = i*sides+j; b = i*sides+(j+1)%sides
-            faces.append((a,b,b+sides,a+sides))
-    faces.append(tuple(range(len(verts)-sides,len(verts))))
+            k = (j+1) % sides
+            faces.append((i*sides+j, i*sides+k, next_ring*sides+k, next_ring*sides+j))
+    if not closed:
+        faces.append(tuple(range(len(verts)-sides,len(verts))))
     return mesh(name, verts, faces, material)
 
 

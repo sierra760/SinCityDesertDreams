@@ -6,10 +6,10 @@
   ],
   "source_metres_max": [
     19.57849884033203,
-    11.708569526672363,
+    11.70857048034668,
     62.1562385559082
   ],
-  "triangles": 15760,
+  "triangles": 15704,
   "editable_meshes": 160,
   "materials": [
     "basket_edge",
@@ -24,7 +24,7 @@
   "godot_tile_size": [
     2.446381688117981,
     3.8847649097442627,
-    2.3582059741020203
+    2.358206033706665
   ],
   "skeletons": 1,
   "bones": 29,
@@ -33,7 +33,7 @@
   "animation_metres_min": [
     -20.75678253173828,
     -27.859743118286133,
-    -1.3400961051956983e-06
+    -1.3606708080260432e-06
   ],
   "animation_metres_max": [
     21.088464736938477,
@@ -46,7 +46,7 @@
   "display_name": "Tsawhawbitts",
   "inspiration": "Original stylized interpretation of the Jarbidge giant; appearance and animation are artistic inventions.",
   "legend_reference": "https://travelnevada.com/ghost-town/journey-to-jarbidge/",
-  "runtime_triangles": 15760,
+  "runtime_triangles": 15704,
   "runtime_meshes": 1,
   "runtime_materials": 8,
   "animation_channels": 87,
@@ -58,6 +58,6 @@
   "runtime_skins": 1,
   "master": "assets/disaster-models/monster.blend",
   "runtime": "game/assets/desert-dreams-disasters/monster.glb",
-  "master_sha256": "92537e26f6fa558355f0329dc6e12dc0211554ff86f81f17757790640231e74d",
-  "runtime_sha256": "e85f9505b29f02eb5f55377c85d4676a650ff771b9e6e96fb0094c9a8eca28e2"
+  "master_sha256": "ec22bf1a9fc6ee6f9ccb6f2d91cce12921c9700ed7912d8f8366592114a1579e",
+  "runtime_sha256": "db759778e46f5169f07dd5693a5ea238620948235894456cf7f9d73cd7526921"
 }

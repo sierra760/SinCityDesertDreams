@@ -38,6 +38,8 @@ adjustment preserves every non-wheel material's triangles and its outer bounds.
 
 The 16 pedestrians vary four skin palettes, four body/height combinations,
 eight shirts, four trouser palettes, hats/caps/backpacks/bags and sunglasses.
+The floating belt and narrow gap between shirt and trousers are part of the
+silhouette in all three model tiers.
 The shared gait shader takes MultiMesh `INSTANCE_CUSTOM.x` in cycles and `.y`
 as 0..1 movement weight. It animates feet and arms without per-person nodes.
 Stationary/default instance data leaves the model still. Vehicle color variants

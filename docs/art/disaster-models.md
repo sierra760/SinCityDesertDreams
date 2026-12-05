@@ -10,9 +10,17 @@ Every model includes an authored eight-second `Incident_loop` animation.
 | Hurricane | Irregular rotating cloud banks, deep open eye, changing cloud shapes and rain curtains |
 | Tsawhawbitts | Hulking canyon giant with shaggy hair, large hands and woven carrying basket; articulated stride, searching head, grasp and basket motion |
 | Microwave beam | Hot core, braided energy strands, changing jagged arcs, moving packets and impact flare |
-| Riot | Seven distinct skinned characters with independent marching phases, articulated gestures and hand-bound placards |
+| Riot | Seven distinct skinned characters with independent marching phases, smoothly skinned shoulders, elbows and knees, and hand-bound placards |
 | Crash aircraft | Refined twin-engine airliner with banking motion, hinged ailerons, spinning turbines, flame and advancing smoke |
 | Fire | Eleven deforming flame tongues, rising and expanding smoke, drifting embers and coal bed |
+
+## Riot placards
+
+The seven marchers wear floating belts around the gap between jacket and
+trousers. The three placards follow the raised hands and show different
+slogans chosen from four images. A new incident picks its set from its
+starting tile, so the signs stay the same while the marchers move.
+`tools/build_riot_placards.py` draws the lettering with Overpass.
 
 ## Tsawhawbitts
 
@@ -21,7 +29,7 @@ Jarbidge legend](https://travelnevada.com/ghost-town/journey-to-jarbidge/) descr
 a giant associated with Shoshone stories who carries a large basket. Our visual
 appearance, proportions, clothing and animation are original artistic choices;
 this model is not presented as an authoritative traditional depiction. The
-basket is empty.
+basket is empty. Its woven rings and bound rims wrap continuously without capped seams.
 
 ## Playback and budgets
 
@@ -35,7 +43,9 @@ source/runtime SHA-256 hashes are recorded in `provenance.json` and each master'
 Blender's scene animation export combines active actions into one clip. Godot
 imports the `_loop` suffix as looping playback. Six effects use their imported
 skeleton, morph and transform tracks directly. Every instance has independent
-playback while sharing immutable meshes, clips and materials.
+playback while sharing immutable meshes, clips and materials. The riot's white
+cloth and the giant's matte skin use shared diffuse-only material overrides to
+prevent black specular patches on the Mobile renderer.
 
 Fire also has a fully animated standalone GLB, consolidated to one surface with
 30 motion bones and six phase-basis morph targets. Those six channels reconstruct

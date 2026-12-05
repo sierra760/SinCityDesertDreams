@@ -264,7 +264,7 @@ func _sync_disasters(records: Array) -> void:
 		var visual: CityDisasterVisual3D = _disaster_nodes.get(key)
 		if visual == null:
 			visual = CityDisasterVisual3D.new()
-			visual.build(kind)
+			visual.build(kind, hash(Vector3i(int(pos.x), int(pos.y), index)))
 			disaster_visuals.add_child(visual)
 			visual.set_animation_phase(float(posmod(int(pos.x) * 73 + int(pos.y) * 157, 997)) / 997.0)
 			_disaster_nodes[key] = visual

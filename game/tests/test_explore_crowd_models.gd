@@ -75,7 +75,7 @@ func test_imported_tier_budgets_weights_and_contact() -> void:
 						check(valid,"normalized valid imported influences "+stem)
 			check_eq(triangles,int(entry.tiers[tier].triangles),"actual imported triangles")
 			check(triangles<= (13000 if tier=="detailed" else 3500 if tier=="middle" else 1500))
-			if tier=="middle": check(triangles<=int(entry.original_middle_triangles),"do not inflate original middle complexity")
+			if tier=="middle": check(triangles<=int(entry.original_middle_triangles)+60,"middle adds at most 60 triangles for belt and trouser top")
 			check(not entry.tiers[tier].accessory_connections.is_empty(),"every variant retains its accessory")
 			for attachment: Dictionary in entry.tiers[tier].accessory_connections:
 				check(float(attachment.bounds_gap_m)<=.005,"authored accessory reaches its named support")

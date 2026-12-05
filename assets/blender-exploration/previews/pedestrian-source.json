@@ -30,11 +30,12 @@
     "idle": 48,
     "walk": 24,
     "run": 14,
-    "jump": 21
+    "jump": 21,
+    "wave": 36
   },
   "fps": 24,
-  "triangles": 10244,
-  "vertices": 5254,
+  "triangles": 10252,
+  "vertices": 5263,
   "mesh_parts": 1,
   "shared_materials": [
     "teal",
@@ -51,7 +52,7 @@
   "rest_bounds_blender_xyz": {
     "min": [
       -0.2741242051124573,
-      -0.147390216588974,
+      -0.13593201339244843,
       0.0
     ],
     "max": [
@@ -64,7 +65,7 @@
     "idle": {
       "min": [
         -0.272167444229126,
-        -0.14807559549808502,
+        -0.14046885073184967,
         -1.0617077350616455e-07
       ],
       "max": [
@@ -112,13 +113,20 @@
         1.8841431140899658
       ],
       "max_stance_shoe_ground_gap": null
+    },
+    "wave": {
+      "min": [
+        -0.272167444229126,
+        -0.13593201339244843,
+        -2.60770320892334e-08
+      ],
+      "max": [
+        0.2605147361755371,
+        0.40547266602516174,
+        1.8321633338928223
+      ],
+      "max_stance_shoe_ground_gap": null
     }
   },
-  "previews": [
-    "pedestrian-idle-three-quarter.png",
-    "pedestrian-walk-pose.png",
-    "pedestrian-run-pose.png",
-    "pedestrian-back-three-quarter.png",
-    "pedestrian-face.png"
-  ]
+  "previews": []
 }

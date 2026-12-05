@@ -377,6 +377,7 @@ def main():
         if not args.vehicles_only and not args.only:
             sys.path.insert(0,str(ROOT/'tools'))
             from model_art import pedestrians
+            from model_art.waist_belts import MIDDLE_WAIST_TRIANGLES
             for i in range(16):
                 stem=f'pedestrian_{i:02d}'
                 entry=catalog['models'][stem]
@@ -386,7 +387,8 @@ def main():
                 for detail,suffix in [('detailed','_detail'),('middle',''),('far','_far')]:
                     state=pedestrians.build_character(stem,detail,envelope)
                     contract=pedestrians.export_character(state,stem,detail,SOURCE/(stem+suffix+'.blend'),EXPORT/(stem+suffix+'.glb'))
-                    if detail=='middle' and contract['triangles']>ceiling:raise ValueError('middle complexity increased: '+stem+' '+str(contract['triangles'])+' > '+str(ceiling))
+                    if detail=='middle' and contract['triangles'] > ceiling + MIDDLE_WAIST_TRIANGLES:
+                        raise ValueError('middle pedestrian exceeds its original budget plus the floating waist: '+stem)
                     tiers[detail]=contract
                     print('CROWD_TIER',stem,detail,contract['triangles'],contract['materials'],flush=True)
                 entry.update(triangles=tiers['middle']['triangles'],materials=tiers['middle']['material_names'],parts=tiers['middle']['mesh_parts'],

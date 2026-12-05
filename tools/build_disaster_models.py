@@ -105,9 +105,11 @@ def animation_envelope():
 def batch_runtime():
     # Shared rig children retain skin groups/modifiers when joined. Shape-key
     # meshes and animated objects keep their separate channels and topology.
+    # Placard faces stay separate so each can take its own slogan image.
     for parent in [o for o in bpy.context.scene.objects if o.type in {'EMPTY','ARMATURE'}]:
         parts = [o for o in parent.children if o.type == 'MESH' and
-                 not o.animation_data and not o.data.shape_keys]
+                 not o.animation_data and not o.data.shape_keys and
+                 not o.name.startswith('PlacardFace_')]
         if len(parts) < 2: continue
         bpy.ops.object.select_all(action='DESELECT')
         for obj in parts: obj.select_set(True)

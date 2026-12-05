@@ -3,7 +3,7 @@
 Stylized assets for the playable woman and man, the desert cruiser and the
 scout helicopter. Open `pedestrian_woman.blend`, `pedestrian.blend`, `car.blend`
 or `helicopter.blend` to edit meshes, materials, skeleton, clips and preview
-lighting. The characters' four actions are kept in named NLA tracks; select
+lighting. The characters' five actions are kept in named NLA tracks; select
 one action to preview it. The vehicle masters keep their movable wheel and
 rotor hierarchies.
 
@@ -20,7 +20,9 @@ blender --background --factory-startup --python-exit-code 1 --python tools/blend
 The character generator accepts `--stage DIR` to write a trial build under a
 separate directory, `--skip-render` to omit the Cycles previews and
 `--debug-colors` to give every construction part a flat color for attributing
-artifacts. The vehicle generator accepts `-- --only car` or `-- --only helicopter`.
+artifacts. By default the character builder preserves an existing player
+mesh and refreshes only the wave clip; pass `--rebuild-geometry` to apply a
+deliberate mesh change to the player exports and masters. The vehicle generator accepts `-- --only car` or `-- --only helicopter`.
 Generation overwrites these masters and exports; preserve hand edits before
 regenerating. Studio cameras, lights and ground are excluded from GLB exports.
 No external images or model assets are required. Previews are native Blender
@@ -36,12 +38,14 @@ Each character is one skinned mesh assembled from named parts:
 - **Clothing shells**: the shirt or blouse (subdivided twice, with a local
   circular neck opening under the collar band or scarf), separate sleeve tubes
   that taper to a point inside the torso, and trousers or capris with planar
-  waist and cuff cuts. Open edges that show get a solidified fabric thickness.
+  waist and cuff cuts. The shirt and trousers have a deliberate air gap at
+  the waist. The leather belt and buckle float around it and follow the hips.
+  Open edges that show get a solidified fabric thickness.
 - **Head**: an egg-shaped skull with eyes, irises, brows, nose, ears and mouth.
   Hair is built from ellipsoid caps trimmed by bisecting planes, so hairlines
   are clean curves, and solidified for a visible rim. The man's crop has no
   added hair pieces beyond sideburns.
-- **Details**: belt and buckle, collar band, placket and buttons, chest pocket,
+- **Details**: collar band, placket and buttons, chest pocket,
   scarf and knot, headband, earrings, shoes with welts and ankle straps.
 
 Skinning is distance based: every vertex takes up to four influences from the
@@ -66,7 +70,7 @@ Character clips move bones in place; gameplay owns world motion and jumps.
 Vehicles use runtime pivot motion tied to actual speed and steering, rather
 than baked driving clips.
 
-Budgets: woman 12,800 triangles, man 10,244 triangles, ten shared materials
+Budgets: woman 12,832 triangles, man 10,252 triangles, ten shared materials
 each and a rest pose inside the 0.576 × 1.84 m actor profile; car 5,528
 triangles and nine used materials; helicopter 1,764 triangles and nine used
 materials. Static vehicle parts are merged by material while movable pivots
