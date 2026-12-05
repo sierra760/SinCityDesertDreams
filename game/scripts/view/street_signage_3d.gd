@@ -141,7 +141,7 @@ func refresh(_affected: Dictionary = {}) -> void:
 	# Event-driven snapshots, never a process callback. Naming-only changes
 	# retain all city/network/transit batches and all unchanged sign instances.
 	var geometry: Array=[city.get_instance_id(),city.building.data.duplicate(),city.altitude.data.duplicate(),city.terrain.data.duplicate(),city.flags.data.duplicate(),city.underground.data.duplicate(),city.terrain_surface.vertices.duplicate() if city.terrain_surface is TerrainSurface else PackedByteArray()]
-	var plan_signature: Array=[geometry,city.street_naming.duplicate(true),_view.geometry_revision()]
+	var plan_signature: Array=[geometry,city.street_naming.duplicate(true),_view.geometry_revision(),MeasurementUnits.current]
 	var signature: Array=plan_signature+[focus_radius,_focus if focus_radius>0.0 else Vector2.ZERO]
 	if signature==_signature: return
 	if not _topology.is_bound_to(city):

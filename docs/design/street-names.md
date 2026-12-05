@@ -31,9 +31,11 @@ or highway tile it names, so buildings on neighbouring lots never hide it.
   destinations follow the connected ordinary road, stopping at the first named
   connector or junction.
 - **Distance gantries** follow each interchange by a few tiles and repeat about
-  once a mile on open highway, listing up to three named exits ahead with
+  every 16 tiles on open highway, listing up to three named exits ahead with
   their distances along the carriageway. Sign distances use an exaggerated
-  scale, one tile to a sixteenth of a mile, rounded to the nearest quarter.
+  scale of one tile to a sixteenth of a mile (about 101 metres). The
+  measurement setting selects the legend. Imperial legends round to
+  quarter miles.
 
 Gantries need a straight carriageway tile, not a crossing, bridge deck or ramp
 mouth; a junction tile needs a verge corner no steeper than about 40 degrees.

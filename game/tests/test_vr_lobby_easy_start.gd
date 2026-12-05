@@ -67,6 +67,21 @@ func _frames(seconds: float) -> void:
 		await process_frame
 
 
+func test_lobby_uses_the_shared_measurement_preference() -> void:
+	check_eq(ViewPreferences.write({"measurement_system": "metric"}, PREFS), OK)
+	await _start(false)
+	var picker := companion.menu.find_child("LobbyMeasurementSystem", true, false) as OptionButton
+	check_eq(picker.get_item_text(picker.selected), "Metric")
+	check_eq(picker.get_item_text(MeasurementUnits.SYSTEMS.find("imperial")), "Imperial (United States)")
+	var index := MeasurementUnits.SYSTEMS.find("kokintz")
+	check_eq(picker.get_item_text(index), "Kokintz (Molossia)")
+	picker.select(index)
+	picker.item_selected.emit(index)
+	check_eq(ViewPreferences.read(PREFS).measurement_system, "kokintz")
+	check_eq(host.explore_hud._speed_label.text, "Speed: 0.0 IN/h")
+	check_eq(VrPreferences.read(PREFS).vr_refresh_rate, 72)
+
+
 func test_a_camera_headset_explains_then_scans() -> void:
 	await _start()
 	var menu := companion.menu

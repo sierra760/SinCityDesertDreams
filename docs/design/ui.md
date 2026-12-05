@@ -40,6 +40,16 @@ preferences and personalizes the title greeting. New and classic-imported cities
 use it; native saves keep the mayor credited in that file. Deliberately changing
 the name while a city is open updates the city's credit and marks it unsaved.
 
+Settings → General → Display offers Metric, Imperial (United States) and
+Kokintz (Molossia). The device locale supplies the initial choice. The US, UK,
+Liberia and Myanmar start with imperial units. The headset's lobby exposes the
+same preference on that device. It controls Explore speed, altitude and map
+distances, highway signs, wind speed, and measurements in the terrain and
+vegetation tools.
+Kokintz uses Royal Nortons (RN) for short lengths, Imperial Nortons (IN) for
+long distances and Imperial Nortons per hour for speed.
+[Molossian Bureau of Weights and Measures](https://www.molossia.org/measurements.html)
+
 City → Share City creates a separate current `.sc2d` snapshot. Load City → Share
 copies the selected native save exactly, with its mayor credit shown in details.
 The Share City dialog reviews the ready copy before system sharing. Apple builds

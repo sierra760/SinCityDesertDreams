@@ -83,8 +83,7 @@ func _map_input(event: InputEvent) -> void:
 	accept_event()
 
 static func distance_text(tiles: float) -> String:
-	var metres := tiles*ExploreActorProfile.METRES_PER_TILE
-	return "%.1f km" % (metres/1000.0) if metres >= 1000 else "%d m" % roundi(metres)
+	return MeasurementUnits.distance_text(tiles * ExploreActorProfile.METRES_PER_TILE)
 
 static func draw_pin(canvas: Control, at: Vector2, icon: String, radius: float = 6.0) -> void:
 	var color: Color = COLORS.get(icon,COLORS.objective)

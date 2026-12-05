@@ -160,7 +160,9 @@ static func range_text(city: City, zones: Dictionary, zone: int, land := Vector2
 
 static func _elevation(city: City, level: int) -> String:
 	var metres := VegetationZones.metres_for_level(city, level)
-	return "%s m" % UIFactory.commafy_signed(roundi(metres)) if metres < 0.0 else "%s m" % UIFactory.commafy(roundi(metres))
+	var height := roundi(MeasurementUnits.short_value(metres))
+	var number := UIFactory.commafy_signed(height) if height < 0 else UIFactory.commafy(height)
+	return "%s %s" % [number, MeasurementUnits.short_symbol()]
 
 
 func _city() -> City:

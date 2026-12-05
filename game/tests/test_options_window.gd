@@ -6,6 +6,7 @@
 ## fullscreen caption and the tab bar.
 extends "res://tests/exploration/async_test_case.gd"
 
+const MAIN := preload("res://scenes/main.tscn")
 var options: OptionsWindow
 
 func before_each() -> void:
@@ -65,3 +66,22 @@ func test_fullscreen_caption_names_a_working_shortcut() -> void:
 func test_tabs_are_separated() -> void:
 	check(options.tabs.get_theme_constant("tab_separation") >= 8)
 	check(options.tabs.get_theme_stylebox("tab_selected").content_margin_left >= 24.0)
+
+func test_measurement_picker_applies_and_persists_the_choice() -> void:
+	var path := "user://test_options_measurement.cfg"
+	check_eq(ViewPreferences.write({"measurement_system": "imperial"}, path), OK)
+	var host: GameHost = MAIN.instantiate()
+	host.preferences_path = path
+	root.add_child(host)
+	var live_options := host.open_window("options") as OptionsWindow
+	check_eq(live_options.measurement_button.get_item_text(live_options.measurement_button.selected), "Imperial (United States)")
+	var index := MeasurementUnits.SYSTEMS.find("kokintz")
+	check_eq(live_options.measurement_button.get_item_text(index), "Kokintz (Molossia)")
+	live_options.measurement_button.select(index)
+	live_options.measurement_button.item_selected.emit(index)
+	check_eq(live_options.values().measurement_system, "kokintz")
+	check_eq(ViewPreferences.read(path).measurement_system, "kokintz")
+	check_eq(host.explore_hud._speed_label.text, "Speed: 0.0 IN/h")
+	check_eq(host.new_city_dialog.terrain_dialog.fields.side_km.suffix, "IN")
+	host.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

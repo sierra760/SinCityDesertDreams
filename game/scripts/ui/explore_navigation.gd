@@ -110,6 +110,10 @@ func bind(session: CityExplorationController, city_map: MiniMap) -> void:
 	controller = session
 	overview = city_map
 
+func refresh_measurements() -> void:
+	_small_map.queue_redraw()
+	_large_map.queue_redraw()
+
 func set_session_active(on: bool) -> void:
 	_active = on
 	visible = on

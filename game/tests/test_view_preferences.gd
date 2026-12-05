@@ -16,6 +16,22 @@ func test_preferences_round_trip() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
+func test_measurement_system_is_a_saved_preference() -> void:
+	var path := "user://test_measurement_display.cfg"
+	check_eq(ViewPreferences.write({"measurement_system": "kokintz"}, path), OK)
+	check_eq(ViewPreferences.read(path).get("measurement_system"), "kokintz")
+	var local_default := MeasurementUnits.for_locale(OS.get_locale())
+	check_eq(ViewPreferences.sanitize({}).get("measurement_system"), local_default)
+	check_eq(ViewPreferences.sanitize({"measurement_system": "unknown"}).get("measurement_system"), local_default)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_measurement_defaults_use_the_locale_territory() -> void:
+	for locale: String in ["en_US.UTF-8", "en-GB", "en-Latn-LR", "my_MM"]:
+		check_eq(MeasurementUnits.for_locale(locale), MeasurementUnits.IMPERIAL, locale)
+	for locale: String in ["en_CA", "en", "fr_FR", "zh-Hant-TW", "en-u-rg-uszzzz", ""]:
+		check_eq(MeasurementUnits.for_locale(locale), MeasurementUnits.METRIC, locale)
+
+
 func test_unknown_keys_load_and_are_dropped_on_write() -> void:
 	var path := "user://test_display_unknown.cfg"
 	var config := ConfigFile.new()

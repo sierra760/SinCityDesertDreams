@@ -48,6 +48,10 @@ var _downloading_selection := {}
 var _syncing := false
 var _online := false
 var _selection_valid := true
+var _side_km_per_unit := 1.0
+var _synced_side_value := 8.0
+var _synced_side_km := 8.0
+var _preview_diagnostics := {}
 var _exaggeration_edit_dirty := false
 var _exaggeration_typed_text := ""
 var _exaggeration_typed_caret := 0
@@ -148,7 +152,7 @@ func _init() -> void:
  body.add_child(selection_grid)
  _number(selection_grid,"latitude","Latitude",-60,82.75,0.0001,36.1699,_selection_from_fields)
  _number(selection_grid,"longitude","Longitude",-180,180,0.0001,-115.1398,_selection_from_fields)
- _number(selection_grid,"side_km","Side (km)",0.5,128,0.1,8,_selection_from_fields)
+ _number(selection_grid,"side_km","Side",0.5,128,0.1,8,_selection_from_fields)
  _number(selection_grid,"bearing","Bearing (°)",0,359,1,0,_selection_from_fields)
  control_grid=GridContainer.new()
  control_grid.columns=2
@@ -208,6 +212,7 @@ func _init() -> void:
  add_child(sources_dialog)
  visible=false
  resized.connect(func() -> void: apply_layout(size.x<700))
+ refresh_measurements()
  _update_actions()
 
 func _label(parent: Node,text: String) -> Label:
@@ -325,6 +330,7 @@ func reset_session() -> void:
  _packet_selection={}
  _downloading_selection={}
  preview_rect.texture=null
+ _preview_diagnostics.clear()
  diagnostics_label.text="The playable preview appears here. Elevation and water are adapted to the city's terrain grid."
  progress_label.text="Choose a square, then download its terrain."
  _clear_places(place_search.attribution())
@@ -352,17 +358,45 @@ func apply_layout(compact: bool) -> void:
  extent_map.custom_minimum_size.y=minf(260.0,maxf(180.0,size.y*0.5))
  extent_map.cancel_gesture()
 
+func refresh_measurements() -> void:
+ _syncing=true
+ _side_km_per_unit=MeasurementUnits.long_metres()/1000.0
+ var side: SpinBox=fields.side_km
+ side.suffix=MeasurementUnits.long_symbol()
+ side.step=0.1 if _side_km_per_unit==1.0 else 0.01
+ side.min_value=snappedf(0.5/_side_km_per_unit,side.step)
+ side.max_value=snappedf(128.0/_side_km_per_unit,side.step)
+ _sync_side_field(extent_map.selection.side_km)
+ _syncing=false
+ extent_map.queue_redraw()
+ if not _preview_diagnostics.is_empty(): diagnostics_label.text=_diagnostics(_preview_diagnostics)
+
+func _sync_side_field(kilometres: float) -> void:
+ var side: SpinBox=fields.side_km
+ side.set_value_no_signal(kilometres/_side_km_per_unit)
+ _synced_side_value=side.value
+ _synced_side_km=kilometres
+
+func _read_selection_fields() -> Dictionary:
+ var value := {}
+ for key in ["latitude","longitude","bearing"]: value[key]=fields[key].value
+ var side: float=fields.side_km.value
+ # Panning or switching units may round the display. Keep the precise
+ # footprint until the player actually changes its size.
+ value.side_km=_synced_side_km if side==_synced_side_value else clampf(side*_side_km_per_unit,0.5,128.0)
+ return value
+
 func _selection_from_map(value: Dictionary) -> void:
  _selection_valid=true
  _syncing=true
- for key in ["latitude","longitude","side_km","bearing"]: fields[key].set_value_no_signal(value[key])
+ for key in ["latitude","longitude","bearing"]: fields[key].set_value_no_signal(value[key])
+ _sync_side_field(value.side_km)
  _syncing=false
  _invalidate()
  progress_label.text="Selection changed. Select Download Terrain for this square."
 func _selection_from_fields() -> void:
  if _syncing: return
- var value := {}
- for key in ["latitude","longitude","side_km","bearing"]: value[key]=fields[key].value
+ var value := _read_selection_fields()
  _invalidate()
  var valid := TerrainGeography.validate_selection(value)
  _selection_valid=valid.ok
@@ -371,6 +405,7 @@ func _selection_from_fields() -> void:
   download_button.disabled=true
   return
  extent_map.set_selection(value)
+ _sync_side_field(value.side_km)
  progress_label.text="Selection changed. Select Download Terrain for this square."
  # The invalidation above ran while the old square was still out of range.
  _update_actions()
@@ -407,8 +442,7 @@ func _process(delta: float) -> void:
 func download() -> void:
  if importer==null: return
  _invalidate()
- var value := {}
- for key in ["latitude","longitude","side_km","bearing"]: value[key]=fields[key].value
+ var value := _read_selection_fields()
  var valid := TerrainGeography.validate_selection(value)
  _selection_valid=valid.ok
  if not valid.ok:
@@ -463,7 +497,8 @@ func _candidate_ready(generation: int,candidate: Dictionary) -> void:
  if _operation=="download": _packet_selection=_downloading_selection.duplicate(true)
  _operation=""
  preview_rect.texture=ImageTexture.create_from_image(NewCityDialog.preview_image(candidate.city))
- diagnostics_label.text=_diagnostics(candidate.diagnostics)
+ _preview_diagnostics=candidate.diagnostics.duplicate()
+ diagnostics_label.text=_diagnostics(_preview_diagnostics)
  progress_label.text="Ready · preview matches these settings."
  _update_actions()
 
@@ -577,7 +612,13 @@ func choose_place(result: Dictionary) -> void:
  extent_map.fit_selection()
  extent_map.grab_focus()
 func _diagnostics(d: Dictionary) -> String:
- return "Original elevation %.1f to %.1f m\nScale %.2f m/tile · %.2f m/level · source spacing %.2f m\nClipped targets %d · normalized vertices %d · largest repair %.2f m\nWater: %d fresh · %d sea · %d widened · %d streams · %d waterfalls · %d wet tiles lost\nWorldCover water year %d\nSpherical approximation: distances and shapes are approximate. Water reflects 2021, may miss narrow channels and may differ from today. Modified for playable terrain."%[d.source_min_metres,d.source_max_metres,d.metres_per_tile,d.metres_per_level,d.sample_spacing_metres,d.initial_clipped_targets,d.repaired_vertices,d.max_repair_metres,d.fresh_tiles,d.sea_tiles,d.widened_tiles,d.stream_tiles,d.waterfall_tiles,d.lost_wet_tiles,d.water_year]
+ var low := MeasurementUnits.short_text(d.source_min_metres)
+ var high := MeasurementUnits.short_text(d.source_max_metres)
+ var tile := MeasurementUnits.short_text(d.metres_per_tile,2)
+ var level := MeasurementUnits.short_text(d.metres_per_level,2)
+ var spacing := MeasurementUnits.short_text(d.sample_spacing_metres,2)
+ var repair := MeasurementUnits.short_text(d.max_repair_metres,2)
+ return "Original elevation %s to %s\nScale %s/tile · %s/level · source spacing %s\nClipped targets %d · normalized vertices %d · largest repair %s\nWater: %d fresh · %d sea · %d widened · %d streams · %d waterfalls · %d wet tiles lost\nWorldCover water year %d\nSpherical approximation: distances and shapes are approximate. Water reflects 2021, may miss narrow channels and may differ from today. Modified for playable terrain."%[low,high,tile,level,spacing,d.initial_clipped_targets,d.repaired_vertices,repair,d.fresh_tiles,d.sea_tiles,d.widened_tiles,d.stream_tiles,d.waterfall_tiles,d.lost_wet_tiles,d.water_year]
 func _update_actions() -> void:
  if download_button==null: return
  var online := importer!=null and importer.is_online_fresh()

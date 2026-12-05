@@ -319,7 +319,7 @@ func _draw() -> void:
  var metres := 100.0*2.0*PI*TerrainGeography.RADIUS*cos(deg_to_rad(view.center.y))/_world_size()
  draw_rect(Rect2(10,size.y-50,size.x-20,42),Color(0,0,0,0.65))
  draw_line(Vector2(18,size.y-39),Vector2(118,size.y-39),Color.WHITE,2)
- draw_string(font,Vector2(18,size.y-21),"%.2f km  ·  %.4f, %.4f"%[metres/1000.0,selection.latitude,selection.longitude],HORIZONTAL_ALIGNMENT_LEFT,size.x-36,14,Color.WHITE)
+ draw_string(font,Vector2(18,size.y-21),"%s  ·  %.4f, %.4f"%[MeasurementUnits.long_text(metres,2),selection.latitude,selection.longitude],HORIZONTAL_ALIGNMENT_LEFT,size.x-36,14,Color.WHITE)
  if basemap!=null:
   # Licence credit stays on the map itself, above the scale bar.
   var credit: String=basemap.attribution() if basemap.enabled() else "Street map is turned off"

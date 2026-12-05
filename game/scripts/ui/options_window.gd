@@ -17,6 +17,7 @@ var panel: PanelContainer
 var sync_label: Label
 var checks: Dictionary = {}
 var scale_button: OptionButton
+var measurement_button: OptionButton
 var quality_button: OptionButton
 var resolution_button: OptionButton
 var mayor_edit: LineEdit
@@ -187,6 +188,15 @@ func _build() -> void:
 	checks[&"pause_in_background"] = background_check
 	body.add_child(background_check)
 	body.add_child(UIFactory.make_section_header("Display"))
+	body.add_child(UIFactory.make_label("Measurement system"))
+	measurement_button = OptionButton.new()
+	measurement_button.name = "MeasurementSystem"
+	measurement_button.custom_minimum_size.y = 44
+	for label: String in MeasurementUnits.LABELS: measurement_button.add_item(label)
+	measurement_button.select(MeasurementUnits.SYSTEMS.find(MeasurementUnits.current))
+	measurement_button.item_selected.connect(func(index: int) -> void:
+		_changed(&"measurement_system", MeasurementUnits.SYSTEMS[index]))
+	body.add_child(measurement_button)
 	scale_button = OptionButton.new()
 	scale_button.name = "UIScale"
 	scale_button.custom_minimum_size.y = 44
@@ -378,6 +388,8 @@ func set_values(values: Dictionary) -> void:
 	if values.has("ui_scale"):
 		var selected := SCALE_VALUES.find(int(values["ui_scale"]))
 		scale_button.select(maxi(selected,0))
+	if values.has("measurement_system"):
+		measurement_button.select(MeasurementUnits.SYSTEMS.find(MeasurementUnits.sanitize(values.measurement_system)))
 	if values.has("effective_percent"):
 		set_display_metrics({"requested_percent":scale_button.get_selected_id(),"effective_percent":values["effective_percent"]})
 	_updating = false
@@ -390,6 +402,7 @@ func values() -> Dictionary:
 	for key in checks:
 		out[String(key)] = (checks[key] as CheckBox).button_pressed
 	out["ui_scale"] = scale_button.get_selected_id()
+	out["measurement_system"] = MeasurementUnits.SYSTEMS[measurement_button.selected]
 	out["render_quality"] = QUALITY_VALUES[quality_button.selected]
 	out["render_scale"] = RESOLUTION_VALUES[resolution_button.selected]
 	out["control_bindings"] = controls.values()

@@ -54,7 +54,9 @@ var _touch_enabled := false
 var _suspended := false
 var controls := ControlBindings.new()
 var _base_actor_text := "Walking"
-var _base_speed_text := "Speed: 0.0 m/s"
+var _speed_mps := 0.0
+var _altitude_metres := 0.0
+var _transit_speed_mps := 0.0
 var _transit_passenger := false
 ## Controls hint: shown briefly after entering Explore and after each change
 ## between walking, driving, flying and riding, and always in the paused panel.
@@ -252,21 +254,28 @@ func set_status(status: Dictionary) -> void:
 	_vehicle_kind = kind
 	_update_hint()
 	if not kind.is_empty(): _base_actor_text = CityTrafficCatalog.display_name(kind)
-	var speed := float(status.get("speed", 0.0))
-	var altitude := float(status.get("altitude", 0.0))
-	_base_speed_text = "Speed: %.1f m/s" % (maxf(0.0, speed) * ExploreActorProfile.METRES_PER_TILE)
+	_speed_mps = maxf(0.0, float(status.get("speed", 0.0))) * ExploreActorProfile.METRES_PER_TILE
+	_altitude_metres = maxf(0.0, float(status.get("altitude", 0.0))) * ExploreActorProfile.METRES_PER_TILE
 	# Passenger text belongs to the transit status. Keep it between the
 	# controller's paired updates instead of flipping to Walking every tick.
 	if not _transit_passenger or mode != ExploreActorProfile.Mode.WALK:
 		changed = _set_label_text(_actor_label,_base_actor_text) or changed
-		changed = _set_label_text(_speed_label,_base_speed_text) or changed
-	changed = _set_label_text(_altitude_label,"Altitude: %.1f m" % (maxf(0.0, altitude) * ExploreActorProfile.METRES_PER_TILE)) or changed
+		changed = _set_label_text(_speed_label,"Speed: " + MeasurementUnits.speed_text(_speed_mps)) or changed
+	changed = _set_label_text(_altitude_label,"Altitude: " + MeasurementUnits.short_text(_altitude_metres)) or changed
 	changed = _set_visible(_altitude_label,mode == ExploreActorProfile.Mode.FLY) or changed
 	changed = _set_label_text(_prompt_label,_touch_caption(str(status.get("prompt", "")))) or changed
 	changed = _set_label_text(_message_label,str(status.get("message", ""))) or changed
 	changed = _set_visible(_prompt_label,not _prompt_label.text.is_empty()) or changed
 	changed = _set_visible(_message_label,not _message_label.text.is_empty()) or changed
 	changed = _set_visible(_status_scroll,_message_label.visible) or changed
+	if changed: _reflow()
+
+func refresh_measurements() -> void:
+	if not is_instance_valid(_speed_label): return
+	var speed := _transit_speed_mps if _transit_passenger else _speed_mps
+	var changed := _set_label_text(_speed_label, "Speed: " + MeasurementUnits.speed_text(speed))
+	changed = _set_label_text(_altitude_label, "Altitude: " + MeasurementUnits.short_text(_altitude_metres)) or changed
+	navigation.refresh_measurements()
 	if changed: _reflow()
 
 static func _set_label_text(label: Label, text: String) -> bool:
@@ -297,8 +306,8 @@ func _build() -> void:
 	_status_panel.add_child(_critical_scroll)
 	_critical_scroll.add_child(status_column)
 	_actor_label = UIFactory.make_section_header("Walking")
-	_speed_label = UIFactory.make_label("Speed: 0.0 m/s")
-	_altitude_label = UIFactory.make_label("Altitude: 0.0 m")
+	_speed_label = UIFactory.make_label("Speed: " + MeasurementUnits.speed_text(0.0))
+	_altitude_label = UIFactory.make_label("Altitude: " + MeasurementUnits.short_text(0.0))
 	_prompt_label = UIFactory.make_label("")
 	for label in [_actor_label, _speed_label, _altitude_label, _prompt_label]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -658,13 +667,13 @@ func set_transit_status(status: Dictionary) -> void:
 	if not show_transit: text=""
 	if text==_prompt_label.text or text==_touch_caption(str(status.get("elevator_prompt",""))): text=""
 	var actor_text := _base_actor_text
-	var speed_text := _base_speed_text
+	var was_passenger := _transit_passenger
 	# Only a walker rides as a passenger; a driver or pilot keeps their own
 	# vehicle's name and speed even while a service train is nearby.
 	_transit_passenger = bool(status.get("passenger",false)) and _mode == ExploreActorProfile.Mode.WALK
+	_transit_speed_mps = maxf(0.0, float(status.get("speed_mps", 0.0)))
 	if _transit_passenger:
 		actor_text = "Riding subway" if status.get("transit_kind","")=="subway" else "Riding train"
-		speed_text = "Speed: %.1f m/s" % maxf(0.0,float(status.get("speed_mps",0.0)))
 		var doors := str(status.get("door_state",status.get("doors","closed")))
 		if doors == "boarding": doors = "open"
 		elif doors in ["departing","approaching","braking"]: doors = "closed"
@@ -687,7 +696,9 @@ func set_transit_status(status: Dictionary) -> void:
 			text = line if text.is_empty() else text+"\n"+line
 	_update_hint()
 	var changed := _set_label_text(_actor_label,actor_text)
-	changed = _set_label_text(_speed_label,speed_text) or changed
+	if _transit_passenger or was_passenger:
+		var speed := _transit_speed_mps if _transit_passenger else _speed_mps
+		changed = _set_label_text(_speed_label,"Speed: " + MeasurementUnits.speed_text(speed)) or changed
 	changed = _set_label_text(_transit_label,text) or changed
 	changed = _set_visible(_transit_label,not text.is_empty()) or changed
 	var destinations: Array = status.get("destinations",[]) if show_transit else []

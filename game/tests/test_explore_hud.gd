@@ -6,6 +6,9 @@ extends "res://tests/exploration/async_test_case.gd"
 
 const HUD_PATH := "res://scripts/ui/explore_hud.gd"
 
+func before_each() -> void:
+	MeasurementUnits.current = MeasurementUnits.METRIC
+
 func test_distant_transit_status_hides_reminders_and_destination_controls() -> void:
 	var hud := ExploreHUD.new()
 	root.add_child(hud)
@@ -92,8 +95,8 @@ func test_status_metrics_and_small_window_scroll() -> void:
 	hud.show_session(true)
 	hud.set_status({"mode":2,"speed":.5,"altitude":.25,"prompt":"F to exit","message":"Land before exiting"})
 	hud.set_suspended(true)
-	check(_visible_text(hud).contains("8"),"speed displayed in metres per second")
-	check(_visible_text(hud).contains("4"),"altitude displayed in metres")
+	check(_visible_text(hud).contains("28.8 km/h"),"speed displayed in kilometres per hour")
+	check(_visible_text(hud).contains("4.0 m"),"altitude displayed in metres")
 	check(_visible_text(hud).contains("F to exit"))
 	check(_visible_text(hud).contains("Land before exiting"))
 	check(_has_scroll(hud),"controls fit compact logical window through scroll")
@@ -190,7 +193,7 @@ func test_passenger_status_shows_train_motion_and_friendly_doors() -> void:
 	hud.set_status({"mode":0,"speed":0})
 	hud.set_transit_status({"passenger":true,"destination":"Rail West","next_stop":"Rail East","door_state":"closed","speed_mps":8.5})
 	check(hud._actor_label.text.contains("Riding train"))
-	check(hud._speed_label.text.contains("8.5"),"vehicle speed shown while pedestrian stands inside")
+	check_eq(hud._speed_label.text, "Speed: 30.6 km/h", "vehicle speed shown while pedestrian stands inside")
 	check(hud._transit_label.text.contains("Doors: closed"))
 	hud.set_transit_status({"passenger":true,"door_state":"boarding"})
 	check(hud._transit_label.text.contains("Doors: open"))

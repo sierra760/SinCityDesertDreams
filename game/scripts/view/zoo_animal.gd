@@ -32,7 +32,7 @@ const SPECIES := {
 		"fact":"Periscope Tortoise (Testudo vigilans). Raises its neck three metres to keep an eye on visitors. It has never once been surprised."},
 	&"tumbleweasel": {"name":"Tumbleweasel","quadrant":Vector2(1,-1),
 		"model":"res://assets/desert-dreams-zoo/tumbleweasel.glb",
-		"fact":"Tumbleweasel (Mustela ventosa). Rolls forty kilometres on a windy day and is always home in time for supper."},
+		"fact":"Tumbleweasel (Mustela ventosa). Rolls about %s on a windy day and is always home in time for supper."},
 }
 const ORDER: Array[StringName] = [&"saguaroo",&"flamingoat",&"periscope_tortoise",&"tumbleweasel"]
 
@@ -200,6 +200,8 @@ func display_name() -> String:
 	return SPECIES[species].name
 
 func fact() -> String:
+	if species == &"tumbleweasel":
+		return SPECIES[species].fact % MeasurementUnits.long_text(40_000.0, 0)
 	return SPECIES[species].fact
 
 func has_part(part_name: StringName) -> bool:
