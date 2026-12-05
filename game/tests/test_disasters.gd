@@ -466,6 +466,44 @@ func test_volcano_keeps_a_lattice_city_in_sync() -> void:
 	check_eq((loaded.terrain_surface as TerrainSurface).vertices, s.vertices, "saved vertices carry the cone")
 
 
+func test_untargeted_volcano_raises_terrain_below_a_capped_summit() -> void:
+	var city := flat_city(20000, City.ALT_MASK - DisasterParams.VOLCANO_RISE)
+	var surface := TerrainSurface.from_city(city)
+	var summit := Vector2i(60, 60)
+	var pins := {}
+	for vertex: Vector2i in TerrainSurface.tile_vertices(summit.x, summit.y):
+		surface.set_vertex(vertex.x, vertex.y, City.ALT_MASK)
+		pins[vertex] = true
+	surface.normalize(Rect2i(summit, Vector2i.ONE), pins)
+	surface.project(city)
+	check_eq(city.ground_height(summit.x, summit.y), City.ALT_MASK)
+	var before := city.altitude.data.duplicate()
+	var sim := make_simulation(city)
+	var dirty: Array[Rect2i] = []
+	sim.map_changed.connect(func(rect: Rect2i) -> void: dirty.append(rect))
+	check(sim.request_disaster(&"volcano"), "the menu request starts an eruption")
+	var disasters := sim.get_system(&"disasters") as DisasterSystem
+	var vent := disasters.emergency_target()
+	check(vent != summit and city.in_bounds(vent.x, vent.y), "the vent has room to rise")
+	if city.in_bounds(vent.x, vent.y):
+		var old_height := before[vent.y * City.WIDTH + vent.x] & City.ALT_MASK
+		check_eq(surface.tile_base(vent.x, vent.y) - old_height, DisasterParams.VOLCANO_RISE)
+		check_eq(city.ground_height(vent.x, vent.y), surface.tile_base(vent.x, vent.y))
+		check(not dirty.is_empty() and dirty[0].has_point(vent), "the view is notified of the raised terrain")
+	sim.free()
+
+
+func test_volcano_refuses_a_site_without_room_to_rise() -> void:
+	var city := flat_city(20000, City.ALT_MASK)
+	var h := _make(city, 43)
+	var before := city.altitude.data.duplicate()
+	check(not _request(h, &"volcano", Vector2i(60, 60)))
+	check(not _request(h, &"volcano"), "there is no alternate vent on this map")
+	check_eq(city.altitude.data, before)
+	check(h.sys.active().is_empty())
+	check_eq(_news_count(&"disaster_started"), 0)
+
+
 func test_plant_and_industry_preconditions() -> void:
 	var c := flat_city()
 	_fill_houses(c, 30, 30, 10, 10)
