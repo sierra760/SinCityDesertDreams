@@ -129,3 +129,32 @@ func test_walking_releases_far_signs_at_once_and_builds_near_ones_over_frames() 
 	check(s.layer._queue.is_empty())
 	camera.free()
 	_dispose(s)
+
+
+func test_desktop_entry_builds_signs_around_the_resolved_spawn() -> void:
+	if not _available(): return
+	var s := _avenue()
+	var all_keys := _keys_built(s.layer)
+	check(s.layer.has_method("focus_explore_spawn"), "ordinary entry can supply the resolved spawn")
+	if not s.layer.has_method("focus_explore_spawn"):
+		_dispose(s)
+		return
+	s.layer.set_explore_active(false)
+	s.layer.call("focus_explore_spawn", Vector3(8.5, 1, 20.5))
+	s.layer.set_explore_active(true)
+	var entry := _keys_built(s.layer)
+	check(not entry.is_empty() and entry.size() < all_keys.size(), "the spawn has signs before movement, with distant intersections deferred")
+	check_eq(entry, _keys_near(s.layer))
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	s.view._exploration_camera = camera
+	_see(s, camera, Vector2(49.5,20.5))
+	while not s.layer._queue.is_empty(): s.layer._build_queued(0)
+	var traversed := _keys_built(s.layer)
+	for key: String in _keys_near(s.layer):
+		check(traversed.has(key), "the new area fills in when the camera moves")
+	for key: String in entry:
+		check(traversed.has(key), "visited signs remain ready if the explorer turns back")
+	check(traversed.size() > entry.size(), "the distant streets are available as the explorer approaches")
+	camera.free()
+	_dispose(s)

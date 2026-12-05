@@ -33,8 +33,14 @@ var focus_radius := 0.0:
 		if value == focus_radius: return
 		focus_radius = value
 		_focus = Vector2.INF
-		set_process(focus_radius > 0.0)
+		set_process(_effective_radius() > 0.0)
 		refresh()
+## Ordinary Explore streams small intersection signs around its spawn. The
+## larger highway gantries keep their city-wide silhouettes.
+const EXPLORE_SIGN_RADIUS := 32.0
+const EXPLORE_SIGN_BATCH_SIZE := 8
+var _spawn_centered := false
+var _spawn_pending := false
 var _focus := Vector2.INF
 # The whole city's sign plan, kept so re-centring only filters it.
 var _plan_signature: Array = []
@@ -55,17 +61,19 @@ var _junction_list: Array[Dictionary] = []
 static var junction_reuse := true
 
 func _ready() -> void:
-	set_process(focus_radius > 0.0)
+	set_process(_effective_radius() > 0.0)
 
 func _process(_delta: float) -> void:
 	if not _explore or not is_instance_valid(_view): return
 	var camera := _view.exploration_camera()
 	if not is_instance_valid(camera): return
 	var seen := Vector2(camera.global_position.x, camera.global_position.z)
-	if not _focus.is_finite() or seen.distance_to(_focus) > focus_radius * .25:
+	if not _focus.is_finite() or seen.distance_to(_focus) > _effective_radius() * .25:
 		_focus = seen
 		refresh()
-	if not _queue.is_empty(): _build_queued(BUILD_BUDGET_USEC)
+	# Ordinary Explore advances one assembly per frame. Uploading a batch
+	# can itself cost more than the time spent constructing its sign.
+	if not _queue.is_empty(): _build_queued(0 if _spawn_centered and focus_radius == 0.0 else BUILD_BUDGET_USEC)
 
 ## Build queued signs until `budget_usec` has been spent (at least one), then
 ## merge just those into the batches.
@@ -108,12 +116,31 @@ func set_explore_active(on: bool) -> void:
 	_explore=on
 	visible=_explore and _labels
 	if _explore and _deferred: refresh()
+	_spawn_pending = false
 
-## Build full-city signs under the cover before Explore comes into view.
+## The camera has already followed the resolved (and physically safe) spawn.
+## Headsets supply their own policy through focus_radius.
+func focus_explore_spawn(position: Vector3) -> void:
+	if focus_radius > 0.0: return
+	var next := Vector2(position.x,position.z)
+	_spawn_pending = true
+	if not _spawn_centered or next != _focus or not _queue.is_empty(): _deferred = true
+	_spawn_centered = true
+	_focus = next
+	set_process(true)
+
+
+func _effective_radius() -> float:
+	if focus_radius > 0.0: return focus_radius
+	return EXPLORE_SIGN_RADIUS if _spawn_centered else 0.0
+
+
+## Build the spawn area's signs under the cover before Explore comes into view.
 func prepare_for_explore(budget: LoadBudget) -> void:
 	_explore = true
 	visible = _labels
 	if _deferred: await _refresh(budget)
+	_spawn_pending = false
 
 
 func set_labels_visible(on: bool) -> void:
@@ -155,8 +182,9 @@ func _refresh(budget: LoadBudget) -> void:
 	# retain all city/network/transit batches and all unchanged sign instances.
 	var geometry: Array=[city.get_instance_id(),city.building.data.duplicate(),city.altitude.data.duplicate(),city.terrain.data.duplicate(),city.flags.data.duplicate(),city.underground.data.duplicate(),city.terrain_surface.vertices.duplicate() if city.terrain_surface is TerrainSurface else PackedByteArray()]
 	var plan_signature: Array=[geometry,city.street_naming.duplicate(true),_view.geometry_revision(),MeasurementUnits.current]
-	var signature: Array=plan_signature+[focus_radius,_focus if focus_radius>0.0 else Vector2.ZERO]
-	if signature==_signature: return
+	var radius := _effective_radius()
+	var signature: Array=plan_signature+[radius,_focus if radius>0.0 else Vector2.ZERO,focus_radius==0.0]
+	if signature==_signature and not (_spawn_pending and not _queue.is_empty()): return
 	if not _topology.is_bound_to(city):
 		clear()
 		return
@@ -166,13 +194,13 @@ func _refresh(budget: LoadBudget) -> void:
 		var make_plan := _whole_plan
 		_plan = await _whole_plan(city, budget) if budget != null else make_plan.call(city, null)
 		_plan_signature=plan_signature
-	var desired: Dictionary=_plan if focus_radius<=0.0 else _near(_plan)
+	var desired: Dictionary=_plan if radius<=0.0 else _near(_plan)
 	# Only re-centring is spread over frames; a city or naming edit shows at once.
 	if budget != null:
-		await _retain_and_batch(desired, signature, not replanned, budget)
+		await _retain_and_batch(desired, signature, not replanned and not _spawn_pending, budget)
 	else:
 		var apply_plan := _retain_and_batch
-		apply_plan.call(desired, signature, not replanned, null)
+		apply_plan.call(desired, signature, not replanned and not _spawn_pending, null)
 
 ## Every sign the whole city calls for, by key, with placement failures in
 ## diagnostics.
@@ -219,20 +247,28 @@ func _whole_plan(city: City, budget: LoadBudget) -> Dictionary:
 func _near(plan: Dictionary) -> Dictionary:
 	var near: Dictionary={}
 	if not _focus.is_finite(): return near
+	var radius := _effective_radius()
 	for key: String in plan:
-		var origin: Vector3=plan[key].placed.transform.origin
-		if Vector2(origin.x,origin.z).distance_to(_focus)<=focus_radius: near[key]=plan[key]
+		var record: Dictionary = plan[key]
+		var origin: Vector3 = record.placed.transform.origin
+		if (focus_radius == 0.0 and record.kind != "intersection") or Vector2(origin.x,origin.z).distance_to(_focus) <= radius:
+			near[key] = record
 	return near
 
 func _retain_and_batch(desired: Dictionary, signature: Array, recentred: bool, budget: LoadBudget) -> void:
 	var retained: Dictionary={}
 	var changed:=false
 	# A re-centred headset: release far signs now and queue the near ones.
-	var streaming:=recentred and focus_radius>0.0 and _batches.get_child_count()>0
+	var streaming:=recentred and _effective_radius()>0.0 and _batches.get_child_count()>0
+	# Keep previously visited ordinary-Explore signs until a replan or new
+	# entry. The whole-city plan bounds the cache, and panning back over a
+	# visited area avoids removing and re-uploading its sign batches.
+	var retain_visited := streaming and _spawn_centered and focus_radius == 0.0
 	var regions: Array[Rect2i]=[]
 	for child: Node in _sources.get_children():
 		var key: String=child.get_meta("sign_key")
-		if desired.has(key) and child.get_meta("record")==desired[key]: retained[key]=true
+		var current: Dictionary = _plan if retain_visited else desired
+		if current.has(key) and child.get_meta("record")==current[key]: retained[key]=true
 		else:
 			regions.append(child.get_meta("batch_region"))
 			_sources.remove_child(child)
@@ -257,10 +293,11 @@ func _retain_and_batch(desired: Dictionary, signature: Array, recentred: bool, b
 	# Temporarily expose sources for the batcher's visibility filter; final
 	# Explore/preference visibility is restored without rebuilding buffers.
 	visible=true
+	var chunk_size := EXPLORE_SIGN_BATCH_SIZE if _spawn_centered and focus_radius == 0.0 else Batcher.DEFAULT_CHUNK_SIZE
 	if budget != null:
-		await _batches.rebuild_during_loading([_sources], budget)
+		await _batches.rebuild_during_loading([_sources], budget, chunk_size)
 	else:
-		_batches.rebuild([_sources],32)
+		_batches.rebuild([_sources],chunk_size)
 	visible=_explore and _labels
 
 ## Remake only the batches whose signs changed in `regions`; the batcher
@@ -337,6 +374,8 @@ func _make(key: String, record: Dictionary) -> void:
 	var low:=Vector2i(floori(bounds.position.x),floori(bounds.position.z))
 	var high:=Vector2i(ceili(bounds.end.x),ceili(bounds.end.z))
 	assembly.set_meta("batch_region",Rect2i(low,high-low))
+	# A sign edit replaces the assembly; its indexed descendants don't change.
+	assembly.set_meta("batch_immutable",true)
 	_sources.add_child(assembly)
 
 ## Rigid truss above the lanes; each post stretches down to its own shoulder.
