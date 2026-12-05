@@ -65,6 +65,10 @@ const GLIDE := 0.28
 const LINE_LOOKAHEAD := 1.6
 const APPROACH_SPEED := 2.9
 const TOUCHDOWN_SPEED := 2.3
+const FLARE_DISTANCE := 1.25
+const FLARE_PITCH := 0.09
+## Aim slightly inside the threshold so the wheels stay clear of its verge.
+const FLARE_AIM_OFFSET := 0.45
 ## Touchdown needs the wheels near the centre line and the nose along it; a
 ## plane still high at the threshold, or not lined up, goes round again.
 const GO_AROUND_HEIGHT := 0.35
@@ -73,8 +77,8 @@ const TOUCHDOWN_FACING := 0.985
 const MIN_BRAKE := 1.2
 ## Days a plane waits on the runway once stopped, before it leaves the view.
 const PARK_DAYS := 0.5
-## A plane with no airport left flies on and leaves after this long.
-const LEAVE_DAYS := 6.0
+## Keep an outbound flight visible until it is clear of the city.
+const LEAVE_MARGIN := 8.0
 const RUNWAY_SEARCH := 3
 ## A circuit that has not ended in a landing after this long is abandoned.
 const APPROACH_DAYS := 20.0
@@ -91,8 +95,13 @@ const HELI_CLIMB := 1.6
 const HELI_MAX_TILT := 0.3
 const HELI_COURSE_BLEND := 0.5
 const HELI_PULL := 0.9
+## Rise clear of the launch surface before beginning forward flight.
+const HELI_LIFT_CLEARANCE := 0.15
+const HELI_DEPARTURE_HEIGHT := 0.45
+const HELI_HOVER_SPEED := 0.25
 
 const MODE_ROLL := &"roll"
+const MODE_LIFT := &"lift"
 const MODE_AIR := &"air"
 const MODE_APPROACH := &"approach"
 const MODE_ROLLOUT := &"rollout"
@@ -110,6 +119,7 @@ class Flight:
 	var yaw_rate := 0.0
 	## Planes: forward speed. Helicopters use `velocity`.
 	var speed := 0.0
+	var takeoff_accel := PLANE_TAKEOFF_ACCEL
 	var velocity := Vector2.ZERO
 	var vertical := 0.0
 	var bank := 0.0
@@ -259,44 +269,35 @@ func _spawn(city: City, record: Dictionary) -> Flight:
 	flight.carrot_to = at
 	flight.position = at
 	# The simulation flies a new aircraft its first day before anything sees
-	# it, so a fresh record is already a day out from where it started.
-	var fresh := flight.frame <= 1 and (flight.kind == &"helicopter" or flight.phase in [&"climb", &""])
+	# it. Only stage a ground departure if its runway still exists.
+	var departure: Vector2i = record.get("departure", flight.source)
+	var fresh := flight.frame <= 1 and _is_runway(city, departure)
 	if flight.kind == &"plane":
-		if flight.altitude <= 0 or fresh:
-			# A new departure: on the runway, standing still. The first day's
-			# flight was straight along the runway heading.
-			var start := flight.source
-			if flight.altitude > 0:
-				start -= HEADING_STEP[posmod(flight.heading, 8)] * PortParams.PLANE_SPEED
-				start = Vector2i(clampi(start.x, 0, City.WIDTH - 1), clampi(start.y, 0, City.HEIGHT - 1))
-			var runway_start := point(city, start, 0)
-			runway_start.y = _ground(city, runway_start)
-			flight.carrot_from = runway_start
-			flight.carrot_t = 0.0
-			flight.position = runway_start
-			flight.mode = MODE_ROLL
-		else:
-			flight.mode = MODE_AIR
-			flight.speed = PLANE_LEAVE
-			if flight.phase == &"land":
-				_begin_landing(city, flight)
-	elif fresh:
-		# A helicopter that has just been sent out starts on its pad.
-		flight.position.y = _ground(city, at)
+		flight.speed = PLANE_LEAVE
+		if fresh and flight.phase in [&"climb", &""]:
+			_begin_takeoff(city, flight, departure)
+		elif flight.phase == &"land":
+			_begin_landing(city, flight)
+	elif fresh and (record.has("departure") or flight.frame == 0):
+		flight.position = point(city, departure, 0)
+		flight.position.y = _ground(city, flight.position)
+		flight.carrot_from = flight.position
+		flight.carrot_t = 0.0
+		flight.course = Vector2(at.x - flight.position.x, at.z - flight.position.z)
+		flight.mode = MODE_LIFT
 	return flight
 
 
 func _source_gone(city: City, flight: Flight) -> void:
 	if flight.kind == &"helicopter":
 		flight.mode = MODE_DESCEND
-	elif flight.mode in [MODE_AIR, MODE_ROLL]:
+	elif flight.mode == MODE_AIR:
 		# The simulation removes a plane once its landing ends; one still
 		# cruising had no airport left and flies away.
 		if flight.phase == &"land":
 			_begin_landing(city, flight)
 		else:
 			flight.mode = MODE_LEAVE
-			flight.timer = 0.0
 
 
 ## A record's place in the view: the tile centre, its altitude over the
@@ -327,27 +328,48 @@ func _advance(city: City, flight: Flight, h: float) -> bool:
 			_settle_attitude(flight, 0.0, 0.0, h)
 			return flight.live or flight.timer < PARK_DAYS
 		MODE_LEAVE:
-			flight.timer += h
 			var ahead := Vector2(flight.position.x, flight.position.z) + _forward(flight.yaw) * 4.0
 			_steer(flight, ahead, PLANE_TURN, h)
 			flight.speed = move_toward(flight.speed, PLANE_LEAVE, PLANE_ACCEL * h)
 			_move(flight, h)
 			_climb_to(city, flight, flight.position.y + 0.2, 0.3, h)
 			_settle_attitude(flight, _coordinated_bank(flight), _flight_pitch(flight), h)
-			return flight.timer < LEAVE_DAYS and _near_map(flight.position, 8.0)
+			return _near_map(flight.position, LEAVE_MARGIN)
 	return true
 
 
+func _begin_takeoff(city: City, flight: Flight, departure: Vector2i) -> void:
+	var step := HEADING_STEP[posmod(flight.heading, 8)]
+	# The first simulated day can turn a departure diagonally at the map edge.
+	# Use the paved axis through its starting tile for the ground roll.
+	if step.x != 0 and step.y != 0:
+		if _is_runway(city, departure + Vector2i.RIGHT) or _is_runway(city, departure + Vector2i.LEFT):
+			step.y = 0
+		else:
+			step.x = 0
+	var runway := _runway_run(city, departure, step)
+	var start := point(city, runway[0], 0) - Vector3(step.x, 0.0, step.y) * 0.3
+	start.y = _ground(city, start)
+	# Short imported strips still have room to rotate. Leave a margin between
+	# rotation and the far edge while accelerating normally on longer runways.
+	var roll_length := Vector2(runway[1] - runway[0]).length() + 0.4
+	flight.takeoff_accel = maxf(PLANE_TAKEOFF_ACCEL, PLANE_ROTATE * PLANE_ROTATE / (2.0 * roll_length))
+	flight.position = start
+	flight.carrot_from = start
+	flight.carrot_t = 0.0
+	flight.yaw = yaw_toward(Vector2(step))
+	flight.speed = 0.0
+	flight.mode = MODE_ROLL
+
+
 func _takeoff_roll(city: City, flight: Flight, h: float) -> void:
-	var path := _path(city, flight)
-	_steer(flight, _along(path, _project(path, _here(flight)) + LOOKAHEAD), PLANE_GROUND_TURN, h)
-	flight.speed = move_toward(flight.speed, PLANE_MAX, PLANE_TAKEOFF_ACCEL * h)
+	flight.speed = move_toward(flight.speed, PLANE_MAX, flight.takeoff_accel * h)
 	_move(flight, h)
 	flight.position.y = _ground(city, flight.position)
 	flight.vertical = 0.0
 	_settle_attitude(flight, 0.0, 0.0, h)
 	if flight.speed >= PLANE_ROTATE:
-		flight.mode = MODE_AIR
+		flight.mode = MODE_AIR if flight.live else MODE_LEAVE
 
 
 func _cruise(city: City, flight: Flight, h: float) -> void:
@@ -446,7 +468,6 @@ func _begin_landing(city: City, flight: Flight) -> void:
 	if plan.is_empty():
 		if not flight.live:
 			flight.mode = MODE_LEAVE
-			flight.timer = 0.0
 		return
 	flight.runway = plan
 	flight.established = false
@@ -468,11 +489,11 @@ func _approach(city: City, flight: Flight, h: float) -> void:
 	var aim: Vector2
 	var height: float
 	var rate := 0.0
+	var flare := 0.0
 	var want_speed: float
 	flight.timer += h
 	if flight.timer > APPROACH_DAYS:
 		flight.mode = MODE_LEAVE
-		flight.timer = 0.0
 		return
 	if not flight.established:
 		var entry := threshold - direction * CIRCUIT
@@ -484,12 +505,18 @@ func _approach(city: City, flight: Flight, h: float) -> void:
 	else:
 		# The aim slides along the centre line ahead of the plane.
 		aim = threshold - direction * (before - LINE_LOOKAHEAD)
-		height = runway_height + maxf(0.0, before) * GLIDE
-		if before > 0.0:
-			rate = -GLIDE * flight.speed * maxf(facing, 0.0)
+		# Round off the bottom of the glide path so the descent eases out at
+		# the runway instead of ending at the full approach sink rate.
+		var glide_remaining := before + FLARE_AIM_OFFSET
+		var flare_fraction := clampf(glide_remaining / FLARE_DISTANCE, 0.0, 1.0)
+		var glide_distance := maxf(0.0, glide_remaining - FLARE_DISTANCE) + 0.5 * FLARE_DISTANCE * flare_fraction * flare_fraction
+		height = runway_height + GLIDE * glide_distance
+		rate = -GLIDE * flight.speed * maxf(facing, 0.0) * flare_fraction
 		want_speed = lerpf(TOUCHDOWN_SPEED, APPROACH_SPEED, clampf(before / FINAL, 0.0, 1.0))
 		var low := flight.position.y - runway_height
 		var lined_up := absf(lateral) <= TOUCHDOWN_LATERAL and facing >= TOUCHDOWN_FACING
+		if lined_up and low < GO_AROUND_HEIGHT:
+			flare = 1.0 - smoothstep(0.0, FLARE_DISTANCE, before - FLARE_AIM_OFFSET)
 		if before <= 0.1:
 			if lined_up and low <= 0.08:
 				flight.mode = MODE_ROLLOUT
@@ -503,7 +530,7 @@ func _approach(city: City, flight: Flight, h: float) -> void:
 	_move(flight, h)
 	var near_runway := flight.established and before < FINAL + 1.0
 	_climb_to(city, flight, height, rate, h, not near_runway)
-	_settle_attitude(flight, _coordinated_bank(flight), _flight_pitch(flight), h)
+	_settle_attitude(flight, _coordinated_bank(flight), lerpf(_flight_pitch(flight), FLARE_PITCH, flare), h)
 
 
 func _rollout(city: City, flight: Flight, h: float) -> void:
@@ -534,6 +561,8 @@ func _helicopter(city: City, flight: Flight, h: float) -> bool:
 	if flight.mode == MODE_DESCEND:
 		flight.velocity = flight.velocity.move_toward(Vector2.ZERO, HELI_ACCEL * h)
 		height = _ground(city, flight.position)
+		if flight.velocity.length_squared() > HELI_HOVER_SPEED * HELI_HOVER_SPEED:
+			height = flight.position.y
 	else:
 		var target := _carrot(flight)
 		# Fly the averaged course, drawn gently back toward the day's point
@@ -541,6 +570,11 @@ func _helicopter(city: City, flight: Flight, h: float) -> bool:
 		# each eight-heading step. Once the point stops, it settles there.
 		var course := flight.course if flight.carrot_t < 1.0 else Vector2.ZERO
 		var want := (course + (Vector2(target.x, target.z) - here) * HELI_PULL).limit_length(HELI_MAX)
+		if flight.mode == MODE_LIFT:
+			var rise_above_pad := flight.position.y - _ground(city, flight.position)
+			want *= smoothstep(HELI_LIFT_CLEARANCE, HELI_DEPARTURE_HEIGHT, rise_above_pad)
+			if rise_above_pad >= HELI_DEPARTURE_HEIGHT:
+				flight.mode = MODE_AIR
 		flight.velocity = flight.velocity.move_toward(want, HELI_ACCEL * h)
 		height = target.y
 	var accel := (flight.velocity - before) / h

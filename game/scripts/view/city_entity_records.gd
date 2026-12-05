@@ -85,6 +85,9 @@ static func normalize(raw: Variant, default_kind: StringName) -> Dictionary:
 	var phase: Variant = data.get("phase", null)
 	if typeof(phase) == TYPE_STRING or typeof(phase) == TYPE_STRING_NAME:
 		record["phase"] = StringName(phase)
+	var departure: Variant = data.get("departure")
+	if departure is Vector2i:
+		record["departure"] = departure
 	return record
 
 

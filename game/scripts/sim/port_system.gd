@@ -59,6 +59,8 @@ var _ports_hash := 0
 var _ports_city: City
 var _ports_zones := PackedByteArray()
 var _vehicles: Array[Dictionary] = []
+var _helicopter_grid: AStarGrid2D
+var _helicopter_grid_buildings := PackedInt32Array()
 var _opened: Dictionary = {}
 ## Tiles of each opened port at its last report, by its _opened key. A port
 ## keeps its identity while it overlaps these tiles, so growing north or west
@@ -117,11 +119,11 @@ func networks_changed(_ctx_unused: SimContext, _rect: Rect2i) -> void:
 # ── Public getters ───────────────────────────────────────────────────────
 
 ## Vehicles for the renderer: kind, tile position, heading 0..7, frame counter,
-## altitude (0 for ships) and phase (so the view can fly a landing).
+## altitude (0 for ships), phase and the runway tile for first-day departures.
 func vehicles() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for v in _vehicles:
-		out.append({
+		var record := {
 			"kind": v.kind,
 			"x": int(v.x),
 			"y": int(v.y),
@@ -129,7 +131,13 @@ func vehicles() -> Array[Dictionary]:
 			"frame": int(v.frame),
 			"altitude": int(v.get("altitude", 0)),
 			"phase": StringName(v.get("phase", &"")),
-		})
+		}
+		if int(v.frame) <= 1:
+			if v.kind == VEHICLE_PLANE and v.phase == PHASE_CLIMB:
+				record["departure"] = v.target
+			elif v.has("departure"):
+				record["departure"] = v.departure
+		out.append(record)
 	return out
 
 
@@ -763,7 +771,7 @@ func _spawn_helicopter(ctx: SimContext, port: Dictionary) -> void:
 	_vehicles.append({
 		"kind": VEHICLE_HELICOPTER, "x": runway.x, "y": runway.y, "heading": 0, "frame": 0,
 		"altitude": PortParams.PLANE_CRUISE_ALTITUDE, "phase": PHASE_FLY, "days": 0,
-		"target": _random_hover_target(ctx), "port": port.anchor,
+		"target": _random_patrol_target(ctx, runway), "port": port.anchor, "departure": runway,
 	})
 
 
@@ -920,25 +928,98 @@ func _move_plane(ctx: SimContext, v: Dictionary) -> bool:
 	return true
 
 
-func _random_hover_target(ctx: SimContext) -> Vector2i:
+func _random_patrol_target(ctx: SimContext, from: Vector2i) -> Vector2i:
 	var r := PortParams.HELICOPTER_RANGE
 	var x := _centre.x - r + ctx.rng.below(2 * r + 1)
 	var y := _centre.y - r + ctx.rng.below(2 * r + 1)
-	return Vector2i(clampi(x, 0, City.WIDTH - 1), clampi(y, 0, City.HEIGHT - 1))
+	var picked := Vector2i(clampi(x, 0, City.WIDTH - 1), clampi(y, 0, City.HEIGHT - 1))
+	if _air_cell_open(ctx.city, picked):
+		return picked
+	# Move a blocked pick to a nearby clear tile without drawing more random numbers.
+	for distance: int in range(1, r + 1):
+		for direction: Vector2i in HEADING_STEP:
+			var candidate := picked + direction * distance
+			if candidate != from and _air_cell_open(ctx.city, candidate):
+				return candidate
+	return from
 
 
 func _move_helicopter(ctx: SimContext, v: Dictionary) -> bool:
-	if _nearest_runway(Vector2i(int(v.x), int(v.y))).x < 0:
+	var at := Vector2i(int(v.x), int(v.y))
+	if _nearest_runway(at).x < 0:
 		return false
+	var city := ctx.city
 	var target: Vector2i = v.target
-	v.heading = _heading_toward(Vector2i(int(v.x), int(v.y)), target)
-	_avoid_obstacles(ctx.city, v)
-	for _i in PortParams.HELICOPTER_SPEED:
-		if _distance(v, target) <= 1 or not _step(v):
-			break
+	if not _air_cell_open(city, target):
+		target = _random_patrol_target(ctx, at)
+		v.target = target
+	if _patrol_gap(at, target) > 1:
+		if _helicopter_direct_leg(city, at, target):
+			v.heading = _heading_toward(at, target)
+			for _i in PortParams.HELICOPTER_SPEED:
+				if _distance(v, target) <= 1 or not _step(v): break
+		else:
+			var route := _helicopter_detour(city, at, target)
+			if route.size() < 2:
+				v.target = _random_patrol_target(ctx, at)
+				return true
+			for i: int in range(1, mini(route.size(), PortParams.HELICOPTER_SPEED + 1)):
+				var next := route[i]
+				v.heading = _heading_toward(at, next)
+				v.x = next.x
+				v.y = next.y
+				at = next
+				if _patrol_gap(at, target) <= 1: break
 	if _distance(v, target) <= 1:
-		v.target = _random_hover_target(ctx)
+		v.target = _random_patrol_target(ctx, Vector2i(int(v.x), int(v.y)))
 	return true
+
+
+static func _patrol_gap(from: Vector2i, to: Vector2i) -> int:
+	var gap := (to - from).abs()
+	return maxi(gap.x, gap.y)
+
+
+static func _air_cell_open(city: City, at: Vector2i) -> bool:
+	return city.in_bounds(at.x, at.y) and not Buildings.is_arcology(city.building.atv(at))
+
+
+## Check all the way to the waypoint. Returning to direct steering just
+## because the next tile is clear can lead back to the same obstruction.
+static func _helicopter_direct_leg(city: City, at: Vector2i, target: Vector2i) -> bool:
+	if not _air_cell_open(city, at): return false
+	while _patrol_gap(at, target) > 1:
+		var step := HEADING_STEP[_heading_toward(at, target)]
+		for _i in PortParams.HELICOPTER_SPEED:
+			if _patrol_gap(at, target) <= 1: return true
+			if not _air_cell_open(city, at + step): return false
+			if step.x != 0 and step.y != 0:
+				if not _air_cell_open(city, at + Vector2i(step.x, 0)) or not _air_cell_open(city, at + Vector2i(0, step.y)):
+					return false
+			at += step
+	return true
+
+
+func _helicopter_detour(city: City, at: Vector2i, target: Vector2i) -> Array[Vector2i]:
+	var buildings := city.building.data
+	if _helicopter_grid == null or _helicopter_grid_buildings != buildings:
+		_helicopter_grid = AStarGrid2D.new()
+		_helicopter_grid.region = Rect2i(0, 0, City.WIDTH, City.HEIGHT)
+		_helicopter_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		_helicopter_grid.update()
+		for idx: int in buildings.size():
+			if Buildings.is_arcology(buildings[idx]):
+				_helicopter_grid.set_point_solid(_tile_of(idx))
+		_helicopter_grid_buildings = buildings
+	# A casino can be built under a helicopter or already occupy its saved tile.
+	# Let it leave that footprint while all other arcologies remain obstacles.
+	var occupied: Array[Vector2i] = []
+	if not _air_cell_open(city, at):
+		occupied = city.footprint_tiles(at.x, at.y)
+		for tile: Vector2i in occupied: _helicopter_grid.set_point_solid(tile, false)
+	var route := _helicopter_grid.get_id_path(at, target)
+	for tile: Vector2i in occupied: _helicopter_grid.set_point_solid(tile)
+	return route
 
 
 func _move_ship(ctx: SimContext, v: Dictionary) -> bool:

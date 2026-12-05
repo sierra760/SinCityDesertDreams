@@ -223,6 +223,96 @@ func test_helicopter_lifts_off_and_sets_down() -> void:
 	check_gt((stats.helicopter_vanish_heights as Array).size(), 0, "the helicopter left once its airport closed")
 
 
+func test_takeoff_roll_stays_on_the_runway() -> void:
+	var c := flat_city()
+	for x: int in range(60, 65):
+		c.stamp_building(x, 60, Buildings.RUNWAY, Zones.AIRPORT)
+	var air := CityAirFlights.new()
+	# The sim can choose the last runway tile and point the plane off its end.
+	var records: Array[Dictionary] = [{"kind": &"plane", "pos": Vector2(67, 60), "heading": 2,
+		"altitude": 2, "frame": 1, "phase": &"climb", "departure": Vector2i(64, 60)}]
+	var ground := CityGeometry3D.surface_height(c, Vector2i(60, 60))
+	air.update(c, records, 0.0)
+	var departure := air.flights[0].position
+	check(_is_runway(c, departure) and departure.y - ground <= ON_GROUND, "plane begins on the runway")
+	var went_off_runway := false
+	var lifted := false
+	for _step: int in 150:
+		air.update(c, records, 0.01)
+		var flight := air.flights[0]
+		if flight.position.y - ground > ON_GROUND:
+			lifted = true
+			break
+		went_off_runway = went_off_runway or not _is_runway(c, flight.position)
+	check(lifted, "plane rotates and climbs")
+	check(not went_off_runway, "the wheels stay on the runway until the plane lifts off")
+
+
+func test_fresh_helicopter_climbs_before_it_moves_off() -> void:
+	var c := flat_city()
+	c.stamp_building(60, 60, Buildings.RUNWAY, Zones.AIRPORT)
+	var air := CityAirFlights.new()
+	var records: Array[Dictionary] = [{"kind": &"helicopter", "pos": Vector2(62, 60), "heading": 2,
+		"altitude": 8, "frame": 1, "phase": &"fly", "departure": Vector2i(60, 60)}]
+	air.update(c, records, 0.0)
+	var flight := air.flights[0]
+	var pad := Vector2(60.5, 60.5)
+	var ground := CityGeometry3D.surface_height(c, Vector2i(60, 60))
+	var lowest_drift := 0.0
+	for _step: int in 150:
+		air.update(c, records, 0.01)
+		var drift := Vector2(flight.position.x, flight.position.z).distance_to(pad)
+		if flight.position.y - ground < 0.15:
+			lowest_drift = maxf(lowest_drift, drift)
+	_at_most(lowest_drift, 0.025, "helicopter climbs off the launch tile before moving sideways")
+	check_gt(flight.position.y - ground, 0.25, "helicopter gains altitude")
+	check_gt(flight.position.x - pad.x, 0.5, "helicopter transitions into forward flight")
+
+
+func test_build_helicopter_animates_both_rotors_and_obeys_pause() -> void:
+	var traffic := CityTraffic3D.new()
+	root.add_child(traffic)
+	traffic.bind_city(flat_city())
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 40.0
+	camera.position = Vector3(60.5, 7, 72)
+	var records := [{"kind": &"helicopter", "x": 60, "y": 60, "heading": 2, "altitude": 8, "frame": 12}]
+	traffic.advance(0.0, false, records, camera)
+	var main := traffic.find_child("MainRotor", true, false) as Node3D
+	var tail := traffic.find_child("TailRotor", true, false) as Node3D
+	check(main != null and tail != null, "Build uses the animated helicopter rig without Explore detail")
+	if main != null and tail != null:
+		var first := Vector2(main.rotation.y, tail.rotation.x)
+		traffic.advance(0.025, false, records, camera)
+		var next := Vector2(main.rotation.y, tail.rotation.x)
+		check_gt(absf(angle_difference(first.x, next.x)), 0.1, "main rotor turns in Build")
+		check_gt(absf(angle_difference(first.y, next.y)), 0.1, "tail rotor turns in Build")
+		traffic.advance(0.025, true, records, camera)
+		check_eq(Vector2(main.rotation.y, tail.rotation.x), next, "pausing the city freezes the rotors")
+		traffic.bind_city(flat_city())
+		check(not is_instance_valid(main) and not is_instance_valid(tail), "switching cities clears the rig")
+	camera.free()
+	traffic.free()
+
+
+func test_plane_without_an_airport_flies_past_the_map_edge() -> void:
+	var c := flat_city()
+	var air := CityAirFlights.new()
+	var records: Array[Dictionary] = [{"kind": &"plane", "pos": Vector2(City.HALF, City.HALF), "heading": 2,
+		"altitude": 8, "frame": 12, "phase": &"cruise"}]
+	air.update(c, records, 0.0)
+	var flight := air.flights[0]
+	records.clear()
+	for _day: int in 45:
+		air.update(c, records, 1.0)
+		if air.flights.is_empty():
+			break
+	check(air.flights.is_empty(), "the outbound flight eventually leaves the view")
+	check_ge(flight.position.x, float(City.WIDTH), "plane continues beyond the city instead of disappearing overhead")
+
+
 func test_saved_circling_plane_returns_and_touches_down() -> void:
 	var c := flat_city()
 	for x: int in range(60, 65):
@@ -239,6 +329,7 @@ func test_saved_circling_plane_returns_and_touches_down() -> void:
 	traffic.bind_city(c)
 	traffic.day_seconds = 0.32
 	var landed := false
+	var flared := false
 	for day: int in 30:
 		ports.daily(ctx)
 		var records := _records(ports)
@@ -247,10 +338,15 @@ func test_saved_circling_plane_returns_and_touches_down() -> void:
 			for record: Dictionary in traffic._external:
 				if record.kind != &"plane": continue
 				var p: Vector3 = record.presentation_position
-				if p.y - CityGeometry3D.surface_height(c, Vector2i(p.x, p.z)) <= ON_GROUND:
+				var height := p.y - CityGeometry3D.surface_height(c, Vector2i(p.x, p.z))
+				var pose: Basis = record.presentation_basis
+				if height > ON_GROUND and height < 0.18 and -pose.z.y > 0.025:
+					flared = true
+				if height <= ON_GROUND:
 					landed = true
 					check(_is_runway(c, p), "saved returning plane touches down on the runway")
 	check(landed, "saved circling plane completes its return and rendered landing")
+	check(flared, "plane raises its nose just before the wheels touch down")
 	check_eq(traffic._external.size(), 0, "completed flight leaves after rollout")
 	traffic.free()
 
