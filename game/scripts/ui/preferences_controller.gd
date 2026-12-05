@@ -92,6 +92,16 @@ func set_option(key: StringName, value: Variant) -> void:
 		&"ui_scale":
 			_host.display_layout.set_ui_scale(int(value))
 			set_value("ui_scale", _host.display_layout.ui_scale)
+		&"measurement_system":
+			var system := MeasurementUnits.sanitize(value)
+			if MeasurementUnits.current != system:
+				MeasurementUnits.current = system
+				if view.street_signage != null: view.street_signage.refresh()
+				_host.explore_hud.refresh_measurements()
+				_host.new_city_dialog.terrain_dialog.refresh_measurements()
+				if _host.in_game: _host.status_bar.refresh(_host.sim)
+				_host.window_manager.refresh_open()
+			set_value("measurement_system", system)
 		&"fullscreen":
 			_host.display_layout.set_fullscreen(bool(value))
 			set_value("fullscreen", _host.display_layout.fullscreen)
@@ -121,6 +131,7 @@ func option_values() -> Dictionary:
 	return {
 		"icloud_saves": preferences.get("icloud_saves", true),
 		"mayor_name": preferences.get("mayor_name",""),
+		"measurement_system": MeasurementUnits.current,
 		"control_bindings": _host.controls.values(),
 		"explore_character": preferences.get("explore_character","woman"),
 		"explore_sensitivity": preferences.get("explore_sensitivity",1.0),

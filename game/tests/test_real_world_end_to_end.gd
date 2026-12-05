@@ -17,6 +17,7 @@ func before_each() -> void:
  root.size=Vector2i(1440,1000)
  host=MainScene.instantiate()
  host.preferences_path="user://real-world-end-to-end.cfg"
+ check_eq(ViewPreferences.write({"measurement_system":MeasurementUnits.METRIC},host.preferences_path),OK)
  root.add_child(host)
  fake=Fake.new()
  fake.install_flat_objects()

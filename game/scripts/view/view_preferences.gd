@@ -17,6 +17,7 @@ const CONTROL_BINDINGS_VERSION := 2
 
 const DEFAULTS := {
 	"mayor_name": "",
+	"measurement_system": "",
 	"icloud_saves": true,
 	"water_animation": true,
 	"tile_grid": true,
@@ -54,6 +55,7 @@ static func sanitize(settings: Dictionary) -> Dictionary:
 	var clean := DEFAULTS.duplicate()
 	clean["explore_enabled_mods"] = clean_mod_ids(settings.get("explore_enabled_mods",[]))
 	clean["mayor_name"] = clean_mayor_name(settings.get("mayor_name", ""))
+	clean["measurement_system"] = MeasurementUnits.sanitize(settings.get("measurement_system"))
 	var bindings: Variant = settings.get("control_bindings",{})
 	var version: Variant = settings.get("control_bindings_version",1)
 	# Profiles saved before version 2 get the arrow-key alternates once; a

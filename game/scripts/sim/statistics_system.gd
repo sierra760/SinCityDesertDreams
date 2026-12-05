@@ -83,7 +83,7 @@ func status_lines_now() -> Array[String]:
 	var ctx: SimContext = _ctx_ref.get_ref() if _ctx_ref != null else null
 	if ctx == null or ctx.city == null:
 		return status_lines()
-	return _lines_for(ctx)
+	return _lines_for(ctx, MeasurementUnits.current)
 
 
 ## Months sampled since founding.
@@ -169,10 +169,11 @@ static func _zone_tile_counts(city: City) -> Vector3i:
 
 func _refresh_status(ctx: SimContext) -> void:
 	_last_status = ctx.city.status
-	_status_lines = _lines_for(ctx)
+	# Keep the saved monthly snapshot stable across presentation preferences.
+	_status_lines = _lines_for(ctx, MeasurementUnits.IMPERIAL)
 
 
-static func _lines_for(ctx: SimContext) -> Array[String]:
+static func _lines_for(ctx: SimContext, measurement_system: String) -> Array[String]:
 	var st := ctx.stats
 	var city := ctx.city
 	var lines: Array[String] = [
@@ -187,8 +188,9 @@ static func _lines_for(ctx: SimContext) -> Array[String]:
 	if environment != null and environment.has_method("precipitation"):
 		# Map directions: the view may be turned, so "west" names the map's west.
 		var name := String(environment.call("wind_from_name")) if environment.has_method("wind_from_name") else ""
-		lines.append("Rain this month %d%%, wind %d mph%s" % [int(environment.call("precipitation")),
-			int(environment.call("wind_speed")), (" from the map's " + name) if name != "" else ""])
+		var wind_mps := float(environment.call("wind_speed")) * MeasurementUnits.MPS_PER_MPH
+		lines.append("Rain this month %d%%, wind %s%s" % [int(environment.call("precipitation")),
+			MeasurementUnits.speed_text(wind_mps, 0, measurement_system), (" from the map's " + name) if name != "" else ""])
 	if st.water_storage_capacity > 0:
 		lines.append("Water towers hold %s of %s" % [NewsStories.count_text({"count": st.water_stored}),
 			NewsStories.count_text({"count": st.water_storage_capacity})])

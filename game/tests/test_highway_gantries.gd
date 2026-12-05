@@ -8,6 +8,9 @@ const Gantries := preload("res://scripts/view/highway_gantry_placement_3d.gd")
 const Topology := preload("res://scripts/core/naming/street_topology.gd")
 const SIGNS := "res://assets/street-name-signs/"
 
+func before_each() -> void:
+	MeasurementUnits.current = MeasurementUnits.IMPERIAL
+
 ## A long southbound/northbound highway pair (x=20,21) with three west-side
 ## exits from the southbound carriageway at the given rows, each before
 ## (north of) the short named road it feeds, since ramps are one way.
@@ -57,6 +60,14 @@ func test_fraction_of_a_mile_text() -> void:
 	check_eq(Gantries.distance_text(20), "1¼ MI")
 	check_eq(Gantries.distance_text(28), "1¾ MI")
 	check_eq(Gantries.distance_text(40), "2½ MI")
+
+func test_metric_and_kokintz_legends_use_the_highway_sign_scale() -> void:
+	MeasurementUnits.current = MeasurementUnits.METRIC
+	check_eq(Gantries.distance_text(4), "402 M")
+	check_eq(Gantries.distance_text(16), "1.6 KM")
+	MeasurementUnits.current = MeasurementUnits.KOKINTZ
+	check_eq(Gantries.distance_text(4), "251 RN")
+	check_eq(Gantries.distance_text(16), "1.6 IN")
 
 func test_exit_gantry_spans_its_own_carriageway_tile() -> void:
 	if not _available(): return
@@ -135,6 +146,19 @@ func test_distance_gantries_after_interchanges_and_on_long_stretches() -> void:
 			if node.has_meta("complete_text"): lettered.append(node.get_meta("complete_text"))
 		for row: Array in gantry.get_meta("display_rows"):
 			check(lettered.has(row[0]) and lettered.has(row[1]), "row lettering " + str(row))
+	var original_exits := _gantries(s.layer, "exit")
+	for system: String in [MeasurementUnits.METRIC, MeasurementUnits.KOKINTZ, MeasurementUnits.IMPERIAL]:
+		MeasurementUnits.current = system
+		s.layer.refresh()
+		check_eq(_gantries(s.layer, "exit"), original_exits, "exit gantries retain their assemblies")
+		var boards := _gantries(s.layer, "distance")
+		check_eq(boards.size(), rows_at.size())
+		for board: Node3D in boards:
+			var cell: Vector2i = board.get_meta("support").highway_cell
+			var rows: Array = board.get_meta("display_rows")
+			check_eq(rows[0][0], rows_at[cell][0][0])
+			var unit := {"metric": " KM", "kokintz": " IN", "imperial": " MI"}[system] as String
+			check(String(rows[0][1]).ends_with(unit), String(rows[0][1]))
 	_dispose(s)
 
 func test_lots_lining_the_highway_never_hide_gantries() -> void:

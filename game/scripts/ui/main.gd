@@ -182,6 +182,7 @@ func _ready() -> void:
 	# A companion launched beside another copy of the game keeps its own settings.
 	if XrSession.is_companion(): preferences_path = XrSession.user_arg("--vr-prefs=", preferences_path)
 	preferences = Platform.read_view_preferences(preferences_path)
+	MeasurementUnits.current = preferences["measurement_system"]
 	controls.configure(preferences.get("control_bindings",{}))
 	display_layout = DisplayLayout.new()
 	add_child(display_layout)

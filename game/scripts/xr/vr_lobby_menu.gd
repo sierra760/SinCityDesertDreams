@@ -23,6 +23,7 @@ signal cancel_requested
 signal disconnect_requested
 signal quit_requested
 signal settings_changed(settings: Dictionary)
+signal measurement_system_changed(system: String)
 
 const CODE_LENGTH := 6
 const DEFAULT_PORT := 47240
@@ -287,6 +288,16 @@ func _build_comfort() -> Control:
 	refresh_picker.add_item("90 Hz")
 	refresh_picker.item_selected.connect(func(index: int) -> void: _set_setting("vr_refresh_rate", 90 if index == 1 else 72))
 	comfort.add_child(refresh_picker)
+	comfort.add_child(UIFactory.make_label("Measurement system", UITheme.FONT_SMALL))
+	var measurement_picker := OptionButton.new()
+	measurement_picker.name = "LobbyMeasurementSystem"
+	measurement_picker.custom_minimum_size.y = 44
+	measurement_picker.theme = UITheme.control_theme()
+	for label: String in MeasurementUnits.LABELS: measurement_picker.add_item(label)
+	measurement_picker.select(MeasurementUnits.SYSTEMS.find(MeasurementUnits.current))
+	measurement_picker.item_selected.connect(func(index: int) -> void:
+		measurement_system_changed.emit(MeasurementUnits.SYSTEMS[index]))
+	comfort.add_child(measurement_picker)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	comfort.add_child(spacer)

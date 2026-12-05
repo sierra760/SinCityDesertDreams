@@ -10,6 +10,9 @@ class CountedHUD extends ExploreHUD:
 		reflows += 1
 		super._reflow()
 
+func before_each() -> void:
+	MeasurementUnits.current = MeasurementUnits.METRIC
+
 func test_unchanged_status_ticks_retain_layout_and_display() -> void:
 	var hud := CountedHUD.new()
 	root.add_child(hud)
@@ -25,7 +28,7 @@ func test_unchanged_status_ticks_retain_layout_and_display() -> void:
 	print("HUD_COST ",JSON.stringify({"case":"walking","pairs":1000,"microseconds":Time.get_ticks_usec()-started,"reflows":hud.reflows}))
 	check_eq(hud.reflows,0,"identical ticks do not invalidate layout")
 	check_eq(hud._actor_label.text,"Walking")
-	check_eq(hud._speed_label.text,"Speed: 4.0 m/s")
+	check_eq(hud._speed_label.text,"Speed: 14.4 km/h")
 	check_eq(hud._transit_label.text,"Wait behind the yellow edge.")
 	status.speed=.2501
 	hud.set_status(status)
@@ -47,7 +50,7 @@ func test_passenger_ticks_do_not_flip_actor_text_and_alighting_is_immediate() ->
 	print("HUD_COST ",JSON.stringify({"case":"passenger","pairs":1000,"microseconds":Time.get_ticks_usec()-started,"reflows":hud.reflows}))
 	check_eq(hud.reflows,0,"a stable ride does not alternate Walking/Riding layout")
 	check_eq(hud._actor_label.text,"Riding subway")
-	check_eq(hud._speed_label.text,"Speed: 8.5 m/s")
+	check_eq(hud._speed_label.text,"Speed: 30.6 km/h")
 	check(hud._transit_label.text.contains("Doors: open · Departs in 5s"))
 	status.speed=.25
 	hud.set_status(status)
@@ -55,7 +58,7 @@ func test_passenger_ticks_do_not_flip_actor_text_and_alighting_is_immediate() ->
 	check_eq(hud.reflows,0,"underlying pedestrian movement does not invalidate passenger labels")
 	hud.set_transit_status({"passenger":false})
 	check_eq(hud._actor_label.text,"Walking","alighting is synchronous")
-	check_eq(hud._speed_label.text,"Speed: 4.0 m/s","alighting uses latest pedestrian speed")
+	check_eq(hud._speed_label.text,"Speed: 14.4 km/h","alighting uses latest pedestrian speed")
 	check(not hud._transit_label.visible,"alighting removes the empty transit line")
 	check_gt(hud.reflows,0,"alighting updates layout immediately")
 	hud.free()
@@ -74,7 +77,7 @@ func test_changed_content_and_layout_events_keep_synchronous_bounds() -> void:
 	hud.set_status({"mode":2,"speed":.5,"altitude":.25,"prompt":"F to exit","message":"Land before exiting"})
 	check_gt(hud.reflows,0,"displayed text and visibility changes update layout")
 	check(hud._altitude_label.visible and hud._status_scroll.visible)
-	check_eq(hud._speed_label.text,"Speed: 8.0 m/s")
+	check_eq(hud._speed_label.text,"Speed: 28.8 km/h")
 	check_eq(hud._altitude_label.text,"Altitude: 4.0 m")
 	check_eq(hud.touch_controls._status_rect,hud._status_panel.get_rect(),"touch ownership rect remains immediate")
 	hud.reflows = 0
@@ -98,3 +101,21 @@ func test_changed_content_and_layout_events_keep_synchronous_bounds() -> void:
 	check_eq(hud._destination_picker.get_selected_metadata(),3,"selection stays live even without a layout change")
 	hud.free()
 	layout.free()
+
+func test_active_readouts_follow_measurement_changes_without_a_new_tick() -> void:
+	var hud := ExploreHUD.new()
+	root.add_child(hud)
+	hud.set_status({"mode": ExploreActorProfile.Mode.FLY, "speed": 0.5, "altitude": 0.25})
+	MeasurementUnits.current = MeasurementUnits.IMPERIAL
+	hud.refresh_measurements()
+	check_eq(hud._speed_label.text, "Speed: 17.9 mph")
+	check_eq(hud._altitude_label.text, "Altitude: 13.1 ft")
+	check_eq(ExploreNavigationMap.distance_text(25), "1312 ft")
+	hud.set_status({"mode": ExploreActorProfile.Mode.WALK})
+	hud.set_transit_status({"passenger": true, "speed_mps": 8.5})
+	MeasurementUnits.current = MeasurementUnits.KOKINTZ
+	hud.refresh_measurements()
+	check_eq(hud._speed_label.text, "Speed: 30.6 IN/h")
+	check_eq(ExploreNavigationMap.distance_text(25), "250 RN")
+	check_eq(ExploreNavigationMap.distance_text(125), "2.0 IN")
+	hud.free()

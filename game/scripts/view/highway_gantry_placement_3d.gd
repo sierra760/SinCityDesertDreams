@@ -36,8 +36,12 @@ static func contract() -> Dictionary:
 static func _failed(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
 
-## "¼ MI", "1½ MI": nearest quarter mile at the exaggerated sign scale.
+## Keep guide-sign fractions in Imperial / US, and use the same sign scale
+## for the metric and Kokintz legends.
 static func distance_text(tiles: float) -> String:
+	if MeasurementUnits.current != MeasurementUnits.IMPERIAL:
+		var metres := tiles / TILES_PER_MILE * MeasurementUnits.METRES_PER_MILE
+		return MeasurementUnits.distance_text(metres).to_upper()
 	var quarters := maxi(1, roundi(tiles / TILES_PER_MILE * 4.0))
 	var whole := quarters / 4
 	var fraction: String = ["", "¼", "½", "¾"][quarters % 4]

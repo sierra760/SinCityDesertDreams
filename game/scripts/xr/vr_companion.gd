@@ -232,6 +232,8 @@ func _build_panel() -> void:
 	menu.disconnect_requested.connect(func() -> void: disconnect_from_host("You disconnected from the Build device."))
 	menu.quit_requested.connect(quit)
 	menu.settings_changed.connect(apply_settings)
+	menu.measurement_system_changed.connect(func(system: String) -> void:
+		host.set_option(&"measurement_system", system))
 	for layer: Node in [host.explore_hud, host.modal_layer]:
 		layer.reparent(panel_viewport, false)
 	host.explore_hud.bind_layout(null)

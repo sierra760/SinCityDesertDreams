@@ -191,6 +191,14 @@ func test_status_lines_show_weather_and_storage_and_riders_are_graphed() -> void
 	s.monthly(ctx, 0)
 	var lines: Array = s.call("status_lines")
 	check_eq(lines[6], "Rain this month %d%%, wind %d mph from the map's %s" % [env.precipitation(), env.wind_speed(), env.wind_from_name()])
+	var original_system := MeasurementUnits.current
+	var snapshot: Dictionary = s.save()
+	MeasurementUnits.current = MeasurementUnits.METRIC
+	check(s.status_lines_now()[6].contains("wind %d km/h" % roundi(env.wind_speed() * 1.609344)))
+	MeasurementUnits.current = MeasurementUnits.KOKINTZ
+	check(s.status_lines_now()[6].contains("wind %d IN/h" % roundi(env.wind_speed() * 1.609344)))
+	check_eq(s.save(), snapshot, "switching units does not change the saved monthly snapshot")
+	MeasurementUnits.current = original_system
 	check_eq(lines[7], "Water towers hold 200 of 400")
 	check(StatisticsParams.SERIES.has(&"transit_riders"))
 	check_eq(int(ctx.stats.history[&"transit_riders"][-1]), 42, "the month's riders are graphed")

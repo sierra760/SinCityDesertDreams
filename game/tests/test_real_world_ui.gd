@@ -8,6 +8,7 @@ var dialog: NewCityDialog
 var fake: RefCounted
 var maps: RefCounted
 func before_each() -> void:
+ MeasurementUnits.current=MeasurementUnits.METRIC
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
  root.content_scale_factor=1.0
  root.size=Vector2i(1280,900)
@@ -70,6 +71,28 @@ func _acquire() -> void:
  var until := Time.get_ticks_msec()+60000
  while not dialog.terrain_importer.is_ready() and not child._operation.is_empty() and Time.get_ticks_msec()<until: await pump()
  check(dialog.terrain_importer.is_ready(),"production acquisition ready: "+child.progress_label.text)
+func test_terrain_measurement_changes_preserve_the_exact_footprint() -> void:
+ var child := dialog.terrain_dialog
+ var selection := child.extent_map.selection.duplicate()
+ selection.side_km=8.123
+ child.extent_map.set_selection(selection)
+ child._selection_from_map(selection)
+ var revision := child._revision
+ var side: SpinBox=child.fields.side_km
+ MeasurementUnits.current=MeasurementUnits.IMPERIAL
+ child.refresh_measurements()
+ check_eq(side.suffix,"mi")
+ check(is_equal_approx(side.value,5.05))
+ check_eq(child._read_selection_fields().side_km,8.123)
+ check_eq(child._revision,revision,"display change keeps the current preview")
+ side.value=4.0
+ check(is_equal_approx(float(child.extent_map.selection.side_km),6.437376))
+ MeasurementUnits.current=MeasurementUnits.KOKINTZ
+ child.refresh_measurements()
+ check_eq(side.suffix,"IN")
+ check(is_equal_approx(side.value,6.4))
+ check(is_equal_approx(float(child._read_selection_fields().side_km),6.437376))
+
 func test_procedural_default_and_unavailable_retry() -> void:
  check_eq(dialog.source,"procedural")
  fake.deny_water_probe=true
