@@ -504,3 +504,29 @@ func test_gamepad_climbs_and_disconnect_releases_flight_input() -> void:
 	Input.joy_connection_changed.emit(0, false)
 	for i in 60: await physics_frame
 	check_lt(absf(helicopter.velocity.y), 0.01, "disconnect settles to a hover")
+
+
+func test_reboard_a_helicopter_landed_on_the_stadium_field() -> void:
+	var gate := await _at_gate()
+	if not gate.is_finite(): return
+	var session := host.exploration
+	var landing := session._parking_pose(Vector3(22, gate.y, 22), 2)
+	check(not landing.is_empty(), "the stadium field has a legal landing")
+	if landing.is_empty(): return
+	var craft := session.helicopter as ExploreHelicopter
+	craft.global_transform = landing.transform
+	check(session._enter_vehicle({"actor": craft}))
+	for frame in 12: await physics_frame
+	check(craft.landed())
+	check(session.request_interaction(), "the pilot can exit on the field")
+	check_eq(session.occupied, session.pedestrian)
+	check(host.explore_hud._prompt_label.text.contains("vehicle"), "the prompt offers reboarding")
+	check(session.request_interaction())
+	check_eq(session.occupied, craft, "the pilot reboards the same helicopter")
+	check(not is_instance_valid(host._bankline), "boarding leaves the match closed")
+	if session.occupied != craft: return
+	check(session.request_interaction())
+	session.pedestrian.place(Transform3D(Basis.IDENTITY, gate))
+	session._publish_status()
+	check(host.explore_hud._prompt_label.text.contains("Zorvek"), "the gate still offers the match")
+	check(session.request_interaction() and is_instance_valid(host._bankline))

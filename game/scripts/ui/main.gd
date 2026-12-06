@@ -1185,8 +1185,8 @@ func escape(from_back: bool = false) -> void:
 	elif shell.phone_layout and shell.phone_tools_open:
 		shell.set_phone_tools_open(false)
 	elif is_exploring():
-		# The Explore menu toggles, so the key that opened it also closes it.
-		if exploration.is_suspended(): exploration.resume()
+		if explore_hud.navigation.expanded: exploration.toggle_navigation()
+		elif exploration.is_suspended(): exploration.resume()
 		else: exploration.pause()
 	elif street_names.is_active():
 		if not street_names.panel.name_edit.has_focus(): street_names.leave()
