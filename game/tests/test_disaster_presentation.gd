@@ -117,7 +117,7 @@ func test_moving_disasters_have_owned_models_and_leave_no_generic_cars() -> void
 		check_eq((first as Node3D).position.x, 30.5, "a new daily position is reached by gliding, not a jump")
 		feedback.advance_disasters(feedback.day_seconds * 0.5)
 		check(absf((first as Node3D).position.x - 32.0) < 0.001, "halfway through the day it is halfway there")
-		feedback.advance_disasters(feedback.day_seconds)
+		feedback.advance_disasters(feedback.day_seconds * 0.5)
 		check_eq((first as Node3D).position.x, 33.5, "visual follows live position")
 		feedback.sync_records([])
 		check_eq(layer.get_child_count(), 0, "ended disasters disappear immediately")

@@ -395,6 +395,7 @@ func _city_action_blocked() -> bool:
 
 
 func _quit_now() -> void:
+	_host.sim.finish_pending_day()
 	if not finish_cloud_session(): return
 	_host.force_close_casino()
 	_host.street_names.leave()
@@ -422,6 +423,8 @@ func finish_cloud_session() -> bool:
 ## time do not count as unsaved work.
 func save_content() -> Dictionary:
 	if not _host.in_game or _host.sim.city == null: return {}
+	_host.sim.finish_pending_day()
+	_host.city_view_3d.finish_live_refresh()
 	var sim := _host.sim
 	var runtime := sim.snapshot() if _host.stage == GameHost.Stage.PLAY else {}
 	runtime.erase("speed")
@@ -638,6 +641,8 @@ func save_city_as(save_name: String) -> String:
 ## settings.
 func write_save(path: String) -> Error:
 	if _host.is_companion_session() or _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
+	_host.sim.finish_pending_day()
+	_host.city_view_3d.finish_live_refresh()
 	var sim := _host.sim
 	var err: Error
 	if _host.stage == GameHost.Stage.EDITING:

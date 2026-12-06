@@ -8,6 +8,7 @@ class_name TourismAccess
 extends RefCounted
 
 const PortSystem := preload("res://scripts/sim/port_system.gd")
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
 
 const ROUTE_WORK := 32768
 const ACTIVE_SEARCHES := 8
@@ -70,6 +71,11 @@ var _mouths: Array[Dictionary] = []
 var _stats := {"graph_builds":0,"graph_states":0,"graph_edges":0,"route_work":0,"pending_sources":0,"cache_entries":0,"trip_evictions":0}
 
 func refresh(ctx: SimContext, work_budget: int = ROUTE_WORK) -> void:
+	var run := refresh_paced
+	run.call(ctx, null, work_budget)
+
+
+func refresh_paced(ctx: SimContext, budget: FrameBudget, work_budget: int = ROUTE_WORK) -> void:
 	var city := ctx.city
 	var flooded := PackedInt32Array()
 	for p: Variant in city.flood_overlay:
@@ -102,10 +108,13 @@ func refresh(ctx: SimContext, work_budget: int = ROUTE_WORK) -> void:
 			var previous_structure := _structure
 			# Packed layers are references: retain a detached copy (raw put() edits mutate in place).
 			_structure = structure.duplicate(true)
+			if budget != null and budget.due(): await budget.next_frame()
 			if previous_structure.size() == 3 and not _graph.is_empty():
-				_graph = _transport.target_graph_update(city, _graph, previous_structure[0], previous_structure[1], previous_structure[2], _structure[0])
+				_graph = await _transport.target_graph_update_paced(city, _graph,
+					previous_structure[0], previous_structure[1], previous_structure[2], _structure[0], budget)
 			else:
-				_graph = _transport.target_graph(city)
+				_graph = await _transport.target_graph_paced(city, budget)
+			if budget != null and budget.due(): await budget.next_frame()
 			_reverse.clear()
 			for state: int in _graph: _reverse[state] = PackedInt32Array()
 			for state: int in _graph:
@@ -119,7 +128,9 @@ func refresh(ctx: SimContext, work_budget: int = ROUTE_WORK) -> void:
 		_waiting.clear()
 		_cache_entries = 0
 		if not same_structure:
-			_components()
+			if budget != null and budget.due(): await budget.next_frame()
+			await _build_components(budget)
+			if budget != null and budget.due(): await budget.next_frame()
 			_mouths = _graph_mouths()
 		# Tourism reads only port gateways; the private instance never spawns
 		# vehicles, so skip PortSystem.setup's city-centre scan.
@@ -136,6 +147,7 @@ func refresh(ctx: SimContext, work_budget: int = ROUTE_WORK) -> void:
 		var bld := city.building.data
 		var zn := city.zone.data
 		for i in bld.size():
+			if budget != null and (i & 255) == 0 and budget.due(): await budget.next_frame()
 			var id := bld[i]
 			var interest := _id_interest[id]
 			if interest == 0: continue
@@ -159,14 +171,19 @@ func refresh(ctx: SimContext, work_budget: int = ROUTE_WORK) -> void:
 		version += 1
 		_stats.graph_builds += 1
 	# Continue older pending searches first, before canonical new requests.
+	if budget != null and budget.due(): await budget.next_frame()
 	for source: int in _pending.keys():
 		_closure(source)
 		if _remaining == 0: break
+		if budget != null and budget.due(): await budget.next_frame()
 	for source: int in _waiting.keys():
 		if _remaining == 0: break
 		_closure(source)
+		if budget != null and budget.due(): await budget.next_frame()
 	_venues.clear()
-	for at: Vector2i in _venue_rects: _venues[at] = _access(_venue_rects[at])
+	for at: Vector2i in _venue_rects:
+		_venues[at] = _access(_venue_rects[at])
+		if budget != null and budget.due(): await budget.next_frame()
 	_stats.route_work = _pass_budget - _remaining
 	_stats.pending_sources = _pending.size()+_waiting.size()
 	_stats.cache_entries = _cache_entries
@@ -175,6 +192,11 @@ func refresh(ctx: SimContext, work_budget: int = ROUTE_WORK) -> void:
 ## Dense packed indices replace per-edge dictionary work; both visit orders,
 ## the component numbering and the DAG edge order equal the dictionary passes.
 func _components() -> void:
+	var build := _build_components
+	build.call(null)
+
+
+func _build_components(budget: FrameBudget) -> void:
 	var slot := PackedInt32Array()
 	slot.resize(TransportSystem.STATES)
 	slot.fill(-1)
@@ -197,6 +219,7 @@ func _components() -> void:
 				states.append(next)
 				successors.append(empty)
 	var count := states.size()
+	if budget != null and budget.due(): await budget.next_frame()
 	# Predecessor lists in the order the dictionary pass appended them.
 	var reverse_start := PackedInt32Array()
 	reverse_start.resize(count + 1)
@@ -212,11 +235,13 @@ func _components() -> void:
 			var to := slot[next]
 			reverse[fill[to]] = from
 			fill[to] += 1
+	if budget != null and budget.due(): await budget.next_frame()
 	var visited := PackedByteArray()
 	visited.resize(count)
 	var order := PackedInt32Array()
 	var stack_node := PackedInt32Array()
 	var stack_next := PackedInt32Array()
+	var visits := 0
 	for state: int in _graph:
 		var root := slot[state]
 		if visited[root] != 0: continue
@@ -224,6 +249,9 @@ func _components() -> void:
 		stack_next.append(0)
 		visited[root] = 1
 		while not stack_node.is_empty():
+			if budget != null:
+				visits += 1
+				if (visits & 255) == 0 and budget.due(): await budget.next_frame()
 			var top := stack_node.size() - 1
 			var node := stack_node[top]
 			var neighbors := successors[node]
@@ -246,6 +274,7 @@ func _components() -> void:
 	_component.clear()
 	_dag.clear()
 	order.reverse()
+	if budget != null and budget.due(): await budget.next_frame()
 	for start in order:
 		if component[start] >= 0: continue
 		var id := _dag.size()
@@ -254,6 +283,9 @@ func _components() -> void:
 		component[start] = id
 		assigned.append(start)
 		while not stack.is_empty():
+			if budget != null:
+				visits += 1
+				if (visits & 255) == 0 and budget.due(): await budget.next_frame()
 			var node := stack[-1]
 			stack.resize(stack.size()-1)
 			for k in range(reverse_start[node], reverse_start[node + 1]):

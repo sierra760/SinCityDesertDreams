@@ -328,6 +328,7 @@ static func _set_amount(label: Label, yearly: int) -> void:
 func _on_toggled(on: bool, k: StringName) -> void:
 	if _syncing or _sim == null or _sim.city == null:
 		return
+	_sim.finish_pending_day()
 	var ordinances := _sim.get_system(&"ordinances")
 	if ordinances == null:
 		return

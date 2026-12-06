@@ -307,6 +307,7 @@ func set_bond_amount(amount: int) -> void:
 
 
 func issue_bond() -> bool:
+	if _sim != null: _sim.finish_pending_day()
 	var budget := _budget()
 	if budget == null:
 		return false
@@ -318,6 +319,7 @@ func issue_bond() -> bool:
 
 
 func repay_oldest() -> bool:
+	if _sim != null: _sim.finish_pending_day()
 	var budget := _budget()
 	if budget == null:
 		return false
@@ -729,6 +731,7 @@ func _refresh_quote() -> void:
 func _on_tax_changed(value: float, kind: StringName) -> void:
 	if _syncing or _sim == null:
 		return
+	_sim.finish_pending_day()
 	var rate := clampi(int(value), 0, TAX_MAX)
 	match kind:
 		&"residential": _sim.stats.tax_residential = rate
@@ -756,6 +759,7 @@ func _on_funding_changed(value: float, service: StringName) -> void:
 	value_label.text = "%d%%" % int(value)
 	if _syncing or _sim == null:
 		return
+	_sim.finish_pending_day()
 	_sim.stats.set_funding(service, int(value))
 	_syncing = true
 	_refresh_ledger(_sim.stats)
@@ -772,6 +776,7 @@ func _on_bond_amount_changed(_value: float) -> void:
 func _on_auto_budget_toggled(on: bool) -> void:
 	if _syncing or _sim == null:
 		return
+	_sim.finish_pending_day()
 	_sim.stats.auto_budget = on
 
 

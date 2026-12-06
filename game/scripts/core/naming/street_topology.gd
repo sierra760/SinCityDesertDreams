@@ -158,7 +158,12 @@ func _rebuild(city: City, budget: LoadBudget) -> bool:
 	var previous_state := _projection_state
 	_projection_state = state
 	var incremental := -1
-	if not binding_changed: incremental = _rebuild_incremental(city, structural, previous_state, state)
+	if not binding_changed:
+		if budget != null and budget.live:
+			incremental = await _rebuild_incremental(city, structural, previous_state, state, budget)
+		else:
+			var project := _rebuild_incremental
+			incremental = project.call(city, structural, previous_state, state, null)
 	if incremental >= 0:
 		if incremental == 1:
 			_next_revision_token += 1
@@ -565,7 +570,7 @@ static func _merge_ranked(table: Dictionary, added: int, rank: Callable) -> Dict
 ## by the scan position that would first create them, and the tables keep the
 ## complete scan's order. Returns -1 to rebuild completely, -2 to rebuild
 ## completely with the already current graph, else whether the structure changed.
-func _rebuild_incremental(city: City, structural: City, previous: Array, state: Array) -> int:
+func _rebuild_incremental(city: City, structural: City, previous: Array, state: Array, budget: LoadBudget) -> int:
 	if city == null or structural == null or _graph == null or _graph.city == null: return -1
 	if previous.size() != state.size() or state.size() != 7: return -1
 	for i: int in [0, 1, 5, 6]:
@@ -574,7 +579,10 @@ func _rebuild_incremental(city: City, structural: City, previous: Array, state: 
 	# While the city is flooded the graph reads a fresh flood-free copy each
 	# time; it continues from the previous copy as it would on the city itself.
 	_graph.carry_on(structural)
-	_graph.refresh()
+	if budget != null:
+		await _graph.refresh_during_loading(budget)
+		if budget.due(): await budget.next_frame()
+	else: _graph.refresh()
 	if _graph.last_change == CityTrafficGraph.CHANGE_FULL: return -2
 	var before_codes: PackedInt32Array = previous[2]
 	var codes: PackedInt32Array = state[2]

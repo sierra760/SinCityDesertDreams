@@ -61,10 +61,10 @@ func bind_city(city: City, topology: StreetTopology) -> Dictionary:
 
 ## Refresh BEFORE comparing tokens: unnotified demolition must reject the old
 ## selection as a whole, without reconciling committed naming as a side effect.
-func _ready() -> Dictionary:
+func _ready(refresh_topology: bool = true) -> Dictionary:
 	if _allocating or _publishing: return _result(false,"A naming transaction is already in progress.")
 	if _city==null or _topology==null or not _topology.is_bound_to(_city): return _result(false,"The naming city or topology binding changed. Retry selection.")
-	_topology.rebuild(_city)
+	if refresh_topology: _topology.rebuild(_city)
 	var valid := Codec.validate(_city.street_naming)
 	return valid
 
@@ -162,7 +162,18 @@ func _allocate(city: City, topology: StreetTopology, draft: Dictionary) -> Dicti
 	return {"ok":true,"error":"","changed_anchors":anchors}
 
 func reconcile(_changed_rect: Rect2i) -> Dictionary:
-	var ready := _ready()
+	return _reconcile_ready(_ready())
+
+
+func reconcile_during_refresh(budget: StreetTopology.LoadBudget) -> Dictionary:
+	var ready := _ready(false)
+	if not ready.ok: return _result(false, ready.error)
+	await _topology.rebuild_during_loading(_city, budget)
+	if budget.due(): await budget.next_frame()
+	return _reconcile_ready(ready)
+
+
+func _reconcile_ready(ready: Dictionary) -> Dictionary:
 	if not ready.ok: return _result(false,ready.error)
 	# Reconciliation is a function of the current structure, station cells,
 	# water, custom facility names and committed metadata. Unchanged inputs
@@ -252,13 +263,13 @@ func _diff(before: Dictionary, after: Dictionary, anchors: Array) -> Dictionary:
 	return affected
 
 func _commit(draft: Dictionary, street_id: int, station_anchors: Array) -> Dictionary:
+	if _city.street_naming == draft and station_anchors.is_empty():
+		return _result(true,"",false,street_id,_affected())
 	var affected := _diff(_city.street_naming,draft,station_anchors)
-	var did_change := _city.street_naming!=draft or not station_anchors.is_empty()
-	if did_change:
-		_city.street_naming = draft.duplicate(true)
-		revision += 1
-		# Subscribers cannot mutate committed metadata or the returned result.
-		_publishing = true
-		changed.emit(revision,affected.duplicate(true))
-		_publishing = false
-	return _result(true,"",did_change,street_id,affected)
+	_city.street_naming = draft.duplicate(true)
+	revision += 1
+	# Subscribers cannot mutate committed metadata or the returned result.
+	_publishing = true
+	changed.emit(revision,affected.duplicate(true))
+	_publishing = false
+	return _result(true,"",true,street_id,affected)

@@ -13,6 +13,8 @@
 class_name WaterSystem
 extends SimSystem
 
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const Params := preload("res://scripts/sim/data/utility_params.gd")
 
 const W := City.WIDTH
@@ -75,6 +77,12 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 	_distribute(ctx)
 
 
+func monthly_paced(ctx: SimContext, budget: FrameBudget) -> void:
+	_refresh_conduction(ctx.city, Rect2i(0, 0, W, H))
+	if budget.due(): await budget.next_frame()
+	await _distribute_paced(ctx, budget)
+
+
 ## Construction or destruction changed the map. Connectivity and service are
 ## recomputed with this month's established rain and the towers' current
 ## contents: nothing is drawn from the weather, and towers neither drain nor
@@ -82,6 +90,13 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 func networks_changed(ctx: SimContext, rect: Rect2i) -> void:
 	_refresh_conduction(ctx.city, rect)
 	_distribute(ctx, false, true)
+
+
+func networks_changed_paced(ctx: SimContext, rect: Rect2i, budget: FrameBudget) -> void:
+	if budget.due(): await budget.next_frame()
+	_refresh_conduction(ctx.city, rect)
+	if budget.due(): await budget.next_frame()
+	await _distribute_paced(ctx, budget, false, true)
 
 
 ## Reallocate established sources and current storage without another storage
@@ -246,6 +261,11 @@ func _desalination_output(city: City, anchor: Vector2i, id: int) -> int:
 ## the pass after a map change: records and outputs follow the map, but the
 ## month's rain is kept and tower contents stay where they are.
 func _distribute(ctx: SimContext, established: bool = false, edit: bool = false) -> void:
+	var distribute := _distribute_paced
+	distribute.call(ctx, null, established, edit)
+
+
+func _distribute_paced(ctx: SimContext, frame_budget: FrameBudget, established: bool = false, edit: bool = false) -> void:
 	_refresh_visitors(ctx)
 	_has_supply_state = true
 	var city := ctx.city
@@ -276,6 +296,7 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 	var storage_capacity := 0
 	var i := 0
 	for y in H:
+		if frame_budget != null and (y & 7) == 0 and frame_budget.due(): await frame_budget.next_frame()
 		for x in W:
 			var id := bld[i]
 			if id == Buildings.WATER_TOWER:
@@ -316,6 +337,7 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 			i += 1
 	if not established: _drop_stale_facilities(city)
 
+	if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 	# Networks (rules 4 to 6): sources and full towers seed the fill of their
 	# network once, column by column.
 	_visited.fill(0)
@@ -351,7 +373,9 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 				capacity += _output[t]
 			elif draws[id] != 0:
 				demand += loads[id] + _visitors.values[t]
+		if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 		var allocation := Params.allocate_network(_queue.slice(start, tail), bld, mini(demand, capacity), true, Rect2i(), -1, _visitors.values)
+		if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 		var served: int = allocation.consumed
 		if demand > capacity:
 			short = true
@@ -373,6 +397,7 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 			elif allocation.supplied[q - start] != 0:
 				flags[t] |= TileFlags.WATERED
 	city.flags.data = flags
+	if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 
 	# Reporting (rules 7 and 8).
 	var stored := 0

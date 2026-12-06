@@ -84,7 +84,8 @@ var speed: int = GameClock.Speed.PAUSED:
 			clock.speed = value
 			speed_changed.emit(speed)
 
-## Admission is bounded between atomic days; one day may exceed this budget.
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
+## Admission between ordinary days and work slices within a tornado day.
 const INTERACTIVE_BUDGET_USEC := 4000
 const MAX_DAYS_PER_FRAME := 8
 
@@ -94,9 +95,9 @@ var budget_review_pending := false
 ## the call's arguments and result what it returned (null for none). A VR
 ## headset uses it to forward its casino play to the Build device.
 var casino_observer: Callable
-## True while _process admits this frame's days; direct advance_day calls are
-## never batched.
+## True from interactive admission through publication; direct calls are never batched.
 var batching := false
+var _day_budget: FrameBudget
 var _system_index: Dictionary = {}
 var _ctx := SimContext.new()
 var _accumulator := 0.0
@@ -119,6 +120,9 @@ func _process(delta: float) -> void:
 	if speed == GameClock.Speed.PAUSED or budget_review_pending:
 		return
 	var frame_seconds := minf(delta, 0.25)
+	if day_in_progress():
+		_accumulator = minf(_accumulator + frame_seconds, GameClock.seconds_per_day(speed, true))
+		return
 	var disasters := get_system(&"disasters") as DisasterSystem
 	if disasters != null and disasters.is_earthquake_shaking():
 		var shake_seconds := frame_seconds * GameClock.SECONDS_PER_DAY[GameClock.Speed.SLOW] / GameClock.seconds_per_day(speed, true)
@@ -148,6 +152,9 @@ func _process(delta: float) -> void:
 			break
 		if paced:
 			_accumulator -= per_day
+		if disasters != null and disasters.has_active_tornado() and is_inside_tree():
+			_advance_interactive_tornado_day()
+			return
 		advance_day()
 		guard += 1
 		# Publish every emergency day to the player, including its onset during
@@ -162,6 +169,7 @@ func _process(delta: float) -> void:
 # ── Lifecycle ────────────────────────────────────────────────────────────
 
 func setup(new_city: City, seed_value: int = -1, restored_stats: CityStats = null, restored_snapshot: Dictionary = {}) -> void:
+	finish_pending_day()
 	_ready_to_run = false
 	_accumulator = 0.0
 	budget_review_pending = false
@@ -235,6 +243,31 @@ func seconds_per_day() -> float:
 
 ## Run one simulated day. Safe to call directly from tests and tools.
 func advance_day() -> void:
+	finish_pending_day()
+	var run := _advance_day
+	run.call(null)
+
+
+## The day owns the simulation until its work and events are ready to publish.
+func day_in_progress() -> bool:
+	return _day_budget != null
+
+
+## An explicit command or snapshot needs a consistent simulation immediately.
+func finish_pending_day() -> void:
+	if _day_budget != null:
+		_day_budget.finish_now()
+
+
+func _advance_interactive_tornado_day() -> void:
+	_day_budget = FrameBudget.new(get_tree(), Callable(), INTERACTIVE_BUDGET_USEC, true)
+	await _advance_day(_day_budget)
+	_day_budget = null
+	batching = false
+	days_batch_finished.emit()
+
+
+func _advance_day(budget: FrameBudget) -> void:
 	if city == null or not _ready_to_run or budget_review_pending or is_mayor_dismissed():
 		return
 	# Reports and notices raised since the last day (a bond issued, a neighbor
@@ -242,31 +275,52 @@ func advance_day() -> void:
 	# published with this day's.
 	var emergency := _is_emergency()
 	for s in systems:
-		s.daily(_ctx)
+		if budget != null and s is DisasterSystem:
+			await budget.next_frame()
+			await (s as DisasterSystem).daily_paced(_ctx, budget)
+		elif budget != null and s is TourismSystem:
+			await (s as TourismSystem).reconcile_paced(budget)
+		else:
+			s.daily(_ctx)
 	# Later daily systems can change fire/service state before scheduled consumers.
-	tourism().reconcile_now()
+	if budget != null:
+		await tourism().reconcile_paced(budget)
+	else:
+		tourism().reconcile_now()
 	var dom := clock.day_of_month()
 	var scheduled: Array = SCHEDULE.get(dom, [])
 	for k in scheduled:
 		var s: SimSystem = _system_index.get(k, null)
 		if s == null:
 			continue
-		s.monthly(_ctx, _phase_of(k, dom))
-		tourism().reconcile_now()
+		if budget != null:
+			if budget.due(): await budget.next_frame()
+			if s is PowerSystem:
+				await (s as PowerSystem).monthly_paced(_ctx, budget)
+			elif s is WaterSystem:
+				await (s as WaterSystem).monthly_paced(_ctx, budget)
+			else:
+				s.monthly(_ctx, _phase_of(k, dom))
+			await tourism().reconcile_paced(budget)
+		else:
+			s.monthly(_ctx, _phase_of(k, dom))
+			tourism().reconcile_now()
+	if budget != null and budget.due(): await budget.next_frame()
 	if clock.is_year_end():
 		# The books close first: what the other yearly jobs spend (a worn-out
 		# plant replaced while disasters are off) comes out of a treasury that
 		# already holds the year's income.
-		var budget: SimSystem = _system_index.get(&"budget", null)
-		if budget != null:
-			budget.yearly(_ctx)
+		var treasury: SimSystem = _system_index.get(&"budget", null)
+		if treasury != null:
+			treasury.yearly(_ctx)
 		for s in systems:
-			if s != budget:
+			if s != treasury:
 				s.yearly(_ctx)
 	if casino() != null: casino().recall.advance(_ctx)
 	if is_mayor_dismissed(): set_speed(GameClock.Speed.PAUSED)
 	if emergency or _is_emergency():
 		_refresh_farm_census()
+	if budget != null and budget.due(): await budget.next_frame()
 	_drain_events()
 	var y := clock.year()
 	var m := clock.month()
@@ -313,6 +367,7 @@ func _phase_of(system_key: StringName, day_of_month: int) -> int:
 
 ## Tell the systems that construction changed the map inside `rect`.
 func networks_changed(rect: Rect2i = Rect2i(0, 0, City.WIDTH, City.HEIGHT)) -> void:
+	finish_pending_day()
 	if city == null:
 		return
 	for s in systems:
@@ -324,6 +379,7 @@ func networks_changed(rect: Rect2i = Rect2i(0, 0, City.WIDTH, City.HEIGHT)) -> v
 
 
 func request_disaster(kind: StringName, at: Vector2i = Vector2i(-1, -1)) -> bool:
+	finish_pending_day()
 	var d := get_system(&"disasters")
 	if d == null or not d.has_method("request"):
 		return false
@@ -342,6 +398,7 @@ func _publish_disaster_changes() -> void:
 ## Apply a deliberately entered secret code, publish effects immediately even
 ## while paused, and leave the clock and ordinary simulation rules alone.
 func redeem_cheat(code: String) -> Dictionary:
+	finish_pending_day()
 	var cheats := preload("res://scripts/core/cheat_codes.gd")
 	var result: Dictionary = cheats.redeem(_ctx, code)
 	if city != null:
@@ -478,6 +535,7 @@ func _emit_scalars() -> void:
 # ── Persistence ──────────────────────────────────────────────────────────
 
 func snapshot() -> Dictionary:
+	finish_pending_day()
 	var sys := {}
 	for s in systems:
 		sys[String(s.key)] = s.save()
@@ -495,6 +553,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(data: Dictionary) -> Error:
+	finish_pending_day()
 	# Validate before touching the active clock, RNG, stats or any system.
 	if SaveFormat.validate_snapshot(data) != "" or TourismSaveCodec.problem(data, city) != "":
 		return ERR_INVALID_DATA

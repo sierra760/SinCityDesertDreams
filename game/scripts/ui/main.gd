@@ -131,6 +131,8 @@ var _active_drag_from := Vector2i(-1, -1)
 var _active_drag_to := Vector2i(-1, -1)
 var _last_click_button := MOUSE_BUTTON_LEFT
 var _query_refresh_pending := false
+var _damage_street_city: City
+var _damage_street_rect := Rect2i()
 ## A batched day changed data grids; refresh their presentation once per batch.
 var _day_presentation_pending := false
 var _previous_auto_accept_quit := true
@@ -346,14 +348,10 @@ func _build_dialogs() -> void:
 
 
 func _connect_simulation() -> void:
-	sim.map_changed.connect(func(_rect: Rect2i) -> void:
-		presentation.invalidate_livestock_source()
-		if street_topology.is_bound_to(sim.city):
-			street_naming_service.reconcile(_rect)
-			street_names.structural_changed()
-		city_view_3d.queue_refresh()
-		mini_map.generate_image()
-		_query_refresh_pending = true)
+	sim.map_changed.connect(_on_city_map_changed)
+	city_view_3d.live_refreshing.connect(func(running: bool) -> void:
+		if running: acquire_sim_process_hold(&"damage_view")
+		else: release_sim_process_hold(&"damage_view"))
 	sim.day_advanced.connect(_on_day_advanced)
 	sim.days_batch_finished.connect(_on_days_batch_finished)
 	sim.year_ended.connect(func(_y: int) -> void: refresh_toolbar())
@@ -366,6 +364,43 @@ func _connect_simulation() -> void:
 	sim.disaster_started.connect(_on_disaster_started)
 	sim.earthquake_shake_changed.connect(city_view_3d.set_earthquake_shake)
 	sim.disaster_ended.connect(func(_k: StringName) -> void: refresh_toolbar())
+
+
+func _on_city_map_changed(rect: Rect2i) -> void:
+	presentation.invalidate_livestock_source()
+	var disasters := sim.get_system(&"disasters") as DisasterSystem
+	var moving := city_view_3d.feedback != null and city_view_3d.feedback.moving_incident_point().is_finite()
+	var live_damage: bool = moving or (disasters != null and disasters.active().get("kind", "") == "tornado")
+	if sim.batching and live_damage and not presentation.is_underground() and city_view_3d.overlay_kind() == &"":
+		if _damage_street_city != sim.city:
+			_damage_street_city = sim.city
+			_damage_street_rect = Rect2i()
+		_damage_street_rect = _damage_street_rect.merge(rect) if _damage_street_rect.has_area() else rect
+		city_view_3d.queue_live_refresh(_reconcile_damage_streets)
+	else:
+		city_view_3d.finish_live_refresh()
+		_reconcile_changed_streets(rect)
+		city_view_3d.queue_refresh(sim.batching)
+	mini_map.generate_image()
+	_query_refresh_pending = true
+
+
+func _reconcile_damage_streets(budget: StreetTopology.LoadBudget) -> void:
+	var current := _damage_street_city != null and _damage_street_city == sim.city
+	var rect := _damage_street_rect
+	_damage_street_city = null
+	_damage_street_rect = Rect2i()
+	if not current or not street_topology.is_bound_to(sim.city): return
+	if budget != null:
+		await street_naming_service.reconcile_during_refresh(budget)
+		street_names.structural_changed()
+	else: _reconcile_changed_streets(rect)
+
+
+func _reconcile_changed_streets(rect: Rect2i) -> void:
+	if street_topology.is_bound_to(sim.city):
+		street_naming_service.reconcile(rect)
+		street_names.structural_changed()
 
 
 func _connect_presentation() -> void:
@@ -473,6 +508,8 @@ func return_to_build() -> void:
 ## between slices. Hold simulation processing without changing saved speed.
 func run_loading(title: String, detail: String, work: Callable) -> Variant:
 	if loading_screen.visible or not work.is_valid(): return null
+	sim.finish_pending_day()
+	city_view_3d.finish_live_refresh()
 	var focused := get_viewport().gui_get_focus_owner()
 	var focus: WeakRef = weakref(focused) if focused != null else null
 	acquire_sim_process_hold(&"loading")
@@ -519,6 +556,8 @@ func autosave() -> Error:
 	if sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
 	if stage != Stage.PLAY:
 		return ERR_UNAVAILABLE
+	sim.finish_pending_day()
+	city_view_3d.finish_live_refresh()
 	return SaveFormat.save(CityFileFlow.autosave_path(), sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, explore_progress_snapshot())
 
 
@@ -561,6 +600,8 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 		_background_save_error = ERR_UNAVAILABLE
 		return _background_save_error
 	sim.set_speed(GameClock.Speed.PAUSED)
+	sim.finish_pending_day()
+	city_view_3d.finish_live_refresh()
 	var path := CityFileFlow.application_recovery_path() if recovery_path.is_empty() else recovery_path
 	if cloud_saves != null and cloud_saves.prepare_application_recovery(path) != OK:
 		# If optional identity metadata cannot be invalidated, retain the old
@@ -716,6 +757,7 @@ func select_tool(new_tool: int, preserve_gesture: bool = false) -> void:
 func open_query(at: Vector2i) -> void:
 	if stage != Stage.PLAY or sim.city == null:
 		return
+	sim.finish_pending_day()
 	query_panel.show_tile(sim.city, sim, at)
 	sync_query_feedback()
 
@@ -1138,6 +1180,8 @@ func _on_menu_action(action: StringName, value: Variant) -> void:
 	if street_names.is_active() and action in [&"underground",&"overlay",&"explore"]: return
 	# Keyboard accelerators reach the menu even while a dialog has the input.
 	if action in [&"city_new",&"city_load",&"city_save",&"city_save_as",&"options"] and ((is_input_blocked() and not review) or WindowDrag.is_dragging()): return
+	if not view_action or action in [&"overlay", &"underground"]:
+		sim.finish_pending_day()
 	match action:
 		&"street_names": street_names.enter()
 		&"vegetation": window_manager.open("vegetation")
@@ -1223,6 +1267,8 @@ static func _is_text_field(control: Control) -> bool:
 
 func _on_cheat_submitted(choice: StringName) -> void:
 	if choice != &"submit" or stage != Stage.PLAY: return
+	sim.finish_pending_day()
+	city_view_3d.finish_live_refresh()
 	var result := sim.redeem_cheat(notice_dialog.prompt_text())
 	status_bar.refresh(sim)
 	refresh_toolbar()
@@ -1252,6 +1298,8 @@ func go_to_emergency() -> void:
 func request_disaster(kind: StringName) -> bool:
 	if stage != Stage.PLAY:
 		return false
+	sim.finish_pending_day()
+	city_view_3d.finish_live_refresh()
 	var ok := sim.request_disaster(kind)
 	if not ok:
 		var message := "%s can't start right now." % DisasterParams.display_name(kind)
@@ -1403,6 +1451,7 @@ func touch_ui_owned(point: Vector2) -> bool:
 
 ## Open a modal: interrupts map input and pauses the city on the first one.
 func push_modal() -> void:
+	sim.finish_pending_day()
 	if shell.phone_layout: shell.set_phone_tools_open(false)
 	interrupt_map_input()
 	if modal_depth == 0 and in_game:
@@ -1445,6 +1494,7 @@ func sync_status_speed() -> void:
 ## Speed and modal pauses are handled separately by the clock.
 func acquire_sim_process_hold(owner: StringName) -> void:
 	if _sim_process_holds.has(owner): return
+	if owner != &"damage_view": sim.finish_pending_day()
 	if _sim_process_holds.is_empty(): _sim_process_before_holds = sim.is_processing()
 	_sim_process_holds[owner] = true
 	sim.set_process(false)
@@ -1484,7 +1534,8 @@ func _present_day() -> void:
 	# Daily simulation also changes data grids and utility flags without
 	# touching geometry. Refresh their cached presentation afterwards.
 	city_view_3d.refresh_analytics()
-	city_view_3d.feedback.sync_power()
+	if not city_view_3d.has_live_refresh():
+		city_view_3d.feedback.sync_power()
 	status_bar.refresh(sim)
 	refresh_toolbar()
 	_query_refresh_pending = true
@@ -1543,7 +1594,7 @@ func _follow_disaster_camera(delta: float) -> void:
 		return
 	var point := city_view_3d.feedback.moving_incident_point() if city_view_3d.feedback != null else Vector3.INF
 	if point.is_finite():
-		city_view_3d.follow_point(point, delta)
+		city_view_3d.follow_point(point, CityDisasterVisual3D.motion_frame_delta(delta))
 		return
 	var disasters := sim.get_system(&"disasters") as DisasterSystem
 	if disasters == null or not disasters.is_emergency():
@@ -1652,13 +1703,15 @@ func _process(delta: float) -> void:
 		# checkpoint time and all ordinary host work remain paused below.
 		if cloud_saves != null: cloud_saves.coordinator.advance(Time.get_ticks_msec())
 		return
-	if cloud_saves != null: cloud_saves.tick(delta)
-	files.resume_waiting_quit()
+	var day_in_progress := sim.day_in_progress()
+	if not day_in_progress:
+		if cloud_saves != null: cloud_saves.tick(delta)
+		files.resume_waiting_quit()
 	if message_seconds_left > 0.0:
 		message_seconds_left = maxf(0.0, message_seconds_left - maxf(delta, 0.0))
 		if message_seconds_left == 0.0:
 			status_bar.set_message(CitySession.editing_message(sim.city.name if sim.city != null else "") if stage == Stage.EDITING else ("Underground · pipes and subway" if presentation.is_underground() else ""))
-	if _query_refresh_pending:
+	if _query_refresh_pending and not day_in_progress:
 		_query_refresh_pending = false
 		if query_panel.is_open(): query_panel.refresh(sim.city, sim)
 	prefs.advance(delta)
@@ -1678,16 +1731,21 @@ func _process(delta: float) -> void:
 	var agriculture := sim.get_system(&"agriculture") as AgricultureSystem
 	var player_world := Vector3.INF
 	if is_exploring() and is_instance_valid(exploration.occupied): player_world = exploration.occupied.global_position
-	presentation.sync_livestock(delta,agriculture,livestock_paused(),player_world)
+	if not day_in_progress:
+		presentation.sync_livestock(delta,agriculture,livestock_paused(),player_world)
 	presentation.sync_zoo(delta,livestock_paused(),player_world)
 	# Explore holds the city, so its records (crews, aircraft, incidents) stay
 	# where the last simulated day left them while Explore's own traffic moves
 	# on Explore's clock.
-	var city_held := sim.speed == GameClock.Speed.PAUSED or sim.budget_review_pending or not sim.is_processing() or is_exploring()
+	# A geometry refresh holds city writes. Its already-published incidents
+	# still move while the roads and buildings are being rebuilt.
+	var damage_view_only := _sim_process_before_holds and _sim_process_holds.size() == 1 and _sim_process_holds.has(&"damage_view")
+	var city_held := sim.speed == GameClock.Speed.PAUSED or sim.budget_review_pending \
+		or (not sim.is_processing() and not damage_view_only) or is_exploring()
 	presentation.sync_actors(delta, entity_records.gather(), sim.get_system(&"transport"),
 		city_held, bool(preferences.get("vehicles", true)),
 		sim.seconds_per_day(), livestock_paused() if is_exploring() else city_held,
-		GameClock.seconds_per_day(sim.speed, true))
+		GameClock.seconds_per_day(sim.speed, true), day_in_progress or city_view_3d.has_live_refresh())
 	_follow_disaster_camera(delta)
 
 
