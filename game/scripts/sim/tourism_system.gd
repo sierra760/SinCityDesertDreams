@@ -562,17 +562,24 @@ func supported_forecast(occupancy_rate: int = -1, gaming_rate: int = -1, summary
 		var accepted := {}
 		for item: Dictionary in _features.utilities.get("rows",[]): accepted[int(item.instance)]=item
 		for field in ["guests","day_visitors","lodging_numerator","gaming_numerator"]: result[field]=0
+		# Accepted staffing rows also cover zero-attendance operating venues;
+		# new or reopened instances only receive one at monthly admission.
+		var planned := {}
+		for item: Dictionary in _features.staffing.get("rows", []): planned[int(item.instance)] = true
+		result["access_limited_venues"]=0
 		result["support_limited_venues"]=0
 		result["awaiting_support_venues"]=0
 		result["support_month"]=int(_features.utilities.get("month_id",-1))
 		for row: Dictionary in result.rows:
 			var support: Dictionary=accepted.get(int(row.instance),{})
 			var utility_limited := not String(support.get("limiting_reason","")).is_empty()
-			var awaiting_support := not utility_limited and int(support.get("supported_guests",0))+int(support.get("supported_days",0))==0
+			var empty_support := int(support.get("supported_guests",0))+int(support.get("supported_days",0))==0
 			if row.operating:
 				if utility_limited: result.support_limited_venues += 1
-				elif awaiting_support: result.awaiting_support_venues += 1
-			if utility_limited or awaiting_support:
+				elif empty_support and not planned.has(int(row.instance)): result.awaiting_support_venues += 1
+				elif empty_support and not row.external_reachable and (not row.local_reachable or _ctx.stats.population == 0):
+					result.access_limited_venues += 1
+			if utility_limited or empty_support:
 				row.projected_guests=mini(int(row.projected_guests),int(row.guests))
 				row.projected_day_visitors=mini(int(row.projected_day_visitors),int(row.day_visitors))
 				row.projected_guest_segments=TourismMarkets.partition(row.projected_guests,row.guest_segments)

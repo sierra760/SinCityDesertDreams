@@ -438,3 +438,20 @@ func test_budget_limiter_day_capacity_is_distinct_from_beds() -> void:
 	check_gt(quote.day_capacity,0)
 	check_eq(quote.day_visitors,quote.day_capacity,"fixture fills day places")
 	check_eq(w._tourism_limiter.text,"Main limit: Available day-visitor capacity")
+
+
+func test_isolated_operating_resort_reports_access_after_monthly_plan() -> void:
+	for at in [Vector2i(30, 30), Vector2i(50, 50)]: sim.city.clear_footprint(at.x, at.y)
+	for y in [10, 30, 50]:
+		for x in range(0, 9): sim.city.building.put(x, y, Buildings.NONE)
+	sim.stats.population = 0
+	TourismFixture.established_sources(sim)
+	sim.clock.day = 16
+	sim.tourism().monthly(sim._ctx)
+	var quote := sim.tourism().supported_forecast()
+	check_eq(quote.support_month, 0)
+	check_eq(quote.operating_venues, 1)
+	check_eq(quote.guests, 0)
+	check_eq(quote.awaiting_support_venues, 0)
+	var w := window(TourismWindow.new()) as TourismWindow
+	check(w._tourism_limiter.text.contains("gateway"), w._tourism_limiter.text)

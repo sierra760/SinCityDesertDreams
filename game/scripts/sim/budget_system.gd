@@ -152,9 +152,7 @@ func advisor_outlook(counts: PackedInt32Array, tiles: PackedInt32Array, wear_cou
 	income += int(_tourism_booking.get("occupancy_units", 0)) + int(_tourism_booking.get("gaming_units", 0))
 	if bool(stats.ordinances.get(&"casino_safety", false)):
 		expenses += int(_tourism_program_booking.get("half_cents", 0)) * 6
-	var transport := _ctx.system(&"transport")
-	if transport != null and transport.has_method("monthly_ridership"):
-		income += int(transport.call("monthly_ridership")) * BudgetParams.FARE_CENTS * 12
+	income += _annual_fare_estimate(_ctx)
 	return {"income": income / 100, "expenses": expenses / 100, "net": (income - expenses) / 100, "visitor_month": int(_tourism_booking.get("month_id", -1))}
 
 
@@ -507,6 +505,7 @@ func _book_tourism(ctx: SimContext) -> void:
 ## never feed the ordinary monthly accrual loop.
 func _estimated_yearly_cents(ctx: SimContext) -> Dictionary:
 	var yearly := _yearly_cents(ctx)
+	yearly[&"transit_fares"] = _annual_fare_estimate(ctx)
 	var occupancy := 0
 	var gaming := 0
 	var tourism := ctx.system(&"tourism")
@@ -583,6 +582,18 @@ func _yearly_cents(ctx: SimContext) -> Dictionary:
 		interest += int(b.get("principal", 0)) * int(b.get("rate", 0))
 	out[&"bond_interest"] = interest
 	return out
+
+
+## Price the latest completed resident and visitor rides without claiming any.
+func _annual_fare_estimate(ctx: SimContext) -> int:
+	var transport := ctx.system(&"transport")
+	if transport == null or not transport.has_method("monthly_ridership"):
+		return 0
+	var riders := int(transport.call("monthly_ridership"))
+	var tourism := ctx.system(&"tourism")
+	if tourism != null and tourism.has_method("transport_report"):
+		riders += TransportSystem.fare_usages(tourism.call("transport_report"))
+	return riders * BudgetParams.FARE_CENTS * 12
 
 
 func _monthly_fare_cents(ctx: SimContext) -> int:
