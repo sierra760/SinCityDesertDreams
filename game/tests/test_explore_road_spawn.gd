@@ -219,9 +219,9 @@ func test_recover_lands_airborne_helicopter_on_outdoor_road() -> void:
 	if not session.is_active(): return
 	preload("res://tests/exploration/session_vehicle_fixture.gd").park(session)
 	session.set_physics_process(false)
-	session.suspend()
-	check(session.select_vehicle(&"helicopter"))
 	var helicopter: CharacterBody3D = session.helicopter
+	session.pedestrian.global_position = helicopter.global_position+Vector3(-.19,0,0)
+	check(session.request_interaction())
 	check_eq(session.occupied,helicopter)
 	helicopter.global_position = Vector3(27.5,GROUND+1.0,24.5)
 	session._helicopter_in_flight = true

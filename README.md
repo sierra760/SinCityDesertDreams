@@ -157,7 +157,7 @@ last only for the session.
 | Boat | Drive controls. Stop beside a berth or clear shoreline to leave. |
 | Camera | `V` cycles standard follow, close follow, wide follow and first person. You can also choose a view from the Explore menu, including on touch. |
 | Enter or leave | `F` near a vehicle, marina, elevator, call button, resort door or casino table. Stop or land first. `F` at a zoo plaque reads it. |
-| Menu | `Escape` opens and closes the Explore menu: Resume, vehicle choice, Recover, Return to Build. |
+| Menu | `Escape` opens and closes the Explore menu: Resume, Recover, Return to Build. |
 
 Game controllers are not supported; play with a keyboard and mouse or
 trackpad, or with touch on iPhone and iPad. Every key can be reassigned in

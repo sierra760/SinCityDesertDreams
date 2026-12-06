@@ -15,14 +15,13 @@ you switch between walking, driving, flying and riding. **F** enters a nearby
 drivable vehicle: one whose body is within about 4 m (a quarter tile) of the
 walker, measured to the vehicle itself rather than its centre, so a bus and a
 compact are equally easy to get into. The Mayormobile and the helicopter are
-kept at the Mayor's House (see explore-spawns.md); a city without one has
-neither, and the Explore menu says so. Outdoors, a vehicle in reach is entered before a
+parked at the Mayor's House (see explore-spawns.md). Outdoors, a vehicle in
+reach is entered before a
 resort door, station lift or marina beside it, so an entrance never stops you
 getting in; a mod interaction keeps its precedence. Indoors (lifts, stations,
 casino floors) no vehicle answers F. **Escape** opens the Explore menu,
-including the vehicle selector, Resume, Recover and Return to Build. All 17
-non-airplane catalog types are available when their route and clearance
-requirements are met. Road vehicles steer freely on safe support; trains follow
+including Resume, Recover and Return to Build. Use **F** at a marina to board
+a sailboat. Road vehicles steer freely on safe support; trains follow
 connected tracks; boats remain on navigable water; the helicopter flies and must
 land before exit. The helicopter may fly over water but cannot land on it: a
 descent stops just above the surface, and on its skids a shoreline stops it. It

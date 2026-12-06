@@ -52,8 +52,7 @@ func test_every_street_facing_has_boardable_parking_and_bounded_driveway() -> vo
 			var forward := -slot.global_basis.z
 			check_gt(forward.dot(Vector3(front.x,0,front.y)),.999,"parking follows the actual adjoining street")
 			session.pedestrian.global_position = slot.global_position+slot.global_basis.x*.22
-			session.suspend()
-			check(session.select_vehicle(slot.get_meta("kind")),"paused menu boards the actual nearby service vehicle")
+			check(session.request_interaction(),"Interact boards the nearby service vehicle")
 			var actor := session.occupied as ExploreCar
 			check(actor!=null)
 			if actor == null: return
@@ -80,7 +79,7 @@ func test_every_street_facing_has_boardable_parking_and_bounded_driveway() -> vo
 			check_lt((actor.global_position-center).dot(Vector3(front.x,0,front.y)),1.4,"every facing can return to its forecourt")
 			await after_each()
 
-func test_menu_reenters_the_nearby_acquired_vehicle_when_two_share_a_kind() -> void:
+func test_interact_reenters_the_nearby_acquired_vehicle_when_two_share_a_kind() -> void:
 	for code in [210,211]:
 		if not _setup(_service_city(code)): return
 		view.buildings.rebuild(city,view.catalog)
@@ -96,8 +95,7 @@ func test_menu_reenters_the_nearby_acquired_vehicle_when_two_share_a_kind() -> v
 			check(session.request_interaction(),"exit each acquired vehicle")
 		var second: CharacterBody3D = session.owned_vehicles[1]
 		session.pedestrian.global_position = second.global_position+second.global_basis.x*.22
-		session.suspend()
-		check(session.select_vehicle(second.kind),"a distant first cruiser/engine never blocks the nearby second one")
+		check(session.request_interaction(),"a distant first cruiser/engine never blocks the nearby second one")
 		check_eq(session.occupied,second)
 		await after_each()
 

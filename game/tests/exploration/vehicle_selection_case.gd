@@ -45,6 +45,10 @@ func _setup(city: City, origin: Vector3 = Vector3(22.5,.5,23.5)) -> bool:
 	if entered: preload("res://tests/exploration/session_vehicle_fixture.gd").park(session)
 	return entered
 
+## Supply a traffic pose directly for tests of driving and route validation.
+func _take_traffic_vehicle(kind: StringName) -> bool:
+	return session._select_vehicle(kind,{"id":-1,"kind":kind,"position":session.pedestrian.global_position,"yaw":0.0})
+
 func after_each() -> void:
 	if is_instance_valid(session): session.free()
 	if is_instance_valid(view): view.free()

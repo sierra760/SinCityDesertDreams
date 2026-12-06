@@ -10,19 +10,17 @@ func check_detail(actor: CharacterBody3D, kind: StringName) -> void:
 	if CityTrafficCatalog.domain(kind)==&"road" or kind==&"train":
 		check(not visual.debug_state().wheel_phases.is_empty() or visual.find_child("WheelFrontLeft",true,false)!=null,"driven wheels remain articulated")
 
-func test_every_menu_road_vehicle_uses_detail_and_motion() -> void:
+func test_every_driven_road_vehicle_uses_detail_and_motion() -> void:
 	var city := flat_city()
 	for x in range(18,34): city.building.put(x,20,NetworkShapes.shape_id(NetworkShapes.Family.ROAD,10))
 	if not await _setup(city): return
 	for kind: StringName in CityTrafficCatalog.vehicle_kinds():
 		if CityTrafficCatalog.domain(kind)!=&"road": continue
-		session.suspend()
-		check(session.select_vehicle(kind),"menu selects "+String(kind))
+		check(_take_traffic_vehicle(kind),"take over "+String(kind))
 		if session.occupied==session.pedestrian: continue
 		var actor: ExploreCar=session.occupied
 		check_detail(actor,kind)
 		check_eq(actor.vehicle_size(),CityTrafficCatalog.dimensions(kind),"detail preserves physical size")
-		session.resume()
 		await physics_frame
 		var before: Dictionary=actor._visual.debug_state()
 		var frame:=ExploreInputFrame.idle()
@@ -32,12 +30,11 @@ func test_every_menu_road_vehicle_uses_detail_and_motion() -> void:
 		actor.stop_input()
 		check(session.request_interaction(),"exit remains supported")
 
-func test_menu_train_uses_detail_and_owner_clock() -> void:
+func test_driven_train_uses_detail_and_owner_clock() -> void:
 	var city:=TransitFixtures.rail_city()
 	if not await _setup(city,Vector3(20.5,2.5,20.8)): return
 	session.pedestrian.global_position=session.transit_service.network.stations[0].platform+Vector3.UP*.003
-	session.suspend()
-	check(session.select_vehicle(&"train"))
+	check(_take_traffic_vehicle(&"train"))
 	if session.occupied==session.pedestrian: return
 	var actor: ExploreRouteVehicle=session.occupied
 	check_detail(actor,&"train")
@@ -56,7 +53,7 @@ func test_menu_train_uses_detail_and_owner_clock() -> void:
 	actor.stop_input()
 	check_eq(visual.debug_state().speed,0.0,"stopping input stops visual motion")
 
-func test_menu_water_vehicles_keep_detailed_hulls() -> void:
+func test_driven_water_vehicles_keep_detailed_hulls() -> void:
 	var city:=flat_city()
 	for y in range(20,24):
 		for x in range(20,24):
@@ -64,8 +61,7 @@ func test_menu_water_vehicles_keep_detailed_hulls() -> void:
 			city.set_heights(x,y,2,4)
 	if not await _setup(city,Vector3(24.5,2.5,21.5)): return
 	for kind: StringName in [&"ship",&"sailboat"]:
-		session.suspend()
-		check(session.select_vehicle(kind))
+		check(_take_traffic_vehicle(kind))
 		if session.occupied==session.pedestrian: continue
 		check_detail(session.occupied,kind)
 		check_eq(session.occupied.vehicle_size(),CityTrafficCatalog.dimensions(kind))

@@ -4,10 +4,17 @@
 
 extends "res://tests/exploration/async_test_case.gd"
 
-func test_catalog_selection_and_route_actor_contract() -> void:
+func test_pause_panel_has_no_vehicle_picker() -> void:
 	var hud := ExploreHUD.new()
-	check(hud.has_signal("vehicle_requested"),"suspended HUD can request a vehicle")
+	root.add_child(hud)
+	hud.show_session(true)
+	hud.set_suspended(true)
+	check(hud._resume_button.is_visible_in_tree(),"Explore pause panel is open")
+	check(hud.find_child("VehicleChoice",true,false)==null,"pause panel has no vehicle picker")
+	check(hud.find_child("DriveSelectedVehicle",true,false)==null,"pause panel has no drive button")
 	hud.free()
+
+func test_route_actor_requires_supported_kind_and_route() -> void:
 	var actor := ExploreRouteVehicle.new()
 	root.add_child(actor)
 	check(not actor.configure(&"plane",null,{}),"airplanes cannot be occupied")

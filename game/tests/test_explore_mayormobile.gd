@@ -16,7 +16,7 @@ func _house_city() -> City:
 	for x in range(18,30): value.building.put(x,22,30)
 	return value
 
-func test_one_mayormobile_replaces_house_car_and_menu_reuses_it() -> void:
+func test_one_mayormobile_replaces_house_car_and_can_be_boarded() -> void:
 	if not _setup(_house_city()): return
 	view.buildings.rebuild(city,view.catalog)
 	await physics_frame
@@ -32,18 +32,15 @@ func test_one_mayormobile_replaces_house_car_and_menu_reuses_it() -> void:
 	check_eq(count,1,"duplicate houses never create a second SUV")
 	var parked: Transform3D = session.car.global_transform
 	session.pedestrian.global_position = parked.origin+Vector3(-.21,0,0)
-	session.suspend()
-	check(session.select_vehicle(&"mayormobile"),"menu boards the existing vehicle")
+	check(session.request_interaction(),"Interact boards the existing vehicle")
 	check_eq(session.occupied,session.car)
-	check_eq(session.car.global_transform,parked,"selection does not teleport the SUV")
-	check(session.selected_vehicle == null,"selection creates no duplicate")
+	check_eq(session.car.global_transform,parked,"boarding does not teleport the SUV")
+	check(session.selected_vehicle == null,"boarding creates no duplicate")
 
-func test_menu_cannot_create_a_mayormobile_without_a_house() -> void:
+func test_no_mayormobile_without_a_house() -> void:
 	if not _setup(): return
 	await physics_frame
 	check(session.enter(city,Vector3(22.5,GROUND,20.5)))
-	session.suspend()
-	check(not session.select_vehicle(&"mayormobile"))
 	check(session.car == null and session.selected_vehicle == null)
 	check(not CityTrafficCatalog.is_vehicle_kind(&"mayormobile"),"unique SUV is outside ambient and mod traffic kinds")
 

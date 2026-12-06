@@ -5,9 +5,7 @@ appears nearby. Use **Interact** on touch screens, or the configured interaction
 key (**F** by default), to board a sailboat in the marina's open-water berth.
 
 The movement pad controls throttle and steering; **Brake** stops the boat.
-Keyboard movement and braking use the normal Explore bindings. To choose
-**Harbor Ship** or **Sailboat**, open the Explore menu while walking near the
-marina and select **Drive selected vehicle**.
+Keyboard movement and braking use the normal Explore bindings.
 
 Stop beside a marina berth and use Interact to return to its clear, supported
 shore access. A stopped boat can also exit beside a safe shoreline. Open water

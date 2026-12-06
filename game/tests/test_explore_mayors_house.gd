@@ -15,20 +15,6 @@ func test_street_start_creates_only_the_walker_and_preserves_city() -> void:
 	session.leave()
 	check_eq(view.world.find_children("Explore*","CharacterBody3D",true,false).size(),0)
 
-func test_menu_says_plainly_that_a_city_without_the_house_has_no_helicopter() -> void:
-	if not _setup(): return
-	await physics_frame
-	check(session.enter(city,Vector3(22.5,GROUND,20.5)))
-	check(session.available_helicopter() == null,"no helicopter can be flown in this city")
-	session.suspend()
-	check(not session.select_vehicle(&"helicopter"))
-	check(session._message.contains("has no helicopter"),session._message)
-	check(session._message.contains("the city has none"),"the message does not send the player to a house that does not exist: "+session._message)
-	check(not session.select_vehicle(&"mayormobile"))
-	check(session._message.contains("this city has none"),session._message)
-	check(not session._message.contains("Walk to it"),"nothing to walk to: "+session._message)
-	check_eq(session.occupied,session.pedestrian)
-
 func _house_city(front: Vector2i = Vector2i.DOWN) -> City:
 	var result := flat_city()
 	result.stamp_building(20,20,Buildings.MAYORS_RESIDENCE)
@@ -53,20 +39,19 @@ func test_house_has_four_ground_vehicles_in_every_street_facing() -> void:
 		check_eq(session.occupied,session.pedestrian)
 		await after_each()
 
-func test_menu_uses_the_parked_police_cruiser_without_moving_or_replacing_it() -> void:
+func test_boarding_uses_the_parked_police_cruiser_without_moving_or_replacing_it() -> void:
 	if not _setup(_house_city()): return
 	view.buildings.rebuild(city,view.catalog)
 	await physics_frame
 	check(session.enter(city,Vector3(21,GROUND,22.5),true))
 	check_eq(session.owned_vehicles.size(),4)
 	if session.owned_vehicles.size()!=4: return
-	var police: CharacterBody3D = session.owned_vehicles[1]
+	var police := session.owned_vehicles[1] as ExploreCar
 	var pose := police.global_transform
-	session.pedestrian.global_position = police.global_position+Vector3(-.19,0,0)
-	session.suspend()
-	check(session.select_vehicle(&"police"))
-	check_eq(session.occupied,police,"existing house vehicle is selected")
-	check_eq(police.global_transform,pose,"selection never teleports it")
+	session.pedestrian.global_position = pose.origin-pose.basis.z*(police.vehicle_size().z*.5+.06)
+	check(session.request_interaction())
+	check_eq(session.occupied,police,"existing house vehicle is boarded")
+	check_eq(police.global_transform,pose,"boarding never teleports it")
 	check(session.selected_vehicle == null,"no replacement actor")
 	check_eq(session.owned_vehicles.size(),4)
 
@@ -127,9 +112,6 @@ func test_blocked_bay_is_skipped_without_relocating_its_vehicle() -> void:
 	check(session.helicopter!=null)
 	check(session._message.contains("obstructed"))
 	check_eq(session.available_helicopter(),session.helicopter,"the house helicopter is the one to fly")
-	session.suspend()
-	check(not session.select_vehicle(&"mayormobile"))
-	check(session._message.contains("obstructed"),"a blocked bay is named as the reason: "+session._message)
 
 func test_house_aircraft_takes_off_lands_and_leaves_other_vehicles_unchanged() -> void:
 	if not _setup(_house_city()): return

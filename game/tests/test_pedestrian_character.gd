@@ -222,7 +222,8 @@ func test_main_settings_persist_apply_and_survive_explore_reentry() -> void:
 	check(is_instance_valid(helicopter),"Mayor's House supplies the parked helicopter")
 	if not is_instance_valid(helicopter): return
 	pedestrian.global_position = helicopter.global_position+Vector3(-.19,0,0)
-	check(host.exploration.select_vehicle(&"helicopter"),"parked helicopter can be selected while suspended")
+	host.exploration.resume()
+	check(host.exploration.request_interaction(),"Interact boards the parked helicopter")
 	var occupied: CharacterBody3D = host.exploration.occupied
 	check(occupied != pedestrian and not pedestrian.visible)
 	var vehicle_pose := occupied.transform

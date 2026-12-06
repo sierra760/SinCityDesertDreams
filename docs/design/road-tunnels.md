@@ -1,7 +1,7 @@
 # Explore road tunnels
 
 Road tunnels are continuous enclosed roads in Explore. Walk through either portal,
-choose a road vehicle outside and drive through, or stop and leave the vehicle
+board a road vehicle outside and drive through, or stop and leave the vehicle
 inside where physical clearance permits. Underground travel uses an eye camera;
 the ordinary third-person view and vehicle model return outside.
 

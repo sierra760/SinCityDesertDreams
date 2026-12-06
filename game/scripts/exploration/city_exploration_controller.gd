@@ -132,7 +132,6 @@ func bind(value: CityView3D, interface: ExploreHUD, simulation: Simulation = nul
 	view = value
 	hud = interface
 	view.geometry_rebuilt.connect(_on_geometry_rebuilt)
-	hud.vehicle_requested.connect(select_vehicle)
 	hud.destination_selected.connect(func(station: int, destination: int) -> void:
 		if is_instance_valid(transit_service):
 			transit_service.choose_destination(station,destination)
@@ -978,7 +977,7 @@ func request_interaction() -> bool:
 				_publish_status()
 				return entered
 		var marina := MarinaAccess.nearby(view.city,pedestrian.global_position)
-		if not marina.is_empty(): return _board_marina(&"sailboat",marina)
+		if not marina.is_empty(): return _board_marina(marina)
 		if mod_service != null and mod_service.activate_interaction(): return true
 		if not vehicle.is_empty(): return _enter_vehicle(vehicle)
 		var exhibit := _zoo_exhibit()
@@ -990,7 +989,7 @@ func request_interaction() -> bool:
 				_aged_message = ""
 			_publish_status()
 			return true
-		_message = "Walk closer to a vehicle, or choose one from the Explore menu (%s)." % ("Menu" if _touch_enabled else "Esc")
+		_message = "Walk closer to a vehicle to get in."
 		_publish_status()
 		return false
 	else:
@@ -1237,13 +1236,13 @@ func _marina_exit_pose() -> Dictionary:
 		if not landing.is_empty(): return landing
 	return {}
 
-func _board_marina(kind: StringName, marina: Dictionary) -> bool:
+func _board_marina(marina: Dictionary) -> bool:
 	view.traffic.graph.refresh()
 	var landing := pedestrian.global_position
 	if not traversal.touches_water(landing):
 		for route: Dictionary in MarinaAccess.launch_routes(view.city,view.traffic.graph,marina.rect,landing):
 			if _dry_marina_pose(landing,route.points[0].y).is_empty(): continue
-			if _select_vehicle(kind,{},route):
+			if _select_vehicle(&"sailboat",{},route):
 				_marina_dock={"rect":marina.rect,"landing":landing,"berth":occupied.global_position}
 				return true
 	_message="This marina has no clear berth connected to navigable water."
@@ -1316,29 +1315,6 @@ func release_casino_table_view() -> void:
 	if is_instance_valid(camera_rig): camera_rig.clear_table_view()
 	_publish_status()
 
-func select_vehicle(kind: StringName) -> bool:
-	if not _active or not _suspended: return false
-	var refusal := _selection_refusal(kind)
-	if not refusal.is_empty():
-		_message = refusal
-		_publish_status()
-		return false
-	var ok := false
-	var boarded := false
-	var nearby := _vehicle_in_reach()
-	if nearby.has("service") and nearby.service.get_meta("kind") == kind:
-		ok = _board_service(nearby.service)
-		boarded = true
-	if occupied == pedestrian and CityTrafficCatalog.domain(kind)==&"water":
-		var marina := MarinaAccess.nearby(view.city,pedestrian.global_position)
-		if not marina.is_empty():
-			ok = _board_marina(kind,marina)
-			boarded = true
-	if not boarded: ok = _select_vehicle(kind)
-	# Choosing a vehicle from the paused panel starts driving it right away.
-	if ok: resume()
-	return ok
-
 ## The helicopter the player can fly this visit: the one being flown, otherwise
 ## the nearest parked one. Null when this city offers none; helicopters are
 ## kept at the Mayor's House.
@@ -1355,78 +1331,18 @@ func available_helicopter() -> ExploreHelicopter:
 			nearest = actor as ExploreHelicopter
 	return nearest
 
-## Furthest a parked helicopter may be from the walker to be chosen in the
-## Explore menu; other vehicles likewise appear on a route within this reach.
-const HELICOPTER_SELECT_REACH := 8.0
-
-## Why the Explore menu cannot hand over `kind` here, or "" when it can.
-## A passenger, a walker on a casino floor or inside a station (for anything
-## other than the rail vehicle running there) must step outside first, and
-## the session helicopter is only chosen near where it is parked.
-func _selection_refusal(kind: StringName) -> String:
-	if occupied != pedestrian or not is_instance_valid(pedestrian): return ""
-	var feet := pedestrian.global_position
-	if is_instance_valid(transit_service) and is_instance_valid(transit_service.train) and transit_service.train.contains(feet):
-		return "Leave the train first."
-	if is_instance_valid(resort_service) and (resort_service.is_inside() or resort_service.is_transitioning()):
-		return "Step outside the resort first."
-	if CityTrafficCatalog.domain(kind) != &"rail" and is_instance_valid(transit_service) and transit_service.indoors(feet):
-		return "Step outside the station first."
-	if kind == &"helicopter" and is_instance_valid(helicopter):
-		# Measured across the ground (a pad on a roof or bridge is as near as
-		# it looks), the same distance the message reports.
-		var away := Vector2(helicopter.global_position.x-feet.x,helicopter.global_position.z-feet.z).length()
-		if away > HELICOPTER_SELECT_REACH:
-			return "The helicopter is parked %d tiles away. Walk back to it to fly." % roundi(away)
-	return ""
-
-func _select_vehicle(kind: StringName, claim: Dictionary = {}, marina_route: Dictionary = {}) -> bool:
+func _select_vehicle(kind: StringName, claim: Dictionary, marina_route: Dictionary = {}) -> bool:
 	if not CityTrafficCatalog.is_drivable(kind):
 		_message = "Airplanes can't be driven." if kind == &"plane" else "Unknown vehicle."
 		_publish_status()
 		return false
 	if occupied != pedestrian:
-		_message = "Exit your current vehicle before choosing another."
+		_message = "Exit your current vehicle before entering another."
 		_publish_status()
 		return false
-	if claim.is_empty():
-		var nearest: CharacterBody3D
-		var gap := ExploreActorProfile.VEHICLE_REACH
-		var matching := false
-		for vehicle: CharacterBody3D in owned_vehicles:
-			if not is_instance_valid(vehicle): continue
-			var matches: bool = vehicle is ExploreHelicopter if kind == &"helicopter" else vehicle is ExploreCar and vehicle.kind == kind
-			if not matches: continue
-			matching = true
-			var distance := _body_gap(vehicle,pedestrian.global_position)
-			if distance <= gap:
-				gap = distance
-				nearest = vehicle
-		if nearest != null:
-			_occupy(nearest)
-			return true
-		if matching:
-			_message = "Walk to the parked %s to get in." % CityTrafficCatalog.display_name(kind).to_lower()
-			_publish_status()
-			return false
-		# Explicit test/legacy actors still use proximity, without materializing a
-		# new aircraft when there is no house or actual traffic claim.
-		if kind == &"helicopter" and is_instance_valid(helicopter):
-			_occupy(helicopter)
-			return true
-	# A menu selection or synthetic claim can never create a second mayoral SUV.
-	if kind == &"mayormobile":
-		if _house.is_empty(): _message = "The Mayormobile is kept at the Mayor's House, and this city has none."
-		elif not is_instance_valid(car): _message = "The Mayormobile's space at the Mayor's House is obstructed."
-		else: _message = "The Mayormobile is parked at the Mayor's House. Walk to it to get in."
-		_publish_status()
-		return false
+	# The unique Mayormobile is boarded directly at its physical actor.
+	if kind == &"mayormobile": return false
 	if kind == &"helicopter":
-		if claim.is_empty():
-			if _house.is_empty(): _message = "This city has no helicopter. One is kept at the Mayor's House, and the city has none. A helicopter standing at an airport can be boarded on foot."
-			else: _message = "No helicopter is available. Its pad at the Mayor's House is obstructed."
-			_publish_status()
-			return false
 		var borrowed := _make_actor(2,Transform3D.IDENTITY) as ExploreHelicopter
 		if not _land_helicopter_at(claim,borrowed):
 			_last_safe.erase(borrowed.get_instance_id())
@@ -1474,8 +1390,8 @@ func _select_vehicle(kind: StringName, claim: Dictionary = {}, marina_route: Dic
 		road.configure_kind(kind)
 		road.route_graph = traffic.graph
 		road.driveway = _house
-		# A boarded traffic vehicle keeps its own valid pose and heading. Only a
-		# vehicle chosen from the menu, or one with no clear pose, goes on the route.
+		# Keep the traffic vehicle's pose and heading when there is clearance.
+		# Use the route as a fallback for a blocked pose.
 		var kept := _claimed_road_pose(road,claim)
 		if not kept.is_empty():
 			road.apply_safe_pose(kept.transform)
