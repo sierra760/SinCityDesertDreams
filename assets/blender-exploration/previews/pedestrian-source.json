@@ -128,5 +128,11 @@
       "max_stance_shoe_ground_gap": null
     }
   },
-  "previews": []
+  "previews": [
+    "pedestrian-idle-three-quarter.png",
+    "pedestrian-walk-pose.png",
+    "pedestrian-run-pose.png",
+    "pedestrian-back-three-quarter.png",
+    "pedestrian-face.png"
+  ]
 }
