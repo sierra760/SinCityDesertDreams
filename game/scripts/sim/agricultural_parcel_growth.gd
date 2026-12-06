@@ -136,7 +136,7 @@ func _frontier(initial: PackedInt32Array, target: int, height: int, rng: SimRng)
 		choices.sort()
 		var weights := 0
 		for i in choices:
-			var enlarged := box.expand(AgriculturalParcels.tile(i))
+			var enlarged := box.merge(Rect2i(AgriculturalParcels.tile(i), Vector2i.ONE))
 			if enlarged.size.x > Params.MAX_SPAN or enlarged.size.y > Params.MAX_SPAN:
 				frontier.erase(i)
 			else: weights += int(frontier[i])*int(frontier[i])
@@ -148,7 +148,7 @@ func _frontier(initial: PackedInt32Array, target: int, height: int, rng: SimRng)
 			if draw < 0:
 				members.append(i)
 				frontier.erase(i)
-				box = box.expand(AgriculturalParcels.tile(i))
+				box = box.merge(Rect2i(AgriculturalParcels.tile(i), Vector2i.ONE))
 				break
 	members.sort()
 	return {"members":members,"evaluations":evaluations,"admissions":members.size()-initial.size()}
