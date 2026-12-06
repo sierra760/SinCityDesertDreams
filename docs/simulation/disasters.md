@@ -391,8 +391,9 @@ tornadoes, monsters, microwave beams, riot crowds, crash aircraft
 and fires. The stylized geometry shares imported mesh/material resources. Authored
 eight-second Blender clips animate skeletons, morphs and local transforms with
 independent playback; the monster is an original interpretation of Tsawhawbitts.
-Fire uses a shared Blender-baked vertex timeline for efficient rendering of many
-simultaneous fires; the standalone fire GLB retains its rig and morph animation.
+Ground fire uses the shared Blender-baked vertex timeline. Burning buildings
+draw one batch of animated flame and smoke pockets per lot. The pockets follow
+the building's walls and roofs, and tall buildings catch fire on several levels.
 The simulation retains the root position and heading. Cosmetic animation uses
 wall-clock time, including while the city clock is paused. Ongoing fire playback
 is retained across unrelated marker changes, with deterministic location-based

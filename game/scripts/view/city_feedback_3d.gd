@@ -12,6 +12,8 @@ signal plane_impacted
 
 var city: City
 var catalog: CityModelCatalog
+var buildings: CityBuildings3D
+var lot_revision := 0
 var markers: Node3D
 var power_markers: Node3D
 var traffic: MultiMeshInstance3D
@@ -386,20 +388,30 @@ func sync_runtime(vehicles: Array, events: Dictionary, utility_cells: Dictionary
 		return
 	var layers := _layer_hashes()
 	sync_power(layers)
+	var fires: Array = events.get("fires", [])
 	var signature := hash([events, utility_cells, layers.altitude, layers.terrain,
-		layers.building, layers.zone, layers.vertices, layers.flood])
+		layers.building, layers.zone, layers.vertices, layers.flood,
+		_catalog_signature() if not fires.is_empty() else 0, lot_revision if not fires.is_empty() else 0])
 	if signature != _signature:
 		_signature = signature
 		var remaining_fires: Dictionary = {}
 		for child: Node in markers.get_children():
-			if child is CityDisasterVisual3D and child.has_meta("fire_cell"):
-				remaining_fires[child.get_meta("fire_cell")] = child
+			if child is CityDisasterVisual3D and child.has_meta("fire_key"):
+				remaining_fires[child.get_meta("fire_key")] = child
 				continue
 			markers.remove_child(child)
 			child.queue_free()
-		for cell: Vector2i in events.get("fires", []):
-			_fire_marker(cell, remaining_fires.get(cell))
-			remaining_fires.erase(cell)
+		var seen_fires: Dictionary = {}
+		for cell: Vector2i in fires:
+			if not city.in_bounds(cell.x, cell.y): continue
+			var code := city.building_at(cell.x, cell.y)
+			var is_lot := code >= Buildings.RES_1X1_FIRST and not Buildings.is_agricultural(code) and not Buildings.is_agricultural_cell(code)
+			var anchor := city.anchor_of(cell.x, cell.y) if is_lot else cell
+			var key := Vector3i(anchor.x, anchor.y, code if is_lot else 0)
+			if seen_fires.has(key): continue
+			seen_fires[key] = true
+			_fire_marker(key, remaining_fires.get(key))
+			remaining_fires.erase(key)
 		for child: Node in remaining_fires.values():
 			markers.remove_child(child)
 			child.queue_free()
@@ -452,22 +464,32 @@ func sync_runtime(vehicles: Array, events: Dictionary, utility_cells: Dictionary
 	traffic.multimesh = batch
 
 
-func _fire_marker(cell: Vector2i, node: CityDisasterVisual3D = null) -> void:
-	if not city.in_bounds(cell.x, cell.y): return
+func _fire_marker(key: Vector3i, node: CityDisasterVisual3D) -> void:
+	var anchor := Vector2i(key.x, key.y)
+	var code := key.z
+	var seed_value := posmod(anchor.x * 73 + anchor.y * 157, 997)
 	var is_new := node == null
 	if is_new:
 		node = CityDisasterVisual3D.new()
-		node.build(&"fire")
-		node.set_meta("fire_cell", cell)
-	var floor := CityGeometry3D.surface_height(city, cell)
-	var code := city.building_at(cell.x, cell.y)
-	if catalog != null and catalog.entries.has(code):
-		var footprint := Rect2i(city.anchor_of(cell.x, cell.y), Buildings.size(code))
-		floor = CityBuildings3D.base_height(city, footprint, code) + float(catalog.entries[code].height)
-	node.position = Vector3(cell.x + 0.5, floor, cell.y + 0.5)
+		node.set_meta("fire_key", key)
+	if code == 0:
+		if is_new: node.build(&"fire")
+		node.position = Vector3(anchor.x + 0.5, CityGeometry3D.surface_height(city, anchor), anchor.y + 0.5)
+	else:
+		var span := Buildings.size(code)
+		var has_model := catalog != null and catalog.entries.has(code)
+		var height := float(catalog.entries[code].height) if has_model else CityBuildings3D.placeholder_height(code)
+		var lot := buildings.projected_lot_at(anchor, code) if buildings != null else null
+		if lot != null:
+			node.transform = lot.transform
+		else:
+			var floor := CityBuildings3D.base_height(city, Rect2i(anchor, span), code)
+			node.position = Vector3(anchor.x + span.x * 0.5, floor, anchor.y + span.y * 0.5)
+		var sites := catalog.fire_sites(code, height, lot) if catalog != null else CityModelCatalog.BuildingFireSites.sample(null, span, height)
+		node.set_fire_sites(sites, span, height, seed_value)
 	if is_new:
 		markers.add_child(node)
-		node.set_animation_phase(float(posmod(cell.x * 73 + cell.y * 157, 997)) / 997.0)
+		if code == 0: node.set_animation_phase(float(seed_value) / 997.0)
 
 
 func _marker(cell: Vector2i, color: Color, height: float) -> void:

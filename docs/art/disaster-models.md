@@ -86,10 +86,12 @@ stride-locked: the clip advances by the ground the giant has actually covered
 and quickens at higher speeds.
 The art adds no collision, save fields or simulation RNG calls.
 
-Fires receive deterministic location-based animation phases. Ongoing fire nodes
-and playback survive other marker changes; extinguished fires disappear.
-Fires sit on building foundations and roofs, including sloped and multi-tile
-lots, and follow terrain edits and demolition.
+Ground fires use the baked Blender loop. Building fires use the procedural
+`building_fire.gdshader` for rising flames and wind-bent smoke. Each burning
+lot draws one batch of plumes, with independent phases and sizes. The renderer
+samples the authored exterior collision shells once per model to place fire on
+walls and roofs. It follows the rendered lot's foundation and orientation,
+including sloped sites and rotated buildings.
 
 All geometry, UVs, vertex-color variation, materials and animation were made for
 this project; no outside meshes or textures were used. Constant warm emission keeps the fire orange and gold after export.

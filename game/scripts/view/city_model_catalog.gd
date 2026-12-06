@@ -9,6 +9,7 @@ extends RefCounted
 const ROOT := "res://assets/desert-dreams-3d/"
 const SHELL_LAYER := 4
 const RuntimeCompiler := preload("res://scripts/view/city_runtime_mesh_compiler.gd")
+const BuildingFireSites := preload("res://scripts/view/building_fire_sites.gd")
 ## Switchable for benchmark comparison; never rewrites authored source scenes.
 var runtime_compilation_enabled := true
 var runtime_scenes: Dictionary = {}
@@ -35,6 +36,7 @@ var errors: PackedStringArray = []
 const OCCLUDERS := ROOT + "occluders.json"
 var occluder_boxes: Dictionary = {}
 var _occluder_shapes: Dictionary = {}
+var _fire_sites: Dictionary[int, PackedVector3Array] = {}
 
 
 ## Validate the model identity, transform and lot dimensions before loading.
@@ -76,6 +78,7 @@ func load_manifest(path: String) -> Error:
 	errors.clear()
 	occluder_boxes.clear()
 	_occluder_shapes.clear()
+	_fire_sites.clear()
 	if not FileAccess.file_exists(path):
 		return ERR_FILE_NOT_FOUND
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -137,6 +140,16 @@ func add_occluders(code: int, lot: Node3D) -> int:
 		occluder.transform = model_transform * Transform3D(Basis.IDENTITY, box.get_center())
 		lot.add_child(occluder)
 	return boxes.size()
+
+
+## Cache a few lot-local wall and roof contact points on the first fire of
+## each model type. A smoke-filled city then shares the same site profiles.
+func fire_sites(code: int, height: float, lot: Node3D = null) -> PackedVector3Array:
+	if not _fire_sites.has(code):
+		var model := lot if lot != null else instantiate_model(code)
+		_fire_sites[code] = BuildingFireSites.sample(model, Buildings.size(code), height)
+		if lot == null and model != null: model.free()
+	return _fire_sites[code]
 
 
 ## Instantiate a transformed model with isolated exterior collision shells.

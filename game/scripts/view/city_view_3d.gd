@@ -290,6 +290,8 @@ func _ready() -> void:
 	world.add_child(ramp_highlight)
 	feedback = CityFeedback3D.new()
 	feedback.catalog = catalog
+	feedback.buildings = buildings
+	geometry_rebuilt.connect(func(revision: int) -> void: feedback.lot_revision = revision)
 	world.add_child(feedback)
 	feedback.bind_city(city)
 	livestock = CityLivestock3D.new()

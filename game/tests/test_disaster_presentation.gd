@@ -177,9 +177,9 @@ func test_disaster_assets_are_imported_editable_model_exports() -> void:
 		visual.free()
 	await process_frame
 
-func test_authored_fire_retains_incident_marker_contract() -> void:
+func test_ground_fire_retains_authored_incident_marker() -> void:
 	var city := flat_city()
-	city.stamp_building(30, 40, Buildings.RES_1X1_FIRST)
+	city.building.put(30, 40, Buildings.SMALL_PARK)
 	var feedback := CityFeedback3D.new()
 	root.add_child(feedback)
 	feedback.bind_city(city)
@@ -193,7 +193,7 @@ func test_authored_fire_retains_incident_marker_contract() -> void:
 	feedback.free()
 	await process_frame
 
-func test_fire_visual_follows_current_roof_and_demolition() -> void:
+func test_fire_visual_follows_current_building_and_demolition() -> void:
 	var city := flat_city()
 	city.stamp_building(30, 40, Buildings.RES_1X1_FIRST)
 	var feedback := CityFeedback3D.new()
@@ -203,13 +203,58 @@ func test_fire_visual_follows_current_roof_and_demolition() -> void:
 	feedback.bind_city(city)
 	var records := [{"kind": &"fire", "pos": Vector2(30, 40), "source": &"disasters"}]
 	feedback.sync_records(records)
-	var roof := CityGeometry3D.surface_height(city, Vector2i(30, 40)) + float(feedback.catalog.entries[Buildings.RES_1X1_FIRST].height)
-	check_eq((feedback.markers.get_child(0) as Node3D).position.y, roof, "flame starts at the authored roof")
+	var visual := feedback.markers.get_child(0) as Node3D
+	var pockets := visual.find_children("*", "MultiMeshInstance3D", true, false)
+	check_eq(pockets.size(), 1, "house fire batches its roof and wall flames")
+	if not pockets.is_empty():
+		check(pockets[0].multimesh.instance_count > 1, "a house has several small flame pockets")
+		check(pockets[0].multimesh.custom_aabb.size.y < 1.75, "house flames stay at house scale")
 	city.clear_footprint(30, 40)
 	feedback.sync_records(records)
 	check_eq((feedback.markers.get_child(0) as Node3D).position.y, CityGeometry3D.surface_height(city, Vector2i(30, 40)), "remaining fire moves to the cleared ground")
+	check(feedback.markers.get_child(0).find_children("*", "MultiMeshInstance3D", true, false).is_empty(), "cleared ground loses the building flame pockets")
 	feedback.free()
 	await process_frame
+
+func test_large_buildings_burn_across_their_width_and_height_once_per_lot() -> void:
+	var city := flat_city()
+	city.stamp_building(30, 40, Buildings.STADIUM)
+	city.stamp_building(50, 40, Buildings.ARCOLOGY_COMSTOCK)
+	var feedback := CityFeedback3D.new()
+	feedback.catalog = CityModelCatalog.new()
+	check_eq(feedback.catalog.load_manifest(CityModelCatalog.ROOT + "catalog.json"), OK)
+	root.add_child(feedback)
+	feedback.bind_city(city)
+	var records := [{"kind": &"fire", "pos": Vector2(32, 41)}, {"kind": &"fire", "pos": Vector2(30, 40)},
+		{"kind": &"fire", "pos": Vector2(52, 41)}]
+	feedback.sync_records(records)
+	check_eq(feedback.marker_count(), 2, "two burning tiles of the stadium share one building fire")
+	var stadium := feedback.markers.get_child(0) as Node3D
+	var stadium_pockets := stadium.find_children("*", "MultiMeshInstance3D", true, false)
+	check_eq(stadium_pockets.size(), 1, "stadium uses one draw for distributed flames")
+	if not stadium_pockets.is_empty():
+		var sites := feedback.catalog.fire_sites(Buildings.STADIUM, float(feedback.catalog.entries[Buildings.STADIUM].height))
+		check_eq(stadium_pockets[0].multimesh.instance_count, sites.size(), "the batch draws each stadium contact point")
+		var bounds := _site_bounds(sites)
+		check(bounds.size.x > 2.0 and bounds.size.z > 2.0, "flames reach across the wide stadium")
+	var tower := feedback.markers.get_child(feedback.marker_count() - 1) as Node3D
+	var tower_pockets := tower.find_children("*", "MultiMeshInstance3D", true, false)
+	check_eq(tower_pockets.size(), 1, "arcology uses one draw for distributed flames")
+	if not tower_pockets.is_empty():
+		var sites := feedback.catalog.fire_sites(Buildings.ARCOLOGY_COMSTOCK, float(feedback.catalog.entries[Buildings.ARCOLOGY_COMSTOCK].height))
+		check_eq(tower_pockets[0].multimesh.instance_count, sites.size(), "the batch draws each arcology contact point")
+		var bounds := _site_bounds(sites)
+		check(bounds.position.y < 2.0 and bounds.end.y > 4.5, "flames reach both the lower walls and the upper arcology")
+	feedback.sync_records([records[1], records[2]])
+	check_eq(feedback.markers.get_child(0), stadium, "remaining fire on any footprint tile keeps its playback")
+	feedback.free()
+	await process_frame
+
+func _site_bounds(sites: PackedVector3Array) -> AABB:
+	var bounds := AABB(sites[0], Vector3.ZERO)
+	for site: Vector3 in sites:
+		bounds = bounds.expand(site)
+	return bounds
 
 func test_fire_uses_the_entire_sloped_building_foundation() -> void:
 	var city := flat_city()
@@ -222,8 +267,8 @@ func test_fire_uses_the_entire_sloped_building_foundation() -> void:
 	root.add_child(feedback)
 	feedback.bind_city(city)
 	feedback.sync_records([{"kind": &"fire", "pos": Vector2(31, 40), "source": &"disasters"}])
-	var roof := 6 * CityGeometry3D.HEIGHT + float(feedback.catalog.entries[Buildings.RES_2X2_FIRST].height)
-	check(absf((feedback.markers.get_child(0) as Node3D).position.y - roof) < 0.000001, "fire on a non-anchor tile clears the whole rendered lot")
+	var foundation := 6 * CityGeometry3D.HEIGHT
+	check(absf((feedback.markers.get_child(0) as Node3D).position.y - foundation) < 0.000001, "fire on a non-anchor tile follows the whole rendered lot")
 	feedback.free()
 	await process_frame
 
@@ -243,8 +288,8 @@ func test_fire_updates_after_corner_only_and_encoded_terrain_edits() -> void:
 	city.terrain_surface.set_vertex(30, 41, 5)
 	feedback.sync_records(records)
 	check_eq(city.altitude.data, altitude_before, "corner edit retains tile minimum bytes")
-	var roof := 5 * CityGeometry3D.HEIGHT + float(feedback.catalog.entries[Buildings.RES_1X1_FIRST].height)
-	check(absf((feedback.markers.get_child(0) as Node3D).position.y - roof) < 0.000001, "corner-only edit raises the flame with the rigid roof")
+	var foundation := 5 * CityGeometry3D.HEIGHT
+	check(absf((feedback.markers.get_child(0) as Node3D).position.y - foundation) < 0.000001, "corner-only edit raises the flame with the rigid foundation")
 	city.terrain_surface = null
 	feedback.sync_records(records)
 	var before := (feedback.markers.get_child(0) as Node3D).position.y

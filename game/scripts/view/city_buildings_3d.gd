@@ -241,6 +241,14 @@ func _lots_meeting(regions: Array[Rect2i]) -> Array:
 	return lots
 
 
+## Find the rendered lot to follow its exact foundation, rotation and offsets.
+func projected_lot_at(anchor: Vector2i, code: int) -> Node3D:
+	for lot: Node3D in _lots_meeting([Rect2i(anchor, Vector2i.ONE)]):
+		if lot.get_meta("cell", Vector2i(-1, -1)) == anchor and int(lot.get_meta("code", -1)) == code:
+			return lot
+	return null
+
+
 func _lot_buckets_of(rect: Rect2i) -> Array[Vector2i]:
 	var reach := rect.grow(2)
 	var buckets: Array[Vector2i] = []
@@ -394,9 +402,7 @@ func _add_record(city: City, catalog: CityModelCatalog, record: Dictionary) -> v
 	var ground := base_height(city, rect, code)
 	var model: Node3D = catalog.instantiate_model(code) if catalog != null else null
 	var missing_model := model == null
-	var height := 0.35 + float((code - Buildings.RES_1X1_FIRST) % 16) * 0.12
-	if Buildings.category(code) == Buildings.Category.ARCOLOGY:
-		height = 4.0
+	var height := placeholder_height(code)
 	if model != null:
 		height = float(catalog.entries[code].height)
 		Landscaping.add_to(model, code, catalog.entries[code], vegetation)
@@ -730,6 +736,10 @@ static func _pier_material(node: Node) -> Material:
 		if found != null:
 			return found
 	return null
+
+
+static func placeholder_height(code: int) -> float:
+	return 4.0 if Buildings.is_arcology(code) else 0.35 + float((code - Buildings.RES_1X1_FIRST) % 16) * 0.12
 
 
 func _placeholder(size: Vector2i, height: float) -> Node3D:
