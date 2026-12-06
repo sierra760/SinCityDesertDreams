@@ -116,7 +116,7 @@ background.
 To make a device build, install matching Godot 4.8 export templates
 and Xcode on macOS. Open `game/project.godot`, select **Project → Export → iOS**,
 set your Apple Team ID, and verify the bundle identifier against that
-account. The preset exports to `releases/SC2D-ios-v0.8.0/SC2D.xcodeproj` beside `game/`
+account. The preset exports to `releases/SC2D-ios-v0.9.0/SC2D.xcodeproj` beside `game/`
 and keeps files from earlier exports there (`delete_old_export_files_unconditionally` is
 off); to start clean, choose a new empty directory in the export dialog
 instead. After every export, run
