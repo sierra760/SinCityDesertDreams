@@ -37,8 +37,8 @@ const ICON_ONLY_BUTTON_SIZE := 44
 const GROUP_ORDER: Array[int] = [
 	Tools.Group.INSPECT, Tools.Group.DEMOLISH, Tools.Group.TRANSPORT, Tools.Group.TRANSIT,
 	Tools.Group.UTILITY, Tools.Group.ZONE, Tools.Group.NATURE, Tools.Group.CIVIC,
-	Tools.Group.PLANT, Tools.Group.ARCOLOGY, Tools.Group.REWARD, Tools.Group.EMERGENCY,
-	Tools.Group.TERRAIN,
+	Tools.Group.PLANT, Tools.Group.ARCOLOGY, Tools.Group.REWARD, Tools.Group.TERRAIN,
+	Tools.Group.EMERGENCY,
 ]
 const GROUP_NAMES := {
 	Tools.Group.INSPECT: "Inspect", Tools.Group.DEMOLISH: "Demolish",
@@ -170,6 +170,7 @@ var _grids: Dictionary = {}
 var _action_blocks: Dictionary = {}
 var _action_grids: Dictionary = {}
 var _reveal_pending := false
+var _emergency_reveal_pending := false
 ## The tool button pressed last, until the next reveal has run.
 var _pressed_button: WeakRef = null
 var _lock_info_buttons: Dictionary = {}
@@ -219,8 +220,10 @@ func _build() -> void:
 	section_picker.custom_minimum_size.y = 44
 	section_picker.tooltip_text = "Jump to a tool category"
 	section_picker.add_item("Find tools…", -1)
+	section_picker.add_item(GROUP_NAMES[Tools.Group.EMERGENCY], Tools.Group.EMERGENCY)
 	for group: int in GROUP_ORDER:
-		section_picker.add_item(GROUP_NAMES[group], group)
+		if group != Tools.Group.EMERGENCY:
+			section_picker.add_item(GROUP_NAMES[group], group)
 	section_picker.item_selected.connect(_jump_to_section)
 	shell.add_child(section_picker)
 	shell.add_child(_make_lock_details())
@@ -229,6 +232,8 @@ func _build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	scroll.resized.connect(func() -> void: _reveal_focused_tool.call_deferred())
+	visibility_changed.connect(func() -> void:
+		if _emergency_reveal_pending and is_visible_in_tree(): _reveal_focused_tool())
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shell.add_child(scroll)
 	var column := VBoxContainer.new()
@@ -490,8 +495,8 @@ func _close_lock_details() -> void:
 
 func _jump_to_section(index: int) -> void:
 	if index == 0: return
+	_emergency_reveal_pending = false
 	var group := section_picker.get_item_id(index)
-	var scroll: ScrollContainer = get_node("Shell/Scroll")
 	# Focus starts in the chosen category for subsequent keyboard navigation.
 	var locked_fallback: Button
 	for child: Button in _grids[group].get_children():
@@ -503,9 +508,21 @@ func _jump_to_section(index: int) -> void:
 			locked_fallback = child.get_node("LockInfo") as Button
 	# Entirely locked categories still expose their requirements by keyboard.
 	if locked_fallback != null: locked_fallback.grab_focus()
+	_scroll_to_section(group)
+
+
+func _scroll_to_section(group: int) -> void:
+	var scroll := get_node("Shell/Scroll") as ScrollContainer
 	# Reveal the tools below the heading, rather than just the heading at the
-	# bottom edge of the viewport. Focus-following can then keep the button in view.
+	# bottom edge of the viewport.
 	scroll.scroll_vertical = int((_headers[group] as Control).position.y)
+
+
+## Reveal the dispatch tools once the toolbar is visible and laid out.
+func reveal_emergency() -> void:
+	if stage != Stage.PLAY: return
+	_emergency_reveal_pending = true
+	if is_visible_in_tree(): _reveal_focused_tool()
 
 
 ## Give the keyboard to the selected tool's button, or to the first tool that
@@ -551,6 +568,15 @@ func _reveal_after_layout(frames_left: int) -> void:
 	var focused := get_viewport().gui_get_focus_owner()
 	var pressed := _pressed_button.get_ref() as Control if _pressed_button != null else null
 	_pressed_button = null
+	if _emergency_reveal_pending and is_visible_in_tree():
+		_emergency_reveal_pending = false
+		var scroll := get_node("Shell/Scroll") as ScrollContainer
+		var emergency_grid: Control = _grids[Tools.Group.EMERGENCY]
+		# Keep toolbar keyboard navigation in view without moving focus from elsewhere.
+		if focused != null and scroll.is_ancestor_of(focused) and not emergency_grid.is_ancestor_of(focused):
+			section_picker.grab_focus()
+		_scroll_to_section(Tools.Group.EMERGENCY)
+		return
 	if focused != null and (buttons.values().has(focused) or _lock_info_buttons.values().has(focused)):
 		(get_node("Shell/Scroll") as ScrollContainer).ensure_control_visible(focused)
 	elif focused == null and is_instance_valid(pressed) and pressed.is_visible_in_tree():
@@ -639,6 +665,7 @@ func is_free(tool: int) -> bool:
 ## Regenerate and Found City panel) and ordinary play (every group).
 func set_stage(new_stage: int) -> void:
 	stage = new_stage
+	_emergency_reveal_pending = false
 	_close_lock_details()
 	var editing := stage == Stage.EDITING
 	editing_panel.visible = editing

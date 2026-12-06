@@ -1531,6 +1531,8 @@ func _on_disaster_started(kind: StringName, center: Vector2i) -> void:
 			city_view_3d.feedback.begin_crash_plane(Vector2(live), center)
 		city_view_3d.set_center_cell(live if live.x >= 0 else center)
 	refresh_toolbar()
+	if in_game and stage == Stage.PLAY:
+		toolbar.reveal_emergency()
 
 
 ## Keep a moving disaster in view until it is gone or the player pans away.

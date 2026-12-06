@@ -72,6 +72,48 @@ func test_button_centers_live_fire_without_changing_simulation() -> void:
 	check_eq(host.sim.snapshot(), before, "navigation changes no simulation state")
 	check_eq(SaveFormat.encode_city(host.sim.city), payload)
 
+
+func test_disaster_start_reveals_dispatch_tools_once() -> void:
+	root.size = Vector2i(800, 540)
+	var scroll := host.toolbar.get_node("Shell/Scroll") as ScrollContainer
+	for i in 8: await process_frame
+	host.select_tool(Tools.Kind.ROAD)
+	host.toolbar.button_for(Tools.Kind.ROAD).grab_focus()
+	scroll.scroll_vertical = 0
+	check(host.sim.request_disaster(&"fire", Vector2i(32, 39)))
+	for i in 8: await process_frame
+	scroll.resized.emit()
+	for i in 4: await process_frame
+	_check_dispatch_tools_visible(scroll)
+	check_eq(host.tool, Tools.Kind.ROAD, "scrolling does not select a tool")
+	scroll.scroll_vertical = 0
+	host.refresh_toolbar()
+	for i in 4: await process_frame
+	check_eq(scroll.scroll_vertical, 0, "an ongoing emergency lets the player scroll away")
+
+
+func test_disaster_start_reveals_dispatch_tools_when_phone_drawer_opens() -> void:
+	root.size = Vector2i(390, 844)
+	host.display_layout.refresh_with_mobile_metrics(root.size, 1, Rect2i(0, 47, 390, 763))
+	for i in 8: await process_frame
+	check(host.shell.phone_layout)
+	check(not host.toolbar.visible)
+	check(host.sim.request_disaster(&"fire", Vector2i(32, 39)))
+	for i in 4: await process_frame
+	check(not host.toolbar.visible, "a disaster does not interrupt the city with the drawer")
+	host.shell.set_phone_tools_open(true)
+	for i in 8: await process_frame
+	check(host.toolbar.is_visible_in_tree())
+	_check_dispatch_tools_visible(host.toolbar.get_node("Shell/Scroll") as ScrollContainer)
+
+
+func _check_dispatch_tools_visible(scroll: ScrollContainer) -> void:
+	for tool: int in [Tools.Kind.DISPATCH_FIRE, Tools.Kind.DISPATCH_POLICE, Tools.Kind.DISPATCH_MILITARY]:
+		var button := host.toolbar.button_for(tool)
+		check(scroll.get_global_rect().encloses(button.get_global_rect()),
+			"the toolbar reveals %s" % Tools.display_name(tool))
+
+
 func test_moving_incident_target_tracks_entity_and_skips_invalid_records() -> void:
 	check(host.sim.request_disaster(&"tornado", Vector2i(50, 50)))
 	_system().daily(host.sim._ctx)
