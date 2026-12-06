@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name ExploreModProgress
 extends RefCounted
+signal changed
+
 const MAX_MOD_BYTES := 65536
 const MAX_TOTAL_BYTES := 524288
 const MAX_MODS := 64
@@ -64,6 +66,46 @@ static func _invalid_restore() -> Dictionary:
 func snapshot() -> Dictionary:
 	return _document(_mods.duplicate(true))
 
+## Accept just the progress the headset changed since its preceding snapshot.
+## Build owns conflicts. Each Lua state key is one saved value; arrays and
+## nested dictionaries written to that key stay together.
+func merge_peer_snapshot(previous: Dictionary, incoming: Dictionary) -> bool:
+	var validated := ExploreModProgress.new()
+	if not bool(validated.restore(incoming).ok): return false
+	var before: Dictionary = previous.get("mods", {})
+	var after := validated._mods
+	var merged := _mods.duplicate(true)
+	for owner: String in before:
+		if not after.has(owner) and merged.get(owner) == before[owner]:
+			merged.erase(owner)
+	for owner: String in after:
+		var original: Dictionary = before.get(owner, {})
+		var remote: Dictionary = after[owner]
+		if remote == original: continue
+		var local: Dictionary = merged.get(owner, {})
+		if local == original:
+			merged[owner] = remote
+			continue
+		# A conflicting reset or different state schema takes precedence.
+		if local.is_empty() or local.state_version != remote.state_version: continue
+		if not original.is_empty() and original.state_version != remote.state_version: continue
+		var old_data: Dictionary = original.get("data", {})
+		var local_data: Dictionary = local.data
+		var remote_data: Dictionary = remote.data
+		for key: String in old_data:
+			if not remote_data.has(key) and local_data.has(key) and local_data[key] == old_data[key]:
+				local_data.erase(key)
+		for key: String in remote_data:
+			if local_data.has(key) == old_data.has(key) and local_data.get(key) == old_data.get(key):
+				local_data[key] = remote_data[key]
+		if local.pack_version == original.get("pack_version"): local.pack_version = remote.pack_version
+	# Combining otherwise valid states can exceed a pack or city quota.
+	# Validate the candidate separately so a rejection preserves the city.
+	if not bool(validated.restore(_document(merged)).ok): return false
+	_mods = validated._mods
+	return true
+
+
 func get_state(owner: String, state_version: int) -> Dictionary:
 	if not _mods.has(owner): return {"ok":true,"code":"ok","data":{}}
 	if _mods[owner].state_version != state_version: return {"ok":false,"code":"state_version_mismatch","data":{}}
@@ -79,7 +121,10 @@ func commit(owner: String, state_version: int, pack_version: String, writes: Dic
 	var next := _mods.duplicate(true)
 	next[owner] = {"state_version":state_version,"pack_version":pack_version,"data":data}
 	if next.size() > MAX_MODS or JSON.stringify(_document(next)).to_utf8_buffer().size() > MAX_TOTAL_BYTES: return {"ok":false,"code":"quota_exceeded"}
-	_mods = next
+	if _mods.get(owner) != next[owner]:
+		_mods = next
+		changed.emit()
 	return {"ok":true,"code":"ok"}
 
-func reset(owner: String) -> void: _mods.erase(owner)
+func reset(owner: String) -> void:
+	if _mods.erase(owner): changed.emit()

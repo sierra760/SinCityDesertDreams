@@ -78,22 +78,23 @@ static func encode(kind: int, payload: Dictionary = {}) -> PackedByteArray:
 
 ## {kind, payload}, or {} for anything that is not a message of this game no
 ## larger than `max_bytes` once unpacked.
-static func decode(packet: PackedByteArray, max_bytes: int) -> Dictionary:
+static func decode(packet: PackedByteArray, max_bytes: int, max_progress_bytes: int = 0) -> Dictionary:
 	if packet.size() < 2:
 		return {}
+	var limit := maxi(max_bytes, max_progress_bytes)
 	var body := PackedByteArray()
 	if packet[0] == _RAW:
 		body = packet.slice(1)
 	elif packet[0] == _PACKED and packet.size() > 5:
 		var size := packet.decode_u32(1)
-		if size == 0 or size > max_bytes:
+		if size == 0 or size > limit:
 			return {}
 		body = packet.slice(5).decompress(size, FileAccess.COMPRESSION_ZSTD)
 		if body.size() != size:
 			return {}
 	else:
 		return {}
-	if body.size() > max_bytes:
+	if body.size() > limit:
 		return {}
 	var value: Variant = bytes_to_var(body)
 	if typeof(value) != TYPE_ARRAY or (value as Array).size() != 2:
@@ -101,6 +102,7 @@ static func decode(packet: PackedByteArray, max_bytes: int) -> Dictionary:
 	var parts: Array = value
 	if typeof(parts[0]) != TYPE_INT or typeof(parts[1]) != TYPE_DICTIONARY:
 		return {}
+	if body.size() > max_bytes and parts[0] != Kind.MOD_PROGRESS: return {}
 	return {"kind": int(parts[0]), "payload": parts[1]}
 
 

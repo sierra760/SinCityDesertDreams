@@ -45,6 +45,10 @@ const CHECK_INTERVAL_MSEC := 1000
 const SEND_INTERVAL_MSEC := 100
 ## Largest message accepted from a headset once unpacked.
 const MAX_INCOMING_BYTES := 1024 * 1024
+## Variant tags, string alignment and collection headers take more space than
+## compact JSON. Allow eight wire bytes per quota byte, plus the message header.
+const MAX_PROGRESS_BYTES := 8 * ExploreModProgress.MAX_TOTAL_BYTES + 256
+const STOP_TIMEOUT_MSEC := 3000
 const MAX_PENDING := 4
 ## A join request nobody answers is turned down after this long.
 const APPROVAL_TIMEOUT_MSEC := 60000
@@ -79,6 +83,7 @@ var night_mode_source: Callable
 ## () -> Vector3: the Build camera's focus, the "Current View" start.
 var view_center_source: Callable
 ## Mission progress the headset sends; saved with the city by the game.
+var _headset_progress: Dictionary = {}
 var mod_progress: ExploreModProgress
 var sim: Simulation
 
@@ -95,6 +100,7 @@ var _sent_paused := -1
 var _failures := 0
 var _locked_until := 0
 var _last_beacon := 0
+var _stop_deadline := 0
 var _last_check := 0
 var _last_send := 0
 var _dirty := false
@@ -226,8 +232,20 @@ func start_for(simulation: Simulation, game: Object = null, progress: ExploreMod
 
 ## Stop hosting. A headset still connected is told and returns to its lobby.
 func stop() -> void:
-	if not is_hosting():
+	if not is_hosting() or _stop_deadline != 0: return
+	if _joined != null:
+		# The same city remains open. Let the headset stop its missions and
+		# return their final writes on its ordered channel before closing.
+		_stop_deadline = Time.get_ticks_msec() + STOP_TIMEOUT_MSEC
+		_send(_joined, CompanionLinkCodec.Kind.BYE, {"reason": "The Build device stopped hosting.", "finish_progress": true})
+		_conn.flush()
 		return
+	_finish_stop()
+
+
+func _finish_stop() -> void:
+	if _conn == null: return
+	_stop_deadline = 0
 	_drop_headset("The Build device stopped hosting.", true)
 	if _pending != null:
 		_end_request("The Build device stopped hosting.")
@@ -250,7 +268,7 @@ func stop() -> void:
 
 ## Send the headset into Explore again (after it went back to its lobby).
 func request_start(at_house: bool) -> void:
-	if _joined == null:
+	if _joined == null or _stop_deadline != 0:
 		return
 	_send(_joined, CompanionLinkCodec.Kind.START, {"at_house": at_house, "view_center": _view_center()})
 	_exploring = true
@@ -298,7 +316,7 @@ static func interface_rank(name: String, friendly: String) -> int:
 
 
 func _exit_tree() -> void:
-	stop()
+	_finish_stop()
 
 
 func _process(_delta: float) -> void:
@@ -327,6 +345,9 @@ func poll() -> void:
 	if _conn == null:
 		return
 	var now := Time.get_ticks_msec()
+	if _stop_deadline != 0:
+		if _joined == null or sim.city != _joined_city or now >= _stop_deadline: _finish_stop()
+		return
 	if _pending != null and now - _pending_since >= approval_timeout_msec:
 		_end_request("Nobody answered on the Build device. Ask again when someone is there.", "timeout")
 	if _beacon != null and now - _last_beacon >= BEACON_INTERVAL_MSEC:
@@ -386,7 +407,9 @@ func _on_disconnect(peer: ENetPacketPeer) -> void:
 
 
 func _on_packet(peer: ENetPacketPeer, packet: PackedByteArray, channel: int) -> void:
-	var message := CompanionLinkCodec.decode(packet, MAX_INCOMING_BYTES)
+	if _stop_deadline != 0 and (peer != _joined or sim.city != _joined_city): return
+	var mission_limit := MAX_PROGRESS_BYTES if peer == _joined and channel == CompanionLinkCodec.CHANNEL_STATE else 0
+	var message := CompanionLinkCodec.decode(packet, MAX_INCOMING_BYTES, mission_limit)
 	if message.is_empty():
 		return
 	var kind: int = message.kind
@@ -402,8 +425,10 @@ func _on_packet(peer: ENetPacketPeer, packet: PackedByteArray, channel: int) -> 
 		CompanionLinkCodec.Kind.PROOF:
 			if state.stage == &"challenged": _on_proof(peer, state, payload)
 		CompanionLinkCodec.Kind.BYE:
+			var stopping := _stop_deadline != 0
 			if peer == _joined: _drop_headset("The headset left.", false)
-			peer.peer_disconnect_later()
+			if stopping: peer.peer_disconnect_now()
+			else: peer.peer_disconnect_later()
 		_:
 			if peer == _joined: _on_headset_message(kind, payload)
 
@@ -485,7 +510,8 @@ func _on_proof(peer: ENetPacketPeer, state: Dictionary, payload: Dictionary) -> 
 ## Let `peer` in: WELCOME (with `welcome` merged in), the city and START.
 ## False, with the headset turned away, when the city cannot be sent.
 func _admit(peer: ENetPacketPeer, state: Dictionary, welcome: Dictionary) -> bool:
-	var document := SaveFormat.to_bytes(sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, mod_progress.snapshot())
+	var progress := mod_progress.snapshot()
+	var document := SaveFormat.to_bytes(sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, progress)
 	if document.is_empty():
 		_refuse(peer, "no_city", "This city could not be sent to the headset.")
 		return false
@@ -494,6 +520,7 @@ func _admit(peer: ENetPacketPeer, state: Dictionary, welcome: Dictionary) -> boo
 		_end_request("Another headset is already exploring this city.", "busy")
 	state.stage = &"joined"
 	_joined = peer
+	_headset_progress = progress
 	_joined_city = sim.city
 	_joined_info = {"name": state.name, "address": peer.get_remote_address(), "port": peer.get_remote_port()}
 	_field_cache = {}
@@ -535,6 +562,7 @@ func _drop_headset(reason: String, tell: bool) -> void:
 		sim.casino_end_visit()
 	_visiting = false
 	_joined = null
+	_headset_progress = {}
 	_joined_city = null
 	_exploring = false
 	_last_pose.clear()
@@ -554,10 +582,9 @@ func _on_headset_message(kind: int, payload: Dictionary) -> void:
 		CompanionLinkCodec.Kind.CASINO_OP:
 			_on_casino_op(payload)
 		CompanionLinkCodec.Kind.MOD_PROGRESS:
-			var snapshot: Variant = payload.get("snapshot", {})
-			if typeof(snapshot) == TYPE_DICTIONARY:
-				# The progress validates and bounds what it keeps.
-				mod_progress.restore(snapshot)
+			var snapshot: Variant = payload.get("snapshot")
+			if snapshot is Dictionary and mod_progress.merge_peer_snapshot(_headset_progress, snapshot):
+				_headset_progress = snapshot
 		CompanionLinkCodec.Kind.EXPLORE_ENTERED:
 			_exploring = true
 			_sync_hold()

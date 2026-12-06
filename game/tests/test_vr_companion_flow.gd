@@ -283,6 +283,30 @@ func test_casino_tables_wait_for_vr() -> void:
 	client.casino_refused.emit("The Build device's treasury cannot cover that bet.")
 	check_eq(host.exploration._message, "The Build device's treasury cannot cover that bet.")
 
+func test_last_mission_write_survives_return_to_lobby_and_disconnect() -> void:
+	if not await _explore(): return
+	host.mod_progress.commit("test.pack", 1, "1", {"done": true})
+	host.explore_switch.leave()
+	check(not client.progress.is_empty() and client.progress.back() == host.mod_progress.snapshot(), "last write reaches the client before the lobby")
+	client.start_requested.emit(false)
+	for frame in 6: await process_frame
+	check(host.is_exploring())
+	host.mod_progress.commit("test.pack", 1, "1", {"bonus": true})
+	companion.disconnect_from_host("Finished")
+	check(not client.progress.is_empty() and client.progress.back() == host.mod_progress.snapshot(), "immediate disconnect keeps the final write")
+
+
+func test_stop_hosting_stops_missions_before_the_link_says_goodbye() -> void:
+	if not await _explore(): return
+	host.exploration.active_changed.connect(func(on: bool) -> void:
+		if not on: host.mod_progress.commit("ending", 1, "1", {"saved": true}))
+	client.host_stopping.emit()
+	check(not host.is_exploring())
+	check(not client.progress.is_empty() and client.progress.back() == host.mod_progress.snapshot(), "the link can now acknowledge Stop Hosting")
+	client.disconnected.emit("The Build device stopped hosting.")
+	check_eq(companion.state, VrCompanion.State.LOBBY)
+
+
 func test_mission_progress_goes_to_the_host() -> void:
 	if not await _explore(): return
 	check_eq(client.progress.size(), 0)

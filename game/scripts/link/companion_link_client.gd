@@ -31,6 +31,8 @@ signal start_requested(at_house: bool)
 signal pause_changed(paused: bool)
 ## The link ended; `reason` is for the player.
 signal disconnected(reason: String)
+## Stop active missions and queue their last writes before replying to Stop Hosting.
+signal host_stopping
 ## The Build device is asking its player to let this headset in.
 signal approval_pending
 ## The Build device turned the request down (its player said no, nobody
@@ -47,6 +49,7 @@ const POSE_INTERVAL_MSEC := 100
 ## Largest message accepted from a host once unpacked.
 const MAX_INCOMING_BYTES := SaveFormat.MAX_DOCUMENT_BYTES + 1024 * 1024
 const CONNECT_TIMEOUT_MSEC := 8000
+const LEAVE_TIMEOUT_MSEC := 3000
 ## Each address of a QR code gets this long before the next is tried.
 const CANDIDATE_TIMEOUT_MSEC := 2500
 
@@ -69,6 +72,8 @@ var live_clock := false
 ## Number of the last change set applied from the host.
 var delta_seq := 0
 
+## Sessions waiting for the host to read the ordered goodbye and disconnect.
+var _closing: Dictionary[ENetConnection, int] = {}
 var _conn: ENetConnection
 var _peer: ENetPacketPeer
 var _code := ""
@@ -285,7 +290,10 @@ func send_mod_progress(snapshot: Dictionary) -> void:
 
 
 func _exit_tree() -> void:
-	_close("", true)
+	leave()
+	# The process may exit before another frame. Keep servicing reliable
+	# packets until the host acknowledges goodbye or the bounded wait ends.
+	while not _closing.is_empty(): _poll_closing(10)
 	stop_discovery()
 	bind_simulation(null)
 
@@ -296,6 +304,7 @@ func _process(_delta: float) -> void:
 
 ## Service the network once.
 func poll() -> void:
+	_poll_closing(0)
 	_poll_discovery()
 	if _conn == null:
 		return
@@ -377,7 +386,9 @@ func _on_packet(packet: PackedByteArray) -> void:
 				_close(reason, false)
 		CompanionLinkCodec.Kind.BYE:
 			var reason := CompanionLinkCodec.text(payload, "reason", 512)
-			_close(reason if reason != "" else "The Build device ended the link.", false)
+			var finish_progress := is_joined() and CompanionLinkCodec.flag(payload, "finish_progress")
+			if finish_progress: host_stopping.emit()
+			_close(reason if reason != "" else "The Build device ended the link.", finish_progress)
 		_:
 			if is_joined(): _on_joined_message(int(message.kind), payload)
 
@@ -536,13 +547,15 @@ func _close(reason: String, say_bye: bool) -> void:
 	if _conn == null:
 		return
 	var was_open := _stage != &"idle"
-	if _peer != null:
-		if say_bye and _stage == &"joined":
-			_peer.send(CompanionLinkCodec.CHANNEL_STATE, CompanionLinkCodec.encode(CompanionLinkCodec.Kind.BYE, {"reason": "The headset left."}), ENetPacketPeer.FLAG_RELIABLE)
+	if _peer != null and say_bye and _stage == &"joined":
+		# The host disconnects after reading BYE, on the same reliable channel
+		# as mission progress. A flush alone cannot deliver a fragmented send.
+		_send(CompanionLinkCodec.Kind.BYE, {"reason": "The headset left."})
 		_conn.flush()
-		_peer.peer_disconnect_now()
-	_conn.flush()
-	_conn.destroy()
+		_closing[_conn] = Time.get_ticks_msec() + LEAVE_TIMEOUT_MSEC
+	else:
+		if _peer != null: _peer.peer_disconnect_now()
+		_conn.destroy()
 	_conn = null
 	_peer = null
 	_stage = &"idle"
@@ -551,6 +564,15 @@ func _close(reason: String, say_bye: bool) -> void:
 	paused = true
 	if was_open and reason != "":
 		disconnected.emit(reason)
+
+
+func _poll_closing(wait_msec: int) -> void:
+	for connection: ENetConnection in _closing.keys():
+		var event := connection.service(wait_msec)
+		if event[0] == ENetConnection.EVENT_RECEIVE: (event[1] as ENetPacketPeer).get_packet()
+		if event[0] in [ENetConnection.EVENT_ERROR, ENetConnection.EVENT_DISCONNECT] or Time.get_ticks_msec() >= _closing[connection]:
+			_closing.erase(connection)
+			connection.destroy()
 
 
 func _note_area(rect: Rect2i) -> void:

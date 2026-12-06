@@ -83,3 +83,33 @@ func test_state_version_range_matches_manifest_types() -> void:
 		check(not ExploreModProgress._valid_record(record),"out-of-range integral JSON float rejected")
 	record.state_version=JSON.parse_string("9223372036854774784")
 	check(ExploreModProgress._valid_record(record),"representable upper JSON float remains valid")
+
+
+func test_peer_resets_and_invalid_snapshots_preserve_local_writes() -> void:
+	var local := ExploreModProgress.new()
+	local.commit("unchanged", 1, "1", {"count": 1})
+	local.commit("changed", 1, "1", {"count": 1})
+	var base := local.snapshot()
+	local.commit("changed", 1, "1", {"count": 2})
+	check(local.merge_peer_snapshot(base, {}))
+	check(local.get_state("unchanged", 1).data.is_empty(), "peer reset applies when Build did not change the pack")
+	check_eq(local.get_state("changed", 1).data, {"count": 2}, "Build edits survive a conflicting peer reset")
+	var before := local.snapshot()
+	check(not local.merge_peer_snapshot({}, {"format_version": 7}))
+	check_eq(local.snapshot(), before, "a bad packet cannot clear good progress")
+
+
+func test_independent_first_writes_share_a_pack_and_preserve_quotas() -> void:
+	var local := ExploreModProgress.new()
+	var peer := ExploreModProgress.new()
+	local.commit("pack", 1, "1", {"local": null, "shared": {"winner": "host"}})
+	peer.commit("pack", 1, "1", {"remote": 3, "shared": {"winner": "headset"}})
+	check(local.merge_peer_snapshot({}, peer.snapshot()))
+	check_eq(local.get_state("pack", 1).data, {"local": null, "remote": 3, "shared": {"winner": "host"}})
+	var numeric := local.snapshot()
+	for i in 10:
+		local.commit("pack", 1, "1", {"local%d" % i: "x".repeat(4000)})
+		peer.commit("pack", 1, "1", {"peer%d" % i: "y".repeat(4000)})
+	var before := local.snapshot()
+	check(not local.merge_peer_snapshot(numeric, peer.snapshot()), "individually valid writes may exceed the combined pack quota")
+	check_eq(local.snapshot(), before)

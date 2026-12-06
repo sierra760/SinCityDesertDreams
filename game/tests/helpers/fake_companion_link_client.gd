@@ -15,6 +15,7 @@ signal city_updated(summary: Dictionary)
 signal start_requested(at_house: bool)
 signal pause_changed(paused: bool)
 signal disconnected(reason: String)
+signal host_stopping
 signal casino_refused(reason: String)
 signal approval_pending
 signal approval_denied(reason: String)
