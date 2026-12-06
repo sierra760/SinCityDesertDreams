@@ -74,6 +74,13 @@ static func ensure_font_fallbacks() -> void:
 			fallbacks.append(FALLBACK_FONT)
 			font.fallbacks = fallbacks
 
+## MenuBar and ItemList measure a shaped text line, which can be shorter
+## than Font.get_height() for the same typeface and point size.
+static func touch_row_padding(font: Font) -> int:
+	var line_height := font.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BODY).y
+	return maxi(0, ceili(44.0 - line_height))
+
+
 static func window_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = PANEL_FACE
@@ -183,7 +190,7 @@ static func control_theme() -> Theme:
 		menu.set_corner_radius_all(0)
 		menu.content_margin_left = 10
 		menu.content_margin_right = 10
-		var vertical_padding := maxf(0.0, 44.0 - EMPHASIS_FONT.get_height(FONT_BODY))
+		var vertical_padding := touch_row_padding(EMPHASIS_FONT)
 		menu.content_margin_top = floorf(vertical_padding * 0.5)
 		menu.content_margin_bottom = vertical_padding - menu.content_margin_top
 		theme.set_stylebox(state, "MenuBar", menu)
