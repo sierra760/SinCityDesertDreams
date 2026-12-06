@@ -29,12 +29,25 @@ const SECONDS_PER_DAY := {
 	Speed.FASTEST: 0.08,
 }
 
+## Even Fastest leaves time to see and respond to each day of an emergency.
+const EMERGENCY_SECONDS_PER_DAY := {
+	Speed.SLOW: 0.8,
+	Speed.MEDIUM: 0.56,
+	Speed.FAST: 0.42,
+	Speed.FASTEST: 0.32,
+}
+
 const MONTH_NAMES: Array[String] = ["January", "February", "March", "April", "May", "June",
 	"July", "August", "September", "October", "November", "December"]
 
 var founded_year := 1900
 var day := 0   ## days since founding
 var speed := Speed.SLOW
+
+
+static func seconds_per_day(value: int, emergency: bool = false) -> float:
+	var intervals := EMERGENCY_SECONDS_PER_DAY if emergency else SECONDS_PER_DAY
+	return float(intervals.get(value, intervals[Speed.SLOW]))
 
 
 func year() -> int:

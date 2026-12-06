@@ -9,7 +9,6 @@ extends Node3D
 signal impacted
 
 const DESCENT_DISTANCE := 16.0
-const FINAL_DAY_SECONDS := 0.38
 const SMOKE_LIFETIME := 0.85
 const STEP := float(DisasterParams.PLANE_STEP)
 
@@ -68,17 +67,14 @@ func finish_approach() -> void:
 
 ## Returns false after the smoke from the completed approach has dispersed.
 func advance(delta: float, day_seconds: float) -> bool:
-	var speed := 1.0 if delta > 0.0 else 0.0
+	var speed := GameClock.SECONDS_PER_DAY[GameClock.Speed.SLOW] / day_seconds if delta > 0.0 else 0.0
 	_smoke.speed_scale = speed
 	if _impact_plume != null: _impact_plume.speed_scale = speed
 	if delta == 0.0: return true
 	if _progress_days == _days:
-		_after_impact += delta
+		_after_impact += delta * speed
 		return _after_impact < SMOKE_LIFETIME
-	# City days can batch. Still give the last part of the dive time to read.
-	var fast_days := minf(maxf(0.0, _days - 1.0 - _progress_days), delta / day_seconds)
-	var final_seconds := delta - fast_days * day_seconds
-	_progress_days = minf(_allowed_days, _progress_days + fast_days + final_seconds / maxf(day_seconds, FINAL_DAY_SECONDS))
+	_progress_days = minf(_allowed_days, _progress_days + delta / day_seconds)
 	_place()
 	if _progress_days == _days:
 		_spawn_impact_plume()

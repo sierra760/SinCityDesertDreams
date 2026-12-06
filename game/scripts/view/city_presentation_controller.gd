@@ -288,11 +288,12 @@ func _apply_exploration_visibility() -> void:
 ## on and the plain surface view is up. `paused` is the city's clock: records
 ## and incidents hold while it is stopped. `ambient_paused` is the clock of the
 ## presentation's own traffic (Explore's while exploring); null follows `paused`.
-func sync_actors(delta: float, records: Array, transport: SimSystem, paused: bool, show_vehicles: bool, day_seconds: float = 0.8, ambient_paused: Variant = null) -> void:
+func sync_actors(delta: float, records: Array, transport: SimSystem, paused: bool, show_vehicles: bool,
+		day_seconds: float = 0.8, ambient_paused: Variant = null, emergency_day_seconds: float = -1.0) -> void:
 	var ambient_held: bool = paused if ambient_paused == null else bool(ambient_paused)
 	if view.feedback != null:
 		var incidents: Array = records.filter(func(record: Dictionary) -> bool: return record.get("source", &"") == &"disasters" or not CityTrafficCatalog.is_vehicle_kind(record.kind))
-		view.feedback.day_seconds = day_seconds
+		view.feedback.day_seconds = emergency_day_seconds if emergency_day_seconds > 0.0 else day_seconds
 		view.feedback.sync_records(incidents)
 		view.feedback.advance_disasters(0.0 if paused else delta)
 	if view.traffic != null:

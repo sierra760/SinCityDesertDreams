@@ -141,6 +141,37 @@ func test_live_fires_keep_their_animation_when_the_city_or_other_fires_change() 
 	feedback.free()
 	await process_frame
 
+func test_live_disaster_art_follows_the_city_clock() -> void:
+	var city := flat_city()
+	city.stamp_building(30, 40, Buildings.RES_1X1_FIRST)
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(city)
+	feedback.sync_records([{"kind": &"fire", "pos": Vector2(30, 40)},
+		{"kind": &"fire", "pos": Vector2(31, 40)}, {"kind": &"tornado", "pos": Vector2(40, 44)}])
+	var plumes: MultiMeshInstance3D = feedback.markers.find_children("*", "MultiMeshInstance3D", true, false)[0]
+	var material := plumes.material_override as ShaderMaterial
+	var ground := player_of(feedback.markers.get_child(1))
+	var tornado := player_of(feedback.disaster_visuals.get_child(0))
+	var ground_time := ground.current_animation_position
+	var tornado_time := tornado.current_animation_position
+	feedback.advance_disasters(0.0)
+	await process_frame
+	check_eq(ground.current_animation_position, ground_time, "ground fire holds while paused")
+	check_eq(tornado.current_animation_position, tornado_time, "tornado spin holds while paused")
+	feedback.day_seconds = 0.8
+	feedback.advance_disasters(0.12)
+	var slow: Variant = material.get_shader_parameter(&"playback_seconds")
+	check(absf(ground.current_animation_position - ground_time - 0.12) < 0.0001, "ground fire advances at the Slow rate")
+	check(absf(tornado.current_animation_position - tornado_time - 0.12) < 0.0001, "tornado advances at the Slow rate")
+	check(absf(float(slow) - 0.12) < 0.0001, "building flames and smoke use the same clock")
+	feedback.day_seconds = 0.32
+	feedback.advance_disasters(0.12)
+	check(absf(float(material.get_shader_parameter(&"playback_seconds")) - 0.42) < 0.0001,
+		"Fastest advances the effect faster from its current phase")
+	feedback.free()
+	await process_frame
+
 func test_fire_draw_cost_stays_bounded_for_city_wide_firestorms() -> void:
 	var visual := CityDisasterVisual3D.new()
 	visual.build(&"fire")

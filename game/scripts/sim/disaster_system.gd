@@ -333,7 +333,7 @@ func is_earthquake_shaking() -> bool:
 	return severity > 0 and earthquake_elapsed() < DisasterParams.earthquake_duration(severity)
 
 
-## Advance the initial shock in seconds, independently of calendar days.
+## Advance the initial shock in seconds at the authored Slow rate.
 ## True if a pulse changed tiles or started a fire.
 func advance_earthquake(ctx: SimContext, seconds: float) -> bool:
 	var severity := earthquake_severity()
@@ -1142,10 +1142,17 @@ func _finish_if_done(ctx: SimContext) -> void:
 func _step_fires(ctx: SimContext) -> void:
 	if _fires.is_empty():
 		return
+	var defended := _work_fire_crews(ctx)
 	var burning: Array = _fires.keys()
 	for key_tile in burning:
 		var t: Vector2i = key_tile
 		if not _fires.has(t):
+			continue
+		var out_chance := DisasterParams.FIRE_SELF_EXTINGUISH \
+			+ _fire_strength(ctx, t) / DisasterParams.FIRE_COVER_DIVISOR + _crew_odds(t, true)
+		if ctx.rng.below(256) < out_chance:
+			_fires.erase(t)
+			ctx.events.mark_tile(t.x, t.y)
 			continue
 		var fuel := int(_fires[t]) - 1
 		if fuel <= 0:
@@ -1159,20 +1166,56 @@ func _step_fires(ctx: SimContext) -> void:
 			ctx.events.mark_tile(t.x, t.y)
 			continue
 		_fires[t] = fuel
-		var out_chance := DisasterParams.FIRE_SELF_EXTINGUISH \
-			+ _fire_strength(ctx, t) / DisasterParams.FIRE_COVER_DIVISOR + _crew_odds(t, true)
-		if ctx.rng.below(256) < out_chance:
-			_fires.erase(t)
-			ctx.events.mark_tile(t.x, t.y)
-			continue
+		if fuel % DisasterParams.FIRE_SPREAD_INTERVAL != 0: continue
 		for d in DIRS_4:
 			var n := t + d
-			if not ctx.city.in_bounds(n.x, n.y) or _fires.has(n) or ctx.city.is_water(n.x, n.y):
+			if not ctx.city.in_bounds(n.x, n.y) or _fires.has(n) or defended.has(n) or ctx.city.is_water(n.x, n.y):
 				continue
 			var id := ctx.city.building_at(n.x, n.y)
 			var odds := _spread_odds(id)
 			if odds > 0 and ctx.rng.below(DisasterParams.SPREAD_DENOMINATOR) < odds:
 				_ignite(ctx, n.x, n.y)
+
+
+## Each crew takes one lot in dispatch order. Removing that lot's fires first
+## lets the next crew pick a different target. Posts and treated lots hold
+## against neighboring spread for this day's step.
+func _work_fire_crews(ctx: SimContext) -> Dictionary[Vector2i, bool]:
+	var defended: Dictionary[Vector2i, bool] = {}
+	for crew: Dictionary in _crews:
+		if String(crew["kind"]) != "fire": continue
+		var post := Vector2i(int(crew["x"]), int(crew["y"]))
+		defended[post] = true
+		var target := _nearest_burning_lot(ctx.city, post)
+		if target.x < 0: continue
+		for tile: Vector2i in ctx.city.footprint_tiles(target.x, target.y):
+			defended[tile] = true
+			if _fires.erase(tile):
+				ctx.events.mark_tile(tile.x, tile.y)
+	return defended
+
+
+func _nearest_burning_lot(city: City, post: Vector2i) -> Vector2i:
+	var reach := DisasterParams.FIRE_CREW_REACH
+	var target := Vector2i(-1, -1)
+	var nearest := reach * 2 + 1
+	var least_fuel := 0
+	for dy: int in range(-reach, reach + 1):
+		for dx: int in range(-reach, reach + 1):
+			var cell := post + Vector2i(dx, dy)
+			var distance := absi(dx) + absi(dy)
+			if distance > nearest or not city.in_bounds(cell.x, cell.y): continue
+			# A crew can reach a burning building from any side of its lot.
+			var fuel := 0
+			for tile: Vector2i in city.footprint_tiles(cell.x, cell.y):
+				var left := int(_fires.get(tile, 0))
+				if left > 0 and (fuel == 0 or left < fuel): fuel = left
+			if fuel == 0: continue
+			if distance < nearest or (distance == nearest and fuel < least_fuel):
+				target = cell
+				nearest = distance
+				least_fuel = fuel
+	return target
 
 
 func _ignite(ctx: SimContext, x: int, y: int) -> bool:
@@ -1222,7 +1265,7 @@ func _spread_odds(id: int) -> int:
 func _fuel_days(id: int) -> int:
 	if Buildings.category(id) == Buildings.Category.TREE:
 		return DisasterParams.FUEL_DAYS_TREES
-	return DisasterParams.FUEL_DAYS_BY_FOOTPRINT.get(Buildings.size(id).x, 6)
+	return DisasterParams.FUEL_DAYS_BY_FOOTPRINT[clampi(Buildings.size(id).x, 1, 4)]
 
 
 func _fire_strength(ctx: SimContext, t: Vector2i) -> int:
@@ -1239,16 +1282,13 @@ func _police_strength(ctx: SimContext, t: Vector2i) -> int:
 	return ctx.city.police_at(t.x, t.y)
 
 
-## Best crew effect on a tile, out of 256, for fires or (when false) riots.
+## Best police or military effect on a tile, out of 256.
 func _crew_odds(t: Vector2i, for_fire: bool) -> int:
 	var best := 0
 	for c in _crews:
 		if _chebyshev(Vector2i(int(c["x"]), int(c["y"])), t) > DisasterParams.CREW_RADIUS:
 			continue
 		match String(c["kind"]):
-			"fire":
-				if for_fire:
-					best = maxi(best, DisasterParams.CREW_FIRE_ODDS)
 			"police":
 				if not for_fire:
 					best = maxi(best, DisasterParams.CREW_POLICE_ODDS)

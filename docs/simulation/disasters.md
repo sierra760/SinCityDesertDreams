@@ -147,19 +147,22 @@ by category come from `SPREAD_ODDS_BY_CATEGORY` (out of `SPREAD_DENOMINATOR`),
 lowered by `SPREAD_FOOTPRINT_PENALTY` per tile of footprint width above one;
 trees and small homes burn most readily, concrete civic buildings and
 arcologies least, and roads, rails, power lines, rubble, contaminated ground
-and water never burn. Fuel comes from `FUEL_DAYS_BY_FOOTPRINT` (trees use
-`FUEL_DAYS_TREES`).
+and water never burn. New fires have 14–17 days of fuel, depending on the
+building's footprint. Tree fires have 14 days.
 
-Each day, for each fire:
+Each day, each dispatched fire crew handles one burning lot with an edge within
+one tile of its post, including diagonal neighbors. It chooses the closest lot
+and breaks distance ties in favor of the fire with the least fuel. Crews work
+in dispatch order and protect their posts and treated lots from spread that day.
 
-1. Fuel drops by one. At zero the tile burns out: it is wrecked.
-2. Otherwise the fire may be put out. The chance out of 256 is
+For each remaining fire:
+
+1. The fire may be put out, including on its last day of fuel. The chance out of 256 is
    `FIRE_SELF_EXTINGUISH + fire_strength / FIRE_COVER_DIVISOR`, plus
-   `CREW_FIRE_ODDS` (fire crew) or `CREW_MILITARY_ODDS` (military crew) when a
-   crew stands within `CREW_RADIUS`. A fire put out this way leaves the
-   building standing.
-3. Otherwise it tries each of the four neighbors: a neighbor ignites with its
-   own spread odds.
+   `CREW_MILITARY_ODDS` when a military crew stands within `CREW_RADIUS`.
+   A fire put out this way leaves the building standing.
+2. Fuel drops by one. At zero the fire wrecks the lot.
+3. Every third fuel day, the remaining fire tries its four neighbors using their spread odds.
 
 `stats.active_fires` is the number of burning tiles. When it rises from zero,
 `fire_reported` is reported once. Standalone fires that overlap share a recap.
@@ -185,8 +188,9 @@ A `riot` seeds one riot on the nearest road to its point; `mass_riots` seeds
 ### 6. Earthquake
 
 An earthquake draws a mild, moderate, or severe intensity from the city's
-seeded random stream. The Build view shakes for 1.4, 2.1, or 3.15 seconds,
-with the city calendar held during the shock. Every 0.35 seconds, a pulse
+seeded random stream. At Slow, the Build view shakes for 1.4, 2.1, or 3.15 seconds,
+with the city calendar held during the shock. The shock speeds up with the
+city and holds while paused. Every 0.35 seconds of shake time, a pulse
 strikes a wider band around the epicenter. Stronger quakes reach farther
 and are more likely to strike each built tile. A struck tile usually
 becomes rubble, with a one-in-four chance of igniting instead.
@@ -346,7 +350,7 @@ All values live in `DisasterParams` (`game/scripts/sim/data/disaster_params.gd`)
 | `SPREAD_ODDS_BY_CATEGORY`, `SPREAD_DENOMINATOR`, `SPREAD_FOOTPRINT_PENALTY` | fire spread |
 | `FUEL_DAYS_BY_FOOTPRINT`, `FUEL_DAYS_TREES` | how long a tile burns |
 | `FIRE_SELF_EXTINGUISH`, `FIRE_COVER_DIVISOR` | fire suppression by coverage |
-| `CREW_RADIUS`, `CREW_FIRE_ODDS`, `CREW_POLICE_ODDS`, `CREW_MILITARY_ODDS` | crew effect |
+| `FIRE_CREW_REACH`, `CREW_RADIUS`, `CREW_POLICE_ODDS`, `CREW_MILITARY_ODDS` | crew reach and effect |
 | `MAX_CREWS`, `MILITARY_CREWS` | crew limits |
 | `RIOT_*`, `MASS_RIOT_*` | riot behavior |
 | `EARTHQUAKE_*` | earthquake area, hit odds, damage pulses and aftermath |
@@ -375,6 +379,13 @@ Native JSON preserves dictionary insertion order. Daily hazard workers use that
 order to assign draws from the shared random stream; sorting tile keys would
 change fire, flood and contamination progression after reload.
 
+## Emergency pacing
+
+During an emergency, the city runs a day every 0.80 seconds on Slow, 0.56 on
+Medium, 0.42 on Fast, and 0.32 on Fastest. The clock advances at most one
+emergency day per frame so there is time to respond between updates. Dispatched
+crews can be positioned while paused and act once the clock runs again.
+
 ## Finding and displaying an emergency
 
 The footer's **Go to emergency** button and the same action in **Disasters**
@@ -394,12 +405,11 @@ independent playback; the monster is an original interpretation of Tsawhawbitts.
 Ground fire uses the shared Blender-baked vertex timeline. Burning buildings
 draw one batch of animated flame and smoke pockets per lot. The pockets follow
 the building's walls and roofs, and tall buildings catch fire on several levels.
-The simulation retains the root position and heading. Cosmetic animation uses
-wall-clock time, including while the city clock is paused. Ongoing fire playback
+The simulation retains the root position and heading. Disaster motion and
+animation follow city speed and hold their current pose on pause. Fire playback
 is retained across unrelated marker changes, with deterministic location-based
-phase offsets that consume no RNG. Fire starts above the rendered building
-foundation and roof, including sloped and
-multi-tile lots, and follows terrain edits and demolition.
+phase offsets that consume no RNG. After demolition, any remaining fire records
+draw on the ground.
 Incident geometry follows live records, reuses nodes and disappears on cleanup.
 It adds no collision and consumes no simulation randomness. Crash aircraft are
 kept separate from ordinary traffic, and hiding traffic does not hide disasters.

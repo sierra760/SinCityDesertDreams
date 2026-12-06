@@ -164,6 +164,90 @@ func test_fire_crews_put_it_out() -> void:
 	check_eq(with_crew["crews_after"], 0, "crews released after the emergency")
 
 
+func test_fastest_fire_leaves_time_to_dispatch_a_crew() -> void:
+	var city := flat_city()
+	var house := Vector2i(32, 32)
+	city.stamp_building(house.x, house.y, Buildings.RES_1X1_FIRST)
+	city.stamp_building(9, 9, Buildings.FIRE_STATION)
+	var sim := make_simulation(city, 17)
+	var disasters := sim.get_system(&"disasters") as DisasterSystem
+	check(sim.request_disaster(&"fire", house))
+	sim.set_speed(GameClock.Speed.FASTEST)
+	var first_day := city.day
+	sim._process(0.0)
+	check_eq(city.day, first_day, "Fastest leaves the emergency open for input before running a day")
+	for frame in 16: sim._process(0.25)
+	check_eq(city.building_at(house.x, house.y), Buildings.RES_1X1_FIRST, "the house survives four seconds at Fastest")
+	check(disasters.fires().has(house), "response crews still have a fire to fight")
+	check(disasters.dispatch(&"fire", house))
+	for frame in 8: sim._process(0.25)
+	check_eq(city.building_at(house.x, house.y), Buildings.RES_1X1_FIRST, "a dispatched crew can save the house")
+	check(disasters.fires().is_empty(), "the crew extinguishes the fire")
+	sim.free()
+
+
+func test_a_crew_can_extinguish_a_saved_fire_on_its_last_day() -> void:
+	var city := flat_city()
+	city.stamp_building(32, 32, Buildings.RES_1X1_FIRST)
+	city.stamp_building(9, 9, Buildings.FIRE_STATION)
+	var h := _make(city, 11)
+	var disasters: DisasterSystem = h["sys"]
+	disasters.load({"fires": {"32,32": 1}})
+	check(disasters.dispatch(&"fire", Vector2i(32, 32)))
+	_advance(h, 1)
+	check_eq(city.building_at(32, 32), Buildings.RES_1X1_FIRST)
+	check(disasters.fires().is_empty())
+
+
+func test_one_fire_crew_works_one_nearby_lot_at_a_time() -> void:
+	var city := flat_city()
+	city.stamp_building(10, 10, Buildings.FIRE_STATION)
+	city.stamp_building(41, 40, Buildings.RES_2X2_FIRST)
+	city.stamp_building(39, 41, Buildings.RES_1X1_FIRST)
+	city.stamp_building(38, 40, Buildings.RES_1X1_FIRST)
+	var h := _make(city, 11)
+	var disasters: DisasterSystem = h["sys"]
+	disasters.load({"fires": {"39,41": 12, "38,40": 12, "42,40": 12, "42,41": 12}})
+	check(disasters.dispatch(&"fire", Vector2i(40, 40)))
+	_advance(h, 1)
+	check_eq(disasters.fires(), [Vector2i(39, 41), Vector2i(38, 40)], "only the nearest building is saved, including its far side")
+	_advance(h, 1)
+	check_eq(disasters.fires(), [Vector2i(38, 40)], "the crew then handles the other fire beside its posting")
+	check(disasters.dispatch(&"fire", Vector2i(39, 40)), "the same crew can be moved along the fire line")
+	_advance(h, 1)
+	check(disasters.fires().is_empty(), "the distant fire is reachable after redeployment")
+
+
+func test_multiple_fire_crews_can_attack_separate_fires_on_the_same_day() -> void:
+	var city := flat_city()
+	city.stamp_building(10, 10, Buildings.FIRE_STATION)
+	city.stamp_building(15, 10, Buildings.FIRE_STATION)
+	_fill_houses(city, 40, 40, 3, 1)
+	var h := _make(city, 11)
+	var disasters: DisasterSystem = h["sys"]
+	disasters.load({"fires": {"40,40": 12, "41,40": 12, "42,40": 12}})
+	check(disasters.dispatch(&"fire", Vector2i(40, 41)))
+	check(disasters.dispatch(&"fire", Vector2i(40, 39)))
+	_advance(h, 1)
+	check_eq(disasters.fires(), [Vector2i(42, 40)], "two nearby crews save two lots and the third remains alight")
+
+
+func test_a_posted_crew_blocks_fire_spread_at_its_tile() -> void:
+	for defended: bool in [false, true]:
+		var city := flat_city()
+		city.stamp_building(10, 10, Buildings.FIRE_STATION)
+		for tile: Vector2i in [Vector2i(40, 39), Vector2i(40, 40), Vector2i(41, 40), Vector2i(39, 39)]:
+			city.stamp_building(tile.x, tile.y, Buildings.RES_1X1_FIRST)
+		var h := _make(city, 5)
+		var disasters: DisasterSystem = h["sys"]
+		disasters.load({"fires": {"40,39": 13, "41,40": 12}})
+		if defended: check(disasters.dispatch(&"fire", Vector2i(40, 40)))
+		_advance(h, 1)
+		check(disasters.fires().has(Vector2i(40, 39)), "the north fire is still burning")
+		check(disasters.fires().has(Vector2i(39, 39)), "the north fire spreads across an unguarded edge")
+		check_eq(disasters.fires().has(Vector2i(40, 40)), not defended, "only the posted tile is defended")
+
+
 func _burn_grove(dispatch: bool) -> Dictionary:
 	var c := flat_city()
 	_fill_trees(c, 30, 30, 5, 5)
@@ -235,6 +319,47 @@ func test_earthquake_clears_buildings() -> void:
 	check(sys.active().is_empty(), "the emergency ends")
 
 
+func test_quake_damage_and_shake_follow_the_selected_speed() -> void:
+	var city := flat_city()
+	_fill_houses(city, 40, 40, 48, 48)
+	var sim := make_simulation(city)
+	sim.rng.set_state(SimRng.new(5).state())
+	var quake := sim.get_system(&"disasters") as DisasterSystem
+	check(sim.request_disaster(&"earthquake", Vector2i(64, 64)))
+	var buildings := city.building.data.duplicate()
+	sim._process(0.25)
+	sim._process(0.25)
+	check_eq(quake.earthquake_elapsed(), 0.0, "a paused quake makes no progress")
+	check(city.building.data == buildings, "paused shake causes no damage")
+	sim.set_speed(GameClock.Speed.SLOW)
+	sim._process(0.2)
+	var slow := quake.earthquake_elapsed()
+	check(absf(slow - 0.2) < 0.00001, "Slow plays the authored rate")
+	sim.set_speed(GameClock.Speed.FASTEST)
+	sim._process(0.2)
+	check_gt(quake.earthquake_elapsed() - slow, slow, "Fastest advances more shake in the same time")
+	check(city.building.data != buildings, "damage pulses advance with the shake")
+	sim.free()
+
+
+func test_a_running_disaster_uses_each_city_speed() -> void:
+	var speeds := [GameClock.Speed.PAUSED, GameClock.Speed.SLOW, GameClock.Speed.MEDIUM, GameClock.Speed.FAST, GameClock.Speed.FASTEST]
+	var days := [0, 2, 3, 4, 5]
+	for i in speeds.size():
+		var city := flat_city()
+		_water_columns(city, 20, 25)
+		var sim := make_simulation(city, 11)
+		var disaster := sim.get_system(&"disasters") as DisasterSystem
+		check(sim.request_disaster(&"hurricane", Vector2i(26, 40)))
+		var remaining := int(disaster.active().get("remaining", 0))
+		var first_day := city.day
+		sim.set_speed(speeds[i])
+		for frame in 9: sim._process(0.2)
+		check_eq(city.day - first_day, days[i], "city days during a hurricane at %s" % GameClock.SPEED_NAMES[speeds[i]])
+		check_eq(int(disaster.active().get("remaining", 0)), remaining - days[i], "hurricane and city advance together")
+		sim.free()
+
+
 func test_stronger_quakes_shake_longer_and_damage_more() -> void:
 	var city := flat_city()
 	_fill_houses(city, 20, 20, 88, 88)
@@ -247,11 +372,11 @@ func test_stronger_quakes_shake_longer_and_damage_more() -> void:
 		var expected_severity := 1 if seed_value == 1 else 3
 		check_eq(disasters.active().get("quake_severity"), expected_severity)
 		var day := sim.city.day
-		sim.set_speed(GameClock.Speed.FASTEST)
+		sim.set_speed(GameClock.Speed.SLOW)
 		for frame in 6:
 			sim._process(0.25)
-		check_eq(sim.city.day, day, "even Fastest gives the quake time to play")
-		sim.set_speed(GameClock.Speed.PAUSED)
+		if expected_severity == 3:
+			check_eq(sim.city.day, day, "the calendar holds during the initial shock")
 		var halfway := _count_in(sim.city, 20, 20, 88, 88, _is_rubble)
 		check_gt(halfway, 0, "each severity causes damage during the shake")
 		for frame in 8:
@@ -272,6 +397,7 @@ func test_saved_earthquake_resumes_the_remaining_damage_pulses() -> void:
 	var sim := make_simulation(city)
 	sim.rng.set_state(SimRng.new(5).state())
 	check(sim.request_disaster(&"earthquake", Vector2i(64, 64)))
+	sim.set_speed(GameClock.Speed.SLOW)
 	for frame in 4:
 		sim._process(0.2)
 	var partial := _count_in(city, 40, 40, 48, 48, _is_rubble)

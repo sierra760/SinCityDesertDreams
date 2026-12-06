@@ -72,8 +72,8 @@ Source coordinates are meters with +Y forward and +Z up. glTF converts to
 Godot -Z forward and +Y up; the visual applies one 1/16 scale. The simulation
 sets each incident's daily position and heading; the view glides each incident
 from one day's tile to the next over that day's real time and eases its turns.
-The animation is cosmetic and runs on wall-clock time, so it keeps moving while
-the city clock is paused, except Tsawhawbitts' walk.
+Disaster animation follows the city clock. Changing speed changes playback
+without restarting a clip, and pausing holds its current pose.
 
 Tsawhawbitts walks two strides per eight-second loop. Each foot is planted for
 62% of its cycle and slides back under the hip at a constant

@@ -220,7 +220,7 @@ func test_fixed_disasters_are_shown_but_not_followed() -> void:
 	check_eq(Vector2i(host.city_view_3d.center.x, host.city_view_3d.center.z), Vector2i(32, 39))
 
 
-func test_earthquake_shakes_the_paused_build_view_and_settles() -> void:
+func test_earthquake_shakes_the_running_build_view_and_settles() -> void:
 	host.sim.set_speed(GameClock.Speed.PAUSED)
 	host.sim.rng.set_state(SimRng.new(5).state())
 	var view := host.city_view_3d
@@ -231,6 +231,10 @@ func test_earthquake_shakes_the_paused_build_view_and_settles() -> void:
 	check(host.sim.city.building.data == original_buildings, "the city is intact at onset")
 	var target := view.center
 	var resting_pixel := view.container.position + view.container.size * 0.5
+	for frame in 60: host.sim._process(1.0 / 60.0)
+	check(host.sim.city.building.data == original_buildings, "the paused city holds the quake before its first pulse")
+	check(view.project_cell(epicenter).distance_to(resting_pixel) < 0.01, "the paused view is still")
+	host.sim.set_speed(GameClock.Speed.SLOW)
 	var damage_pulses := 0
 	var buildings := original_buildings
 	var right := 0.0
@@ -244,10 +248,11 @@ func test_earthquake_shakes_the_paused_build_view_and_settles() -> void:
 			damage_pulses += 1
 			buildings = host.sim.city.building.data.duplicate()
 			check_gt(offset.length(), 0.05, "the view is still shaking when damage lands")
+		if not _system().is_earthquake_shaking(): break
 	check_gt(right, 3.0, "the earthquake moves the city image to the right")
 	check_lt(left, -3.0, "the earthquake moves the city image to the left")
 	check_gt(damage_pulses, 1, "the damage arrives in stages")
 	check_eq(view.center, target, "shaking leaves the camera target in place")
 	check(view.project_cell(epicenter).distance_to(resting_pixel) < 0.01, "the city settles at its original position")
-	check_eq(host.sim.speed, GameClock.Speed.PAUSED)
+	check_eq(host.sim.speed, GameClock.Speed.SLOW)
 	check_eq(host.sim.city.day, initial_day)
