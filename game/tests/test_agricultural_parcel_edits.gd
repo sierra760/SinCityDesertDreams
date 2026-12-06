@@ -485,3 +485,31 @@ func test_preview_over_farmland_leaves_the_live_terrain_lattice_alone() -> void:
 	else:
 		check_eq(c.funds,funds,"a refused edit charges nothing")
 		check(c.is_water(26,20) == surface.has_water(26,20),"layers and lattice agree")
+
+
+class RefusedDisasterRepair extends DisasterSystem:
+	var repair_attempted := false
+
+	func _repair_agriculture(_ctx: SimContext, _cells: PackedInt32Array) -> Dictionary:
+		repair_attempted = true
+		return {"ok": false, "error": "Rejected post-write parcel repair."}
+
+
+func test_rejected_post_write_wreck_preserves_pending_utility_refresh() -> void:
+	var city := flat_city()
+	farm(city, F.mask([[20,20],[21,20],[22,20]]))
+	var source := F.source(city)
+	var disasters := RefusedDisasterRepair.new()
+	disasters.setup(source.ctx)
+	city.set_flag(21, 20, TileFlags.WATERED, true)
+	var before := snapshot(city)
+	var random_state: int = source.ctx.rng.state()
+	for already_pending: bool in [false, true]:
+		disasters._utilities_stale = already_pending
+		disasters.repair_attempted = false
+		check_eq(disasters._wreck(source.ctx, 21, 20), 0)
+		check(disasters.repair_attempted, "the preflight passed and the final repair rejected damage")
+		check_eq(disasters._utilities_stale, already_pending)
+		check_eq(snapshot(city), before)
+		check_eq(source.ctx.rng.state(), random_state)
+	source.ctx.systems.clear()

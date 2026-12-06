@@ -1002,3 +1002,65 @@ func test_tsawhawbitts_walks_in_steady_strides_and_walks_away() -> void:
 	check_lt(days, DisasterParams.MONSTER_DAYS + DisasterParams.MONSTER_LEAVE_DAYS + 2, "does not linger forever")
 	check(sys.active().is_empty(), "the disaster is over once it has gone")
 	check_gt(_count_in(c, 50, 50, 28, 28, _is_rubble), 0, "it leaves a trail of wreckage")
+
+
+func test_fire_dispatch_is_free_while_treasury_is_in_deficit() -> void:
+	var city := flat_city(-1)
+	city.stamp_building(40, 40, Buildings.FIRE_STATION)
+	city.stamp_building(50, 50, Buildings.RES_1X1_FIRST)
+	var sim := make_simulation(city)
+	var target := Vector2i(50, 50)
+	check(sim.request_disaster(&"fire", target))
+	var builder := Builder.new(city, sim.stats, sim)
+	check(builder.apply(Tools.Kind.DISPATCH_FIRE, target).applied)
+	check_eq(sim.get_system(&"disasters").crews().size(), 1)
+	check_eq(city.funds, -1)
+	check_eq(builder.apply(Tools.Kind.ROAD, Vector2i(64, 64)).reason, Builder.REASON_FUNDS)
+	sim.free()
+
+
+func test_flooded_station_can_be_rebuilt_after_water_recedes() -> void:
+	var city := flat_city()
+	city.founded_year = 2000
+	var h := _make(city, 12345)
+	var builder := Builder.new(city, h.ctx.stats)
+	var station := Vector2i(45, 45)
+	check(builder.apply(Tools.Kind.SUBWAY_STATION, station).applied)
+	city.terrain.put(45, 46, Terrain.SURFACE)
+	check(_request(h, &"flood", station))
+	for day in 31:
+		h.sys.daily(h.ctx)
+	check_eq(city.building_at(45, 45), Buildings.NONE)
+	check_eq(city.underground.atv(station), Underground.NONE)
+	check(builder.apply(Tools.Kind.SUBWAY_STATION, station).applied)
+
+
+func test_stranded_station_links_can_be_dug_up_or_reused() -> void:
+	var city := flat_city()
+	city.founded_year = 2000
+	var builder := Builder.new(city, CityStats.new())
+	var tile := Vector2i(45, 45)
+	city.underground.put(tile.x, tile.y, Underground.STATION_LINK)
+	check(QueryPanel.describe(city, null, tile, true)._demolishable)
+	check(builder.apply(Tools.Kind.BULLDOZE, tile, tile, {"underground":true}).applied)
+	check_eq(city.underground.atv(tile), Underground.NONE)
+	city.underground.put(tile.x, tile.y, Underground.STATION_LINK)
+	check(builder.apply(Tools.Kind.SUBWAY_STATION, tile).applied)
+	check(not QueryPanel.describe(city, null, tile, true)._demolishable)
+	check(not builder.apply(Tools.Kind.BULLDOZE, tile, tile, {"underground":true}).applied)
+
+
+func test_wreck_only_damages_members_and_preserves_buried_networks() -> void:
+	var city := flat_city()
+	var h := _make(city, 12345)
+	city.stamp_building(60, 60, Buildings.FIRE_STATION)
+	city.building.put(61, 61, Buildings.ROAD_FIRST)
+	city.flags.put(61, 61, TileFlags.POWERED)
+	city.underground.put(60, 60, Underground.PIPE_FIRST)
+	city.underground.put(61, 60, Underground.SUBWAY_FIRST)
+	check_eq(city.footprint_tiles(60, 60).size(), 8)
+	check_eq(h.sys._wreck(h.ctx, 60, 60), 8)
+	check_eq(city.building_at(61, 61), Buildings.ROAD_FIRST)
+	check_eq(city.flags.at(61, 61), TileFlags.POWERED)
+	check_eq(city.underground.at(60, 60), Underground.PIPE_FIRST)
+	check_eq(city.underground.at(61, 60), Underground.SUBWAY_FIRST)

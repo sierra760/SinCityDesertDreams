@@ -282,7 +282,7 @@ func _plan(tool: int, from: Vector2i, to: Vector2i, options: Dictionary = {}) ->
 				plan = _plan_building(tool, from)
 			else:
 				plan = _fail("unknown tool")
-	if bool(plan["ok"]) and int(plan["cost"]) > city.funds:
+	if bool(plan["ok"]) and int(plan["cost"]) > maxi(0, city.funds):
 		plan["ok"] = false
 		plan["reason"] = REASON_FUNDS
 	if bool(plan["ok"]):
@@ -929,7 +929,9 @@ func _plan_subway_portal(price: int, at: Vector2i) -> Dictionary:
 
 
 func _plan_subway_station(price: int, at: Vector2i) -> Dictionary:
-	var site := _single_site(at, true)
+	# Older disasters left the station link behind on a vacant surface lot.
+	var reuse_link := city.underground.atv(at) == Underground.STATION_LINK
+	var site := _single_site(at, true, reuse_link)
 	if not site.is_empty():
 		return _fail(site, [at])
 	var ops: Array = [
@@ -1488,7 +1490,7 @@ func _plan_bulldoze_underground(price: int, from: Vector2i, to: Vector2i) -> Dic
 			refused = "protected land"
 			continue
 		var id := city.building_at(p.x, p.y)
-		if code == NetworkShapes.STATION_LINK:
+		if code == NetworkShapes.STATION_LINK and id == Buildings.SUBWAY_STATION:
 			refused = "demolish the subway station from the surface"
 			continue
 		if id >= Buildings.SUBWAY_PORTAL_FIRST and id <= Buildings.SUBWAY_PORTAL_LAST:
