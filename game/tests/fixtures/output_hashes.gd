@@ -17,7 +17,8 @@ const HASHES := {
 	"monthly_scan/economy": "120014198a51151a6d1b54129a2c5ac5a1db1ba26eefe36170a168b20fc295ce",
 	"monthly_scan/population": "e56e7054a2ce978be74efd15ee1b8456f426b0e33b2f13d4d5395fbf7653e852",
 	"monthly_scan/budget": "7005cf2678ddd55a74381c9fa1c52a9c8d2e16d5c387bf29d73fd402c3982987",
-	"monthly_scan/disaster": "0c88115ef6b5c6f8cdc1abbbb069144ec9d53489197b5e4aebd27ff6a4c84365",
+	# Disaster saves include the pending fire recap even when no fire is active.
+	"monthly_scan/disaster": "8d8ccb710d5baf80376ffd29ac5d86e987194a3c25905e2c2c9a5834aeb7c215",
 	"network_physics/mixed_far_city": "7b020acdfb3beedab05dd014d86414ae459ff0dccfcaa942c031b619dbf22ac4",
 	"resolve/curved_floor_walls_boxes": "2ddd1309c5d607b68c0050bfa6ba7cc5b2a9e3ed81e336f216dc32cf9f4717df",
 	"resolve/multigroup": "8d894ae1211036592b2cc9637958a48e3935ec70380765f158fb64734b6b2f52",
@@ -49,9 +50,11 @@ const HASHES := {
 	"growth_lots/Grant Pass - Soledad": "641fcd2d0fb8d06e43c8724d6e6e29ed6dc1db2f62f8721d5ca3329df5400a52",
 	"growth_lots/Lawndale": "efddd3755d6c27ec6199a5f940985d0703f5b1ed984cf04623fa4a9cf990aba1",
 	"growth_lots/Salton Shores": "19c0580a659d90193b5e2e60fdc27d2dd1925698b621b1a17d12b5258fc0258e",
-	"growth_view/La Presa": "f43ccd46af0cff6b30e0761741580aacca7aaf89b9b4a0465bbace311c485b6f",
-	"growth_view/Foothills Ranch": "e1907cd7f54f2972e7f79996dcb0bb589d4ac6f613dbb1173ce228720a60136b",
-	"growth_view/Valle del Mar": "7031a845f8b8a101b87b1254da704f8369a7b5a217cb1ec39e94a7e323572d79",
+	# The paired views include the concrete fire station and solar plant models
+	# and the authored stadium transform used by the stadium show.
+	"growth_view/La Presa": "963396b95bc1ea8f47dc284775a2e13ac4571a9695073e8d18fe7d2816295bb5",
+	"growth_view/Foothills Ranch": "f7be6b492632527f9189f632131c061c2d7cc205d46531f2622507e0fb965be1",
+	"growth_view/Valle del Mar": "d8abe14d7b47a8c955e103024c8a9ccb49929589417ca1af70b625e409f9ef3a",
 	"growth_batcher/synthetic": "8dcae3a61c329ba42deaede987e93462214ae1def30a8021b45d84d5a1d2e365",
 }
 

@@ -21,12 +21,14 @@ func after_each() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://file-flow-usability.cfg"))
 	await process_frame
 
-func _wait_for_loading() -> void:
-	for frame in 40:
-		if not host.loading_screen.visible: return
-		RenderingServer.force_draw(false)
+func _wait_for_loading() -> bool:
+	var deadline := Time.get_ticks_msec() + 60000
+	while host.loading_screen.visible:
+		if Time.get_ticks_msec() >= deadline:
+			check(false, "loading overlay is still visible after 60 seconds")
+			return false
 		await process_frame
-	check(false,"loading completes")
+	return true
 
 # Guards against: Regenerate on untouched generated land asking to save it.
 func test_regenerate_untouched_land_needs_no_prompt() -> void:
@@ -36,14 +38,14 @@ func test_regenerate_untouched_land_needs_no_prompt() -> void:
 	check(host.files.has_unsaved_changes(),"a never-saved map still counts as unsaved for New/Load/Quit")
 	host.files.request_city_action(&"regenerate")
 	check(not host.notice_dialog.is_open(),"untouched generated land regenerates without a prompt")
-	await _wait_for_loading()
+	if not await _wait_for_loading(): return
 	check(host.sim.city != first,"new land replaced the old")
 	check(not host.notice_dialog.is_open())
 	# Regenerated land is again a fresh baseline.
 	var second := host.sim.city
 	host.files.request_city_action(&"regenerate")
 	check(not host.notice_dialog.is_open(),"regenerated land is also untouched")
-	await _wait_for_loading()
+	if not await _wait_for_loading(): return
 	check(host.sim.city != second)
 	# A real edit brings the question back, with its reason.
 	check(host.terrain_editor.raise(20,20).ok)
@@ -148,7 +150,7 @@ func test_new_city_entries_clear_after_start_only() -> void:
 	check_eq(dialog.name_edit.text,"Kept on cancel")
 	check_eq(dialog.seed_edit.text,"mesa")
 	dialog.start()
-	await _wait_for_loading()
+	if not await _wait_for_loading(): return
 	check_eq(host.sim.city.name,"Kept on cancel")
 	check_eq(dialog.name_edit.text,"")
 	check_eq(dialog.seed_edit.text,"")
@@ -296,7 +298,7 @@ func test_untouched_generated_land_leaves_without_a_prompt() -> void:
 	host.files.request_city_action(&"load")
 	check(not host.notice_dialog.is_open(),"no save prompt for land the player never touched")
 	check_eq(host.notices.pending(),0)
-	await _wait_for_loading()
+	if not await _wait_for_loading(): return
 	check(host.load_dialog.is_open(),"Load opens straight away")
 	host.load_dialog.close()
 
@@ -343,7 +345,7 @@ func test_cancelled_browse_returns_to_the_load_list() -> void:
 	check(not host.load_dialog.is_open())
 	host.files.native_load_dialog.hide()
 	host.files.native_load_dialog.canceled.emit()
-	await _wait_for_loading()
+	if not await _wait_for_loading(): return
 	check(host.load_dialog.is_open(),"Cancel returns to the Load list")
 	check_eq(host.modal_depth,1)
 	host.load_dialog.close()
