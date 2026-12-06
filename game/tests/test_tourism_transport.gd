@@ -67,7 +67,14 @@ func test_rail_routes_divert_traffic_and_book_real_fares_once() -> void:
 	var budget := BudgetSystem.new()
 	ctx.systems[&"budget"] = budget
 	budget.setup(ctx)
+	var tourism := ctx.system(&"tourism") as TourismSystem
+	var unclaimed := tourism.transport_state()
+	var fare_riders := transport.monthly_ridership() + TransportSystem.fare_usages(report)
+	var annual_fares := fare_riders * BudgetParams.FARE_CENTS * 12 / 100
+	check_eq(budget.estimated_ledger().get(&"transit_fares", 0), annual_fares)
+	check_eq(tourism.transport_state(), unclaimed, "estimating fares leaves earned rides unclaimed")
 	budget.monthly(ctx)
+	check_eq(budget.estimated_ledger().get(&"transit_fares", 0), annual_fares, "booked rides still set the current pace")
 	var once := budget.save()
 	budget.monthly(ctx)
 	check_eq(budget.save().carry.get("transit_fares",0),once.carry.get("transit_fares",0),"tourist fare cannot replay")

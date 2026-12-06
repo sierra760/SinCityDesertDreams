@@ -427,3 +427,19 @@ func test_open_budget_follows_ordinances_and_the_treasury() -> void:
 	root.remove_child(holder)
 	holder.free()
 	_free_simulation(sim)
+
+
+func test_transit_fare_forecast_uses_ridership_without_booking_it() -> void:
+	var ctx := make_ctx(flat_city())
+	var transport := TransportSystem.new()
+	ctx.systems[&"transport"] = transport
+	transport.setup(ctx)
+	transport.load({"riders_month":{"bus":100,"rail":200,"subway":100}})
+	var budget := make_budget(ctx)
+	var before := budget.save()
+	check_eq(budget.estimated_ledger().get(&"transit_fares", 0), 1200)
+	check_eq(budget.estimated_income(), 1200)
+	check_eq(budget.review_summary().estimated_income, 1200)
+	check_eq(budget.save(), before)
+	budget.monthly(ctx)
+	check_eq(ctx.stats.ledger[&"transit_fares"], 100)

@@ -183,6 +183,7 @@ func refresh() -> void:
 	elif int(projection.operating_venues) == 0: limiter = "Closed venues: power, water, access or fire"
 	elif int(projection.support_limited_venues) > 0: limiter = "Local power or water capacity"
 	elif int(projection.awaiting_support_venues) > 0: limiter = "Awaiting monthly support plan"
+	elif int(projection.access_limited_venues) == int(projection.operating_venues): limiter = "No visitors can reach the venues. Connect a gateway or a route from local residents."
 	elif int(projection.staff_limited_guest_venues) + int(projection.staff_limited_day_venues) > 0: limiter = "Available staff"
 	elif int(projection.capacity) > 0 and int(projection.guests) >= int(projection.capacity): limiter = "Available beds"
 	elif int(projection.day_capacity) > 0 and int(projection.day_visitors) >= int(projection.day_capacity): limiter = "Available day-visitor capacity"
