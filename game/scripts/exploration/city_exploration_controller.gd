@@ -20,10 +20,13 @@ signal casino_table_requested(resort: StringName, game: StringName, table: Dicti
 var controls := ControlBindings.new()
 const MarinaAccess := preload("res://scripts/exploration/explore_marina_access.gd")
 const ResortAccess := preload("res://scripts/exploration/resorts/resort_entrance_access.gd")
+const StadiumAccess := preload("res://scripts/exploration/stadium/stadium_access.gd")
 const ACTOR_SCRIPTS := [preload("res://scripts/exploration/explore_pedestrian.gd"),
 	preload("res://scripts/exploration/explore_car.gd"),preload("res://scripts/exploration/explore_helicopter.gd")]
 
 var input_blocked: Callable
+var stadium_available: Callable
+var stadium_requested: Callable
 var release_ui_focus: Callable
 ## Host policy: true while a notice or other modal owns input. A session that
 ## a modal suspended resumes by itself once the modal closes.
@@ -78,6 +81,12 @@ var _active := false
 var _navigation_resume := false
 var _suspended := false
 var _arming := true
+const GAMEPAD_DEADZONE := 0.22
+var _gamepad := -1
+var _gamepad_move := Vector2.ZERO
+var _gamepad_look := Vector2.ZERO
+var _gamepad_a_held := false
+var _gamepad_interact := false
 var _held: Dictionary = {}
 var _edges: Dictionary = {}
 var _last_safe: Dictionary = {}
@@ -123,6 +132,10 @@ func minimap_marker() -> Dictionary:
 	var heading := Vector2(forward.x,forward.z)
 	if heading.length_squared() < 1e-6 and is_instance_valid(camera_rig): heading = Vector2(-sin(camera_rig.yaw),-cos(camera_rig.yaw))
 	return {"position":Vector2(at.x,at.z),"heading":heading.normalized()}
+
+func _ready() -> void:
+	Input.joy_connection_changed.connect(_on_gamepad_connection_changed)
+
 
 func bind(value: CityView3D, interface: ExploreHUD, simulation: Simulation = null) -> void:
 	_simulation = simulation
@@ -395,6 +408,10 @@ func set_touch_controls_enabled(on: bool) -> void:
 func touch_controls_enabled() -> bool:
 	return _touch_enabled
 
+
+func using_walking_gamepad() -> bool:
+	return mode == ExploreActorProfile.Mode.WALK and _gamepad != -1
+
 ## Main passes every input event here first. Events the engine emulates
 ## (mouse from touch, touch from mouse) never switch the controls.
 func note_pointer_event(event: InputEvent) -> void:
@@ -408,6 +425,7 @@ func cancel_touch_input() -> void:
 ## Drop all held keys, edges and touch contacts. With touch controls on, keys
 ## still physically held must be released before they move the actor again.
 func _reset_input(stop_actor: bool = true) -> void:
+	_reset_gamepad()
 	_arming = true
 	_arm_touch_hardware()
 	_held.clear()
@@ -552,6 +570,7 @@ func dispose() -> void:
 	_free_retained_world()
 
 func _clear_actors() -> void:
+	_reset_gamepad()
 	if is_instance_valid(view) and is_instance_valid(view.traffic):
 		view.traffic.set_detail_enabled(false)
 		view.traffic.set_explore_obstacles([])
@@ -636,6 +655,9 @@ func _unhandled_input(event: InputEvent) -> void:
 ## and the wheel switches weapons. Read before the GUI, which has no pointer
 ## position to act on while captured.
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion or event is InputEventJoypadButton:
+		if _handle_walking_gamepad(event): get_viewport().set_input_as_handled()
+		return
 	if not event is InputEventMouseButton or not _active or _suspended or _touch_enabled: return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return
 	var button := event as InputEventMouseButton
@@ -644,6 +666,48 @@ func _input(event: InputEvent) -> void:
 	elif button.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]: _mouse_weapon = true
 	else: return
 	get_viewport().set_input_as_handled()
+
+## Walking to a venue uses the same frame as keyboard and touch movement.
+## VR supplies its own tracked controllers. Modal UI owns the pad while paused.
+func _handle_walking_gamepad(event: InputEvent) -> bool:
+	if not _active or _suspended or mode != ExploreActorProfile.Mode.WALK or vr_rig != null: return false
+	if input_blocked.is_valid() and input_blocked.call(): return false
+	if _gamepad != -1 and _gamepad != event.device: return false
+	if event is InputEventJoypadMotion:
+		if event.axis not in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]: return false
+		if _gamepad == -1 and absf(event.axis_value) <= GAMEPAD_DEADZONE: return false
+		_gamepad = event.device
+		match event.axis:
+			JOY_AXIS_LEFT_X: _gamepad_move.x = event.axis_value
+			JOY_AXIS_LEFT_Y: _gamepad_move.y = event.axis_value
+			JOY_AXIS_RIGHT_X: _gamepad_look.x = event.axis_value
+			JOY_AXIS_RIGHT_Y: _gamepad_look.y = event.axis_value
+		return true
+	if event.button_index != JOY_BUTTON_A: return false
+	if event.pressed:
+		_gamepad = event.device
+		if not _gamepad_a_held: _gamepad_interact = true
+	_gamepad_a_held = event.pressed
+	return true
+
+
+func _gamepad_stick(raw: Vector2) -> Vector2:
+	var length := minf(raw.length(), 1.0)
+	if length <= GAMEPAD_DEADZONE: return Vector2.ZERO
+	return raw.normalized() * inverse_lerp(GAMEPAD_DEADZONE, 1.0, length)
+
+
+func _reset_gamepad() -> void:
+	_gamepad = -1
+	_gamepad_move = Vector2.ZERO
+	_gamepad_look = Vector2.ZERO
+	_gamepad_a_held = false
+	_gamepad_interact = false
+
+
+func _on_gamepad_connection_changed(device: int, connected: bool) -> void:
+	if device == _gamepad and not connected: _reset_gamepad()
+
 
 func _physical_keys() -> Dictionary:
 	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META) or Input.is_key_pressed(KEY_ALT): return {}
@@ -694,10 +758,18 @@ func _physics_process(delta: float) -> void:
 	frame.next_weapon = frame.next_weapon or _mouse_weapon
 	_mouse_attack = false
 	_mouse_weapon = false
+	if mode == ExploreActorProfile.Mode.WALK and _gamepad != -1:
+		frame.move = (frame.move + _gamepad_stick(_gamepad_move)).limit_length(1.0)
+		frame.interact = frame.interact or _gamepad_interact
+		_gamepad_interact = false
+		var stick_look := _gamepad_stick(_gamepad_look)
+		if not stick_look.is_zero_approx():
+			camera_rig.orbit(stick_look * (620.0 * delta), hud.sensitivity, hud.invert_y)
 	if vr_rig != null: frame = ExploreInputFrame.combined(frame,vr_rig.apply_input(self))
 	if frame.interact:
 		var previous_mode := mode
 		request_interaction()
+		if _suspended: return
 		if _touch_enabled and mode!=previous_mode: frame=ExploreInputFrame.idle()
 	if not _active: return
 	_handle_mayhem_input(frame)
@@ -869,6 +941,7 @@ func _recover_to_road() -> bool:
 	return true
 
 func _reset_recovered_input() -> void:
+	_reset_gamepad()
 	_held.clear()
 	_edges.clear()
 	_arming = true
@@ -962,7 +1035,10 @@ func request_interaction() -> bool:
 				var used := resort_service.interact(pedestrian.global_position)
 				_publish_status()
 				return used
-		# A vehicle within reach wins over doors, lifts and marinas outside, so a
+		# The stadium grounds must stay usable beside parked cars.
+		var stadium := _nearby_stadium()
+		if not stadium.is_empty() and bool(stadium_requested.call(stadium.anchor)): return true
+		# Otherwise a vehicle within reach wins over doors, lifts and marinas, so a
 		# building entrance beside the street never stops the player getting in.
 		# Mod interactions keep their precedence over vehicles.
 		var vehicle := _vehicle_in_reach()
@@ -1104,6 +1180,7 @@ func _enter_vehicle(target: Dictionary) -> bool:
 	pedestrian.collision_mask = 0
 	occupied = nearest
 	mode = _actor_mode(nearest)
+	_reset_gamepad()
 	_message = ""
 	_edges.clear()
 	if _touch_enabled: cancel_touch_input()
@@ -1111,6 +1188,17 @@ func _enter_vehicle(target: Dictionary) -> bool:
 	_sync_traffic_collision()
 	_publish_status()
 	return true
+
+## The stadium grounds are offered only by a host that can open the match.
+func _nearby_stadium() -> Dictionary:
+	if not stadium_requested.is_valid() or not stadium_available.is_valid() or not stadium_available.call(): return {}
+	var feet := pedestrian.global_position
+	var stadium := StadiumAccess.nearby(view.city, feet)
+	if stadium.is_empty(): return {}
+	if is_instance_valid(traversal) and traversal.inside_road_tunnel(feet): return {}
+	if is_instance_valid(transit_service) and transit_service.indoors(feet): return {}
+	return stadium
+
 
 ## The zoo plaque a walking visitor can read, or {}.
 func _zoo_exhibit() -> Dictionary:
@@ -1263,9 +1351,11 @@ func _publish_status(transit_status: Dictionary = {}) -> void:
 	var inside_resort := mode == 0 and is_instance_valid(resort_service) and resort_service.is_inside()
 	# Same precedence as request_interaction: a vehicle in reach before doors,
 	# lifts and marinas; a mod interaction before the vehicle.
-	var vehicle := _vehicle_in_reach() if mode == 0 and not inside_resort and not _mod_interaction_nearby() else {}
-	var resort_door: Dictionary = ResortAccess.nearby(view.city,pedestrian.global_position) if mode == 0 and not inside_resort and vehicle.is_empty() else {}
+	var stadium := _nearby_stadium() if mode == 0 and not inside_resort else {}
+	var vehicle := _vehicle_in_reach() if mode == 0 and not inside_resort and stadium.is_empty() and not _mod_interaction_nearby() else {}
+	var resort_door: Dictionary = ResortAccess.nearby(view.city,pedestrian.global_position) if mode == 0 and not inside_resort and vehicle.is_empty() and stadium.is_empty() else {}
 	if inside_resort: prompt = resort_service.prompt(pedestrian.global_position)
+	elif not stadium.is_empty(): prompt = "%s to play Zorvek" % ("A" if using_walking_gamepad() else "F")
 	elif vehicle.has("actor") or bool(vehicle.get("traffic",{}).get("mod",false)): prompt = "F to enter nearby vehicle"
 	elif vehicle.has("traffic"): prompt = "F to enter "+CityTrafficCatalog.display_name(StringName(vehicle.traffic.kind))
 	elif vehicle.has("service") and vehicle.service.get_meta("drive_in",false): prompt = "F to steal the "+CityTrafficCatalog.display_name(vehicle.service.get_meta("kind"))
@@ -1278,14 +1368,14 @@ func _publish_status(transit_status: Dictionary = {}) -> void:
 			var exhibit := _zoo_exhibit()
 			if not exhibit.is_empty(): prompt = "F to read about the "+String(exhibit.name)
 	if transit_status.is_empty() and is_instance_valid(transit_service): transit_status=transit_service.status()
-	if mode==0 and not inside_resort and vehicle.is_empty() and not String(transit_status.get("elevator_prompt","")).is_empty(): prompt=String(transit_status.elevator_prompt)
+	if mode==0 and not inside_resort and stadium.is_empty() and vehicle.is_empty() and not String(transit_status.get("elevator_prompt","")).is_empty(): prompt=String(transit_status.elevator_prompt)
 	var status := {"vehicle":str(occupied.get("kind")) if occupied == selected_vehicle or occupied is ExploreCar else "","mode":mode,"speed":occupied.velocity.length(),"altitude":float(occupied.altitude()) if mode == 2 else 0.0,"prompt":prompt,"message":_message}
 	if is_instance_valid(resort_service):
 		status["resort"] = resort_service.status()
 		if not _casino_table.is_empty(): status["table_camera"] = casino_table_pose(_casino_table)
 	if mod_service != null:
 		var entry := mod_service.api.interactions.nearby(mod_service.queries.player)
-		if mode == 0 and not inside_resort and resort_door.is_empty() and String(transit_status.get("elevator_prompt","")).is_empty() and MarinaAccess.nearby(view.city,pedestrian.global_position).is_empty() and not entry.is_empty(): status["prompt"] = "F to "+String(entry.label)
+		if mode == 0 and not inside_resort and resort_door.is_empty() and stadium.is_empty() and String(transit_status.get("elevator_prompt","")).is_empty() and MarinaAccess.nearby(view.city,pedestrian.global_position).is_empty() and not entry.is_empty(): status["prompt"] = "F to "+String(entry.label)
 		status["objectives"] = mod_service.api.objectives.journal()
 	hud.set_status(status)
 	if is_instance_valid(transit_service):
@@ -1501,10 +1591,7 @@ func _occupy(actor: CharacterBody3D) -> void:
 	pedestrian.collision_mask = 0
 	occupied = actor
 	mode = _actor_mode(actor)
-	_held.clear()
-	_edges.clear()
-	_arming = true
-	if _touch_enabled: cancel_touch_input()
+	_reset_recovered_input()
 	_message = ""
 	camera_rig.configure_target(occupied,mode)
 	_publish_status()

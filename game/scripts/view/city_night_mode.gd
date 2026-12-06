@@ -15,6 +15,7 @@ const Globals := preload("res://scripts/view/city_night_globals.gd")
 const Signatures := preload("res://scripts/view/casino_night_signatures.gd")
 const SpheroidShow := preload("res://scripts/view/spheroid_night_show.gd")
 const DriveInShow := preload("res://scripts/view/drive_in_night_show.gd")
+const StadiumFloodlights := preload("res://scripts/view/stadium_floodlights_3d.gd")
 const NightBudget := preload("res://scripts/view/night_frame_budget.gd")
 
 const FADE_SECONDS := 1.5
@@ -81,6 +82,7 @@ var casinos: CityCasinoLights3D
 var spheroid: Node3D
 ## Films and parked cars at drive-in theaters while it is night.
 var drive_ins: DriveInNightShow
+var _stadium_floodlights: StadiumFloodlights
 var _casinos_dirty := false
 var _dusk: NightBudget
 var _incomplete_dusk := false
@@ -111,7 +113,7 @@ static func _note_lit(id: int, on: bool) -> void:
 func bind(view: Node) -> void:
 	_view = view
 	Globals.ensure()
-	if view.has_signal("geometry_rebuilt"): view.geometry_rebuilt.connect(func(_revision: int) -> void: _mark_casinos())
+	if view.has_signal("geometry_rebuilt"): view.geometry_rebuilt.connect(_on_geometry_rebuilt)
 
 ## Turn night on or off. `instant` skips the dusk/dawn fade.
 func set_enabled(on: bool, instant: bool = false) -> void:
@@ -227,6 +229,10 @@ func _set_amount(value: float, staged: bool = false) -> void:
 	if not staged: _prepare_pending()
 	Globals.set_night(amount)
 	_apply_environment()
+	if entering: _refresh_stadiums()
+	if is_instance_valid(_stadium_floodlights):
+		if amount > 0.0: _stadium_floodlights.set_amount(amount)
+		else: _stadium_floodlights.clear()
 	for record: Dictionary in _prepared.values(): _apply_material(record)
 	if entering and not staged: _rebuild_effects()
 	if amount == 0.0:
@@ -252,6 +258,27 @@ func _ensure_casinos() -> CityCasinoLights3D:
 		var world := _world()
 		if world != null: world.add_child(casinos)
 	return casinos
+
+func _on_geometry_rebuilt(_revision: int) -> void:
+	_mark_casinos()
+	if amount > 0.0: _refresh_stadiums()
+
+
+func _refresh_stadiums() -> void:
+	if not is_instance_valid(_view) or not ("buildings" in _view): return
+	var buildings := _view.buildings as CityBuildings3D
+	if not is_instance_valid(buildings): return
+	if not is_instance_valid(_stadium_floodlights):
+		if buildings.stadium_lots.is_empty(): return
+		_stadium_floodlights = StadiumFloodlights.new()
+		_stadium_floodlights.name = "StadiumFloodlights"
+		buildings.visibility_changed.connect(func() -> void:
+			if is_instance_valid(_stadium_floodlights): _stadium_floodlights.visible = buildings.visible)
+		_world().add_child(_stadium_floodlights)
+	_stadium_floodlights.visible = buildings.visible
+	_stadium_floodlights.refresh(buildings.stadium_lots, buildings.global_transform)
+	_stadium_floodlights.set_amount(amount)
+
 
 func _mark_casinos() -> void:
 	if amount <= 0.0: return
