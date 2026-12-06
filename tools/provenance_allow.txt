@@ -31,7 +31,7 @@ game/tests/test_real_world_transport.gd:307
 game/tests/test_street_naming_registry.gd:135
 # A Unicode bell-character escape used to test save-name control-character
 # stripping.
-game/tests/test_file_flow_usability.gd:69
+game/tests/test_file_flow_usability.gd:71
 
 # The scanner regression test contains intentional forbidden-token fixtures.
 tools/tests/test_check_provenance.py
