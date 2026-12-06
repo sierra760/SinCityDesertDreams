@@ -456,6 +456,82 @@ func test_pose_reaches_the_build_map() -> void:
 	marker.free()
 
 
+func test_concurrent_mission_writes_and_last_packet_on_leave() -> void:
+	_start_host()
+	link.mod_progress.commit("pack", 1, "1", {"counter": 1, "shared": 1})
+	link.mod_progress.commit("reset_me", 1, "1", {"started": true})
+	check_eq(client.join("127.0.0.1", port, link.pairing_code), OK)
+	if not _pump(func() -> bool: return not received.is_empty()):
+		check(false, "initial city arrives")
+		return
+	var remote := ExploreModProgress.new()
+	check(bool(remote.restore(received[0].explore_mods).ok))
+	link.mod_progress.commit("other", 1, "1", {"earned": true})
+	link.mod_progress.commit("pack", 1, "1", {"host": true, "shared": 2})
+	link.mod_progress.reset("reset_me")
+	remote.commit("reset_me", 1, "1", {"done": true})
+	remote.commit("pack", 1, "1", {"counter": 2, "shared": 3})
+	client.send_mod_progress(remote.snapshot())
+	check(_pump(func() -> bool: return link.mod_progress.get_state("pack", 1).data.counter == 2))
+	check_eq(link.mod_progress.get_state("pack", 1).data, {"counter": 2, "shared": 2, "host": true}, "independent keys merge and the Build player's conflicting value wins")
+	check_eq(link.mod_progress.get_state("other", 1).data, {"earned": true}, "another pack survives")
+	check(link.mod_progress.get_state("reset_me", 1).data.is_empty(), "a Build reset stays reset")
+	# Enough incompressible data to require more than the first ENet flight.
+	var pages := {}
+	for i in 8:
+		var chunks: Array[String] = []
+		for j in 160: chunks.append(("%d/%d" % [i, j]).sha256_text())
+		pages["page%d" % i] = chunks
+	for key: String in pages: remote.commit(key, 1, "1", {"chunks": pages[key]})
+	client.send_mod_progress(remote.snapshot())
+	client.leave()
+	check(_pump(func() -> bool: return not link.has_headset()), "host saw the ordered goodbye")
+	check(link.mod_progress.get_state("page7", 1).data.get("chunks", []) == pages.page7, "final fragmented update completes before leaving")
+
+
+func test_largest_numeric_progress_fits_link_on_leave() -> void:
+	if not _join(): return
+	var progress := ExploreModProgress.new()
+	var numbers: Array[int] = []
+	numbers.resize(1024)
+	numbers.fill(1)
+	var pages := {"exact_integer": 9007199254740993}
+	for i in 24: pages[str(i)] = numbers
+	for i in 8: check(bool(progress.commit("pack%d" % i, 1, "1", pages).ok))
+	var snapshot := progress.snapshot()
+	check(var_to_bytes(snapshot).size() > 1024 * 1024)
+	client.send_mod_progress(snapshot)
+	client.leave()
+	check(_pump(func() -> bool: return not link.has_headset()))
+	check(link.mod_progress.snapshot() == snapshot, "every value survives graceful disconnect at a legal snapshot size")
+
+
+func test_stop_hosting_accepts_the_headsets_final_mission_progress() -> void:
+	if not _join(): return
+	var progress := ExploreModProgress.new()
+	progress.commit("delivery", 1, "1", {"delivered": true})
+	client.send_mod_progress(progress.snapshot())
+	client.host_stopping.connect(func() -> void:
+		progress.commit("delivery", 1, "1", {"on_stop": true})
+		client.send_mod_progress(progress.snapshot()))
+	link.stop()
+	check(_pump(func() -> bool: return not link.is_hosting() and not client.is_joined()), "both ends finish closing")
+	check_eq(link.mod_progress.get_state("delivery", 1).data, {"delivered": true, "on_stop": true})
+
+
+func test_city_replacement_rejects_progress_still_in_flight_while_stopping() -> void:
+	if not _join(): return
+	var progress := ExploreModProgress.new()
+	progress.commit("old_city", 1, "1", {"done": true})
+	client.send_mod_progress(progress.snapshot())
+	link.stop()
+	link.city_closing()
+	host_sim.city = City.new()
+	link.mod_progress.restore({})
+	check(_pump(func() -> bool: return not link.is_hosting()))
+	check(link.mod_progress.snapshot().is_empty(), "the replacement city never receives the old headset's writes")
+
+
 func test_mission_progress_is_kept_on_the_host() -> void:
 	if not _join(): return
 	var progress := ExploreModProgress.new()

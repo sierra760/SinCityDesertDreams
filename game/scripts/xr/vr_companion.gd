@@ -28,7 +28,6 @@ const READER_SCRIPT := "res://scripts/link/qr_code_reader.gd"
 const DECODE_INTERVAL_MSEC := 220
 const RENDER_PROFILE_SCRIPT := "res://scripts/xr/vr_render_profile.gd"
 const CASINO_MESSAGE := "Casino tables are coming to VR soon. Enjoy the floor for now!"
-const PROGRESS_CHECK_SECONDS := 1.0
 ## Launch shortcuts (PC VR desktop shortcuts, automation): join this Build
 ## device with this pairing code as soon as the lobby opens.
 const ARG_JOIN := "--vr-join="
@@ -53,8 +52,8 @@ var state := State.LOBBY
 var start_center := Vector3.INF
 var _render_profile: GDScript
 var _profile_applied := false
-var _progress_age := 0.0
 var _last_progress: Dictionary = {}
+var _progress_queued := false
 var _starting := false
 ## The command line read at start; tests may replace it before start().
 var launch_arguments: PackedStringArray = OS.get_cmdline_user_args()
@@ -256,6 +255,8 @@ func _bind_exploration() -> void:
 	exploration.input_blocked = explore_input_blocked
 	exploration.active_changed.connect(_on_explore_active)
 	host.explore_switch.left.connect(_on_explore_left)
+	# Coalesce mission callbacks in one frame. Leaving also flushes synchronously.
+	host.mod_progress.changed.connect(_queue_progress)
 	host.explore_hud.recenter_requested.connect(func() -> void: rig.recenter(host.exploration))
 	xr.focus_changed.connect(_on_focus_changed)
 	# Headset focus replaces window focus for pausing Explore.
@@ -272,6 +273,7 @@ func _connect_client() -> void:
 	client.connect("start_requested", _on_start_requested)
 	client.connect("pause_changed", _on_pause_changed)
 	client.connect("disconnected", _on_disconnected)
+	client.connect("host_stopping", _finish_link_progress)
 	if client.has_signal("approval_pending"): client.connect("approval_pending", _on_approval_pending)
 	if client.has_signal("approval_denied"): client.connect("approval_denied", _on_approval_denied)
 	if client.has_signal("casino_refused"): client.connect("casino_refused", _on_casino_refused)
@@ -537,8 +539,19 @@ func join(address: String, port: int, code: String) -> void:
 	menu.set_status("Connecting to %s…" % address)
 
 
-func disconnect_from_host(reason: String) -> void:
+func _finish_link_progress() -> void:
+	# Stopping missions can itself commit their final progress.
+	if host.is_exploring(): host.explore_switch.leave()
+	_flush_progress()
+
+
+func _leave_link() -> void:
+	_finish_link_progress()
 	if client != null: client.call("leave")
+
+
+func disconnect_from_host(reason: String) -> void:
+	_leave_link()
 	_on_disconnected(reason)
 
 
@@ -554,7 +567,7 @@ func apply_settings(values: Dictionary) -> void:
 
 
 func quit() -> void:
-	if client != null: client.call("leave")
+	_leave_link()
 	host.files.request_city_action(&"quit")
 
 
@@ -774,7 +787,6 @@ func _on_explore_active(on: bool) -> void:
 	if is_instance_valid(exploration.occupied):
 		var b := exploration.occupied.global_basis
 		rig.reset_view(atan2(b.z.x, b.z.z))
-	_progress_age = 0.0
 	# The Build device holds its clock (if asked to) once Explore really starts.
 	if client != null: client.call("report_explore_entered")
 	var at: Vector3 = exploration.occupied.global_position if is_instance_valid(exploration.occupied) else Vector3.INF
@@ -786,6 +798,7 @@ func _on_explore_left(message: String) -> void:
 	_restore_render_profile()
 	host.city_view_3d.container.visible = true
 	if state != State.EXPLORING: return
+	_flush_progress()
 	_set_state(State.READY)
 	if client != null: client.call("report_explore_left", message)
 	_report("left", {"message": message})
@@ -829,18 +842,26 @@ func _explorer_indoors() -> bool:
 	return is_instance_valid(resorts) and bool(resorts.call("is_inside"))
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if state != State.EXPLORING or client == null: return
 	var actor := host.exploration.occupied
 	if is_instance_valid(actor) and actor.is_inside_tree():
 		client.call("send_pose", actor.global_position, actor.global_rotation.y, host.exploration.mode)
-	_progress_age += delta
-	if _progress_age >= PROGRESS_CHECK_SECONDS:
-		_progress_age = 0.0
-		var progress := host.mod_progress.snapshot()
-		if progress != _last_progress:
-			_last_progress = progress
-			client.call("send_mod_progress", progress)
+
+
+func _queue_progress() -> void:
+	if _progress_queued: return
+	_progress_queued = true
+	_flush_progress.call_deferred()
+
+
+func _flush_progress() -> void:
+	_progress_queued = false
+	if state not in [State.EXPLORING, State.READY] or not is_instance_valid(client): return
+	var progress := host.mod_progress.snapshot()
+	if progress == _last_progress: return
+	_last_progress = progress
+	client.call("send_mod_progress", progress)
 
 
 # ── Desktop test mode ────────────────────────────────────────────────────
