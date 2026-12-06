@@ -409,3 +409,18 @@ func test_contending_new_densities_each_get_a_preparation_turn() -> void:
 	check(formed.has(Zones.AGR_HIGH),"high density gets one of the two bounded preparation turns")
 	check_gt(f.city.agricultural_parcels.record(1).members.size(),1)
 	f.ctx.systems.clear()
+
+
+func test_narrow_fields_keep_whole_tiles_inside_maximum_span() -> void:
+	for direction: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+		var city := flat_city()
+		var start := Vector2i(15, 25)
+		var members := PackedInt32Array()
+		for i in 40: members.append(AgriculturalParcels.cell(start + i * direction))
+		F.zone(city, members)
+		var grow := AgriculturalParcelGrowth.new()
+		var shape := grow.candidate(city, start, &"grain", 60, SimRng.new(12345))
+		check(shape.ok)
+		check_eq(shape.members.size(), AgriculturalParcelParams.MAX_SPAN)
+		var record := F.record(1, shape.members, &"grain")
+		check_eq(city.agricultural_parcels.put(city, record), OK)
