@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## A composed title lockup, framed desert illustration and aligned city actions.
+## Title identity, bundled-city views and the actions for starting a session.
 class_name TitleScreen
 extends Control
 
 const BRAND_LOGO := preload("res://assets/ui/desert-dreams-logo.png")
 const TitleSayings := preload("res://scripts/ui/title_sayings.gd")
+const SHOWCASE_HOLD_SECONDS := 10.0
+const SHOWCASE_FADE_SECONDS := 1.5
 
 signal new_city_requested
 signal load_requested
@@ -46,8 +48,13 @@ var _actions: VBoxContainer
 var _small_brand: Label
 var _logo: TextureRect
 var _eyebrow: Label
-var _guide: Label
 var _artwork: TextureRect
+var _outgoing_artwork: TextureRect
+var _showcase_timer: Timer
+var _showcase_fade: Tween
+var _showcase_city: Label
+var _showcase_mode: Label
+var _view_index := 0
 var _bounds := Rect2()
 var _reveal_pending := false
 
@@ -61,6 +68,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	_reflow()
+	_poster.visibility_changed.connect(_sync_showcase_playback)
+	_sync_showcase_playback()
 
 func set_mayor_name(value: String) -> void:
 	var mayor := ViewPreferences.clean_mayor_name(value)
@@ -112,25 +121,121 @@ func _build() -> void:
 	_body.add_theme_constant_override("separation", 32)
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.add_child(_body)
+	_build_showcase()
+	_build_actions()
+	_build_credits()
+
+func _build_showcase() -> void:
 	_poster = PanelContainer.new()
 	_poster.name = "Postcard"
 	_poster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_poster.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var mat := StyleBoxFlat.new()
-	mat.bg_color = UITheme.PANEL_FACE
+	mat.bg_color = UITheme.BUTTON_FACE
 	mat.border_color = UITheme.DIVIDER
 	mat.set_border_width_all(1)
 	_poster.add_theme_stylebox_override("panel", mat)
 	_body.add_child(_poster)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 0)
+	_poster.add_child(layout)
 	_artwork = TextureRect.new()
 	_artwork.name = "DesertSkyline"
-	_artwork.texture = preload("res://assets/ui/oro-canyon-splash.png")
 	_artwork.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	# Fill every frame shape, cropping the centered image without distortion.
 	_artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_poster.add_child(_artwork)
+	_artwork.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(_artwork)
+	# Keep the outgoing image above the incoming one in the same crop.
+	_outgoing_artwork = _artwork.duplicate() as TextureRect
+	_outgoing_artwork.name = "OutgoingCityView"
+	_outgoing_artwork.hide()
+	_artwork.add_child(_outgoing_artwork)
+	_outgoing_artwork.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_showcase_timer = Timer.new()
+	_showcase_timer.name = "ShowcaseTimer"
+	_showcase_timer.one_shot = true
+	_showcase_timer.timeout.connect(_advance_showcase)
+	add_child(_showcase_timer)
+	var caption_margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		caption_margin.add_theme_constant_override("margin_" + side, 6 if side in ["top", "bottom"] else 10)
+	layout.add_child(caption_margin)
+	var caption := HBoxContainer.new()
+	caption.add_theme_constant_override("separation", 4)
+	caption_margin.add_child(caption)
+	var labels := VBoxContainer.new()
+	labels.add_theme_constant_override("separation", 0)
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	caption.add_child(labels)
+	_showcase_city = UIFactory.make_heading("", UITheme.FONT_BODY)
+	_showcase_city.name = "ShowcaseCity"
+	_showcase_city.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	labels.add_child(_showcase_city)
+	_showcase_mode = UIFactory.make_label("", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
+	_showcase_mode.name = "ShowcaseMode"
+	labels.add_child(_showcase_mode)
+	var previous := _button(caption, "←", _browse_showcase.bind(-1))
+	var next := _button(caption, "→", _browse_showcase.bind(1))
+	previous.name = "PreviousCityView"
+	next.name = "NextCityView"
+	previous.tooltip_text = "Previous city view"
+	next.tooltip_text = "Next city view"
+	for button: Button in [previous, next]:
+		button.accessibility_name = button.tooltip_text
+		button.size_flags_horizontal = Control.SIZE_FILL
+	_show_view(0)
+
+func _browse_showcase(direction: int) -> void:
+	_clear_showcase_fade()
+	_show_view(_view_index + direction)
+	_sync_showcase_playback()
+
+func _sync_showcase_playback() -> void:
+	if _poster.is_visible_in_tree():
+		_showcase_timer.start(SHOWCASE_HOLD_SECONDS)
+	else:
+		_showcase_timer.stop()
+		_clear_showcase_fade()
+
+func _advance_showcase() -> void:
+	if not _poster.is_visible_in_tree(): return
+	if shortcuts_blocked.is_valid() and bool(shortcuts_blocked.call()):
+		_sync_showcase_playback()
+		return
+	_outgoing_artwork.texture = _artwork.texture
+	_outgoing_artwork.self_modulate.a = 1.0
+	_outgoing_artwork.show()
+	_show_view(_view_index + 1)
+	_showcase_fade = create_tween()
+	_showcase_fade.tween_property(_outgoing_artwork, "self_modulate:a", 0.0, SHOWCASE_FADE_SECONDS) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_showcase_fade.finished.connect(_finish_showcase_fade)
+
+func _finish_showcase_fade() -> void:
+	_showcase_fade = null
+	_clear_showcase_fade()
+	_sync_showcase_playback()
+
+func _clear_showcase_fade() -> void:
+	if _showcase_fade != null:
+		_showcase_fade.kill()
+		_showcase_fade = null
+	_outgoing_artwork.hide()
+	_outgoing_artwork.texture = null
+
+func _show_view(index: int) -> void:
+	_view_index = posmod(index, CityPreviewArt.VIEWS.size())
+	var view: Dictionary = CityPreviewArt.VIEWS[_view_index]
+	var mode := "Build" if view.mode == CityPreviewArt.Mode.BUILD else "Explore"
+	_showcase_city.text = view.city
+	_showcase_mode.text = "%s · %s" % [mode, view.light]
+	_artwork.texture = CityPreviewArt.texture(_view_index)
+	_artwork.accessibility_name = "%s, %s" % [_showcase_city.text, _showcase_mode.text]
+
+func _build_actions() -> void:
 	_actions_scroll = ScrollContainer.new()
 	_actions_scroll.name = "CityActions"
 	_actions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -142,7 +247,7 @@ func _build() -> void:
 	_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_actions.add_theme_constant_override("separation", 12)
 	_actions_scroll.add_child(_actions)
-	_small_brand = UIFactory.make_label("SIN CITY · DESERT DREAMS", UITheme.FONT_SMALL, UITheme.HEADER)
+	_small_brand = UIFactory.make_heading("SIN CITY · DESERT DREAMS", UITheme.FONT_SMALL)
 	_small_brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_small_brand.hide()
 	_actions.add_child(_small_brand)
@@ -160,13 +265,12 @@ func _build() -> void:
 	_preferences = BoxContainer.new()
 	_preferences.add_theme_constant_override("separation", 8)
 	_actions.add_child(_preferences)
-	settings_button = _button(_preferences, "Settings", func() -> void: settings_requested.emit())
-	help_button = _button(_preferences, "Help", func() -> void: help_requested.emit())
+	settings_button = _quiet_button(_preferences, "Settings", func() -> void: settings_requested.emit())
+	help_button = _quiet_button(_preferences, "Help", func() -> void: help_requested.emit())
 	help_button.tooltip_text = "Playing the Game: controls and how to start a city"
-	quit_button = _button(_preferences, "Quit", func() -> void: quit_requested.emit())
-	_guide = UIFactory.make_label("Shape the skyline.\nExplore the streets.", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
-	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_actions.add_child(_guide)
+	quit_button = _quiet_button(_preferences, "Quit", func() -> void: quit_requested.emit())
+
+func _build_credits() -> void:
 	var footer := HBoxContainer.new()
 	footer.name = "Credits"
 	footer.add_theme_constant_override("separation", 12)
@@ -187,10 +291,10 @@ func _build() -> void:
 	_legal_actions.add_theme_constant_override("separation", 8)
 	_legal_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer.add_child(_legal_actions)
-	privacy_button = _button(_legal_actions, "Privacy", func() -> void: privacy_requested.emit())
+	privacy_button = _quiet_button(_legal_actions, "Privacy", func() -> void: privacy_requested.emit())
 	privacy_button.size_flags_horizontal = Control.SIZE_FILL
 	privacy_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	license_button = _button(_legal_actions, "License", func() -> void: license_requested.emit())
+	license_button = _quiet_button(_legal_actions, "License", func() -> void: license_requested.emit())
 	license_button.size_flags_horizontal = Control.SIZE_FILL
 	license_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
@@ -199,6 +303,13 @@ func _button(parent: Control, text: String, handler: Callable, primary := false)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(handler)
 	parent.add_child(button)
+	return button
+
+func _quiet_button(parent: Control, text: String, handler: Callable) -> Button:
+	var button := _button(parent, text, handler)
+	button.theme_type_variation = "QuietButton"
+	button.remove_theme_stylebox_override("normal")
+	button.remove_theme_color_override("font_color")
 	return button
 
 ## Main supplies the same safe/keyboard rectangle as the other UI.
@@ -210,17 +321,18 @@ func _reflow() -> void:
 	if not is_inside_tree(): return
 	var available := _bounds if _bounds.has_area() else Rect2(Vector2.ZERO, size)
 	var compact := available.size.x < 900 or available.size.y < 620
-	var portrait := available.size.x < 760 and available.size.y >= 700
-	var actions_only := available.size.x < 620 or available.size.y < 300
+	var portrait := available.size.x >= 340 and available.size.x < 850 \
+		and available.size.y >= 580 and available.size.y > available.size.x
+	var actions_only := (available.size.x < 620 and not portrait) or available.size.y < 300
 	var short := available.size.y < 300
 	var edge := 16.0 if compact else 24.0
-	var wanted := Vector2(minf(1040, available.size.x - edge * 2), minf(800 if portrait else 640, available.size.y - edge * 2))
+	var wanted := Vector2(minf(1120, available.size.x - edge * 2), minf(820 if portrait else 720, available.size.y - edge * 2))
 	var padding := 16 if compact else 32
 	for side in ["left", "right", "top", "bottom"]:
 		_content_margin.add_theme_constant_override("margin_" + side, padding)
 	# Establish wrapped credit widths before the panel's minimum height is
 	# measured. A fresh label's zero width otherwise counts every letter.
-	_legal_actions.vertical = wanted.x < 400
+	_legal_actions.vertical = wanted.x < 300
 	var credit_width := maxf(1.0,wanted.x-float(padding)*2.0-_legal_actions.get_combined_minimum_size().x-12.0)
 	developer_credit.size.x = credit_width
 	copyright_credit.size.x = credit_width
@@ -228,14 +340,13 @@ func _reflow() -> void:
 	subtitle.visible = not compact
 	_small_brand.visible = short
 	_eyebrow.visible = not short and not (compact and available.size.y < 420 and not actions_only)
-	_guide.visible = not compact and available.size.y >= 700
 	# Size the complete sign as one image; its lettering never stretches or
 	# crops. Short screens retain the compact text identity in the actions.
 	var identity_width := wanted.x - float(padding) * 2.0
 	if subtitle.visible:
 		identity_width -= subtitle.get_combined_minimum_size().x + 24.0
 	var logo_ratio := BRAND_LOGO.get_size().aspect()
-	var preferred_height := 96.0 if compact else 156.0
+	var preferred_height := 96.0 if compact else 144.0
 	if actions_only and available.size.y >= 500:
 		preferred_height = 156.0
 	_logo.custom_minimum_size.y = minf(preferred_height, identity_width / logo_ratio)
@@ -243,18 +354,17 @@ func _reflow() -> void:
 	_body.vertical = portrait and not actions_only
 	_body.add_theme_constant_override("separation", 16 if compact else 32)
 	_poster.visible = not actions_only
-	_poster.custom_minimum_size = Vector2(0, (wanted.x - padding * 2) * 2.0 / 3.0) if _body.vertical else Vector2.ZERO
-	_actions_scroll.custom_minimum_size.x = 0 if actions_only or _body.vertical else (320 if compact else 288)
+	_poster.custom_minimum_size = Vector2(0, (wanted.x - padding * 2) * 2.0 / 3.0 + 58) if _body.vertical else Vector2.ZERO
+	_actions_scroll.custom_minimum_size.x = 0 if actions_only or _body.vertical else (240 if compact else 270)
 	_actions_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL if actions_only or _body.vertical else Control.SIZE_FILL
 	# A new wrapped greeting must have its column width before panel height is measured.
-	var greeting_column := wanted.x-float(padding)*2.0 if actions_only or _body.vertical else (320.0 if compact else 288.0)
+	var greeting_column := wanted.x-float(padding)*2.0 if actions_only or _body.vertical else _actions_scroll.custom_minimum_size.x
 	_eyebrow.size.x = maxf(1.0,greeting_column-16.0) # Reserve the vertical scrollbar before container layout.
 	_actions.custom_minimum_size.x = 0
 	_actions.add_theme_constant_override("separation", 8)
 	_city_actions.vertical = (not compact and not portrait) or actions_only
-	_preferences.vertical = not compact or portrait or actions_only
 	for button: Button in [new_button, load_button, import_button, settings_button, help_button, quit_button]:
-		button.custom_minimum_size = Vector2(0, 44 if compact else (56 if button == new_button else 48))
+		button.custom_minimum_size = Vector2(44, 44 if compact else (54 if button == new_button else 44))
 		button.add_theme_font_size_override("font_size", 16 if compact else 18)
 	if not _city_actions.vertical:
 		var shared_width := maxf(load_button.get_minimum_size().x, import_button.get_minimum_size().x)
@@ -265,7 +375,7 @@ func _reflow() -> void:
 		# has the room, the panel grows past its preferred height so every
 		# action, the greeting and the credits are in view at once. On a
 		# short screen the layout tightens step by step before it may scroll:
-		# shorter buttons with the preferences in a row, then no greeting,
+		# shorter buttons, then no greeting,
 		# then no subtitle, then narrower padding.
 		var room := available.size.y - edge * 2
 		for tighten in 5:
@@ -279,7 +389,6 @@ func _reflow() -> void:
 					for button: Button in [new_button, load_button, import_button, settings_button, help_button, quit_button]:
 						button.custom_minimum_size.y = 44
 					_actions.add_theme_constant_override("separation", 6)
-					_preferences.vertical = false
 				1: _eyebrow.visible = false
 				2: subtitle.visible = false
 				3:

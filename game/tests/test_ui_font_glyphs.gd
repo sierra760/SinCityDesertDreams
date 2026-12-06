@@ -3,7 +3,7 @@
 # See LICENSE and LICENSING.md in the repository root.
 
 ## Every character the interface writes is drawn by a bundled font. Browsers
-## give Godot no system font fallback, so a glyph BioRhyme lacks (an arrow, a
+## give Godot no system font fallback, so a glyph a UI font lacks (an arrow, a
 ## disclosure triangle) showed as an empty box on Web.
 extends "res://tests/test_case.gd"
 
@@ -44,20 +44,18 @@ static func _ui_characters() -> Dictionary:
 	return found
 
 
-func test_the_display_font_falls_back_to_a_bundled_font() -> void:
+func test_ui_fonts_fall_back_to_a_bundled_font() -> void:
 	UITheme.control_theme()
-	# Read through a variable: a property of the constant itself is folded
-	# when the script compiles and would not show the fallback set since.
-	var font: Font = UITheme.DISPLAY_FONT
-	check(font.fallbacks.has(UITheme.FALLBACK_FONT), "BioRhyme has a bundled fallback")
 	UITheme.ensure_font_fallbacks()
-	check_eq(font.fallbacks.count(UITheme.FALLBACK_FONT), 1, "the fallback is added once")
+	for font: Font in [UITheme.DISPLAY_FONT, UITheme.BODY_FONT, UITheme.EMPHASIS_FONT]:
+		check_eq(font.fallbacks.count(UITheme.FALLBACK_FONT), 1, "one bundled fallback for " + font.get_font_name())
 
 
 func test_every_interface_character_has_a_glyph() -> void:
 	UITheme.control_theme()
 	var characters := _ui_characters()
 	check(characters.size() > 5, "fixture: the scan found interface text")
-	var font: Font = UITheme.DISPLAY_FONT
-	for code: int in characters:
-		check(_covered(font, code), "U+%04X (%s) in %s has a glyph" % [code, String.chr(code), characters[code]])
+	for font: Font in [UITheme.DISPLAY_FONT, UITheme.BODY_FONT, UITheme.EMPHASIS_FONT]:
+		for code: int in characters:
+			check(_covered(font, code), "%s draws U+%04X (%s) in %s" %
+				[font.get_font_name(), code, String.chr(code), characters[code]])

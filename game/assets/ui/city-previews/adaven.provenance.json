@@ -1,0 +1,38 @@
+{
+  "title": "Adaven, Explore \u00b7 Night",
+  "created_date": "2026-12-05",
+  "city": "assets/cities/Adaven.sc2d",
+  "city_sha256": "a5cc20fe42354083e41f0e5d5f430c69000aaa44e601d9fa2a5ce95aa02d6166",
+  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "capture": {
+    "ambient_traffic": false,
+    "engine": "Godot 4.8 RC 2",
+    "renderer": "Mobile / Metal",
+    "width": 1800,
+    "height": 1200,
+    "mode": "Explore",
+    "lighting": "Night",
+    "tile_grid": false,
+    "eye": [
+      85.0,
+      9.2,
+      79.0
+    ],
+    "fov": 52.0,
+    "target": [
+      85.0,
+      10.5,
+      66.0
+    ]
+  },
+  "files": [
+    {
+      "file": "adaven.webp",
+      "bytes": 175934,
+      "sha256": "1d146f757f68004ff7306c822cd7c5b3a289fe104273ee913d481dd89bf10549",
+      "width": 1440,
+      "height": 960
+    }
+  ],
+  "encoding": "Lanczos downscale and WebP encoding"
+}

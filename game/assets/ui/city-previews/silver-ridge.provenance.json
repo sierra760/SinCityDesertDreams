@@ -1,0 +1,38 @@
+{
+  "title": "Silver Ridge, Explore \u00b7 Day",
+  "created_date": "2026-12-05",
+  "city": "assets/cities/Silver Ridge.sc2d",
+  "city_sha256": "89c32055656c5d36c81b9d47e138aa1b89c7b3f05cb08ea90f54a1d5b3efe7be",
+  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "capture": {
+    "ambient_traffic": false,
+    "engine": "Godot 4.8 RC 2",
+    "renderer": "Mobile / Metal",
+    "width": 1800,
+    "height": 1200,
+    "mode": "Explore",
+    "lighting": "Day",
+    "tile_grid": false,
+    "eye": [
+      68.4,
+      15.0,
+      73.5
+    ],
+    "fov": 53.0,
+    "target": [
+      55.0,
+      12.0,
+      61.6
+    ]
+  },
+  "files": [
+    {
+      "file": "silver-ridge.webp",
+      "bytes": 259286,
+      "sha256": "11363046c3f6106ce9c487033516c67de52238f0da06bf7f667399fcf164e644",
+      "width": 1440,
+      "height": 960
+    }
+  ],
+  "encoding": "Lanczos downscale and WebP encoding"
+}

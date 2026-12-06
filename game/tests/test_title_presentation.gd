@@ -117,6 +117,104 @@ func test_brand_and_artwork_follow_a_clear_reading_order_and_grid() -> void:
 	check(art.end.x < title.new_button.get_global_rect().position.x,"artwork and action column remain separate")
 	title.free()
 
+func test_city_showcase_browses_bundled_captures_on_a_phone() -> void:
+	var title := TitleScreen.new()
+	root.size = Vector2i(390, 844)
+	root.add_child(title)
+	title.open()
+	title.apply_layout(Rect2(0, 0, 390, 844))
+	await settle()
+	var artwork := title.find_child("DesertSkyline", true, false) as TextureRect
+	var city := title.find_child("ShowcaseCity", true, false) as Label
+	var mode := title.find_child("ShowcaseMode", true, false) as Label
+	var next := title.find_child("NextCityView", true, false) as Button
+	var previous := title.find_child("PreviousCityView", true, false) as Button
+	check(title._poster.visible, "phone portrait has room for the city preview")
+	check(city != null and mode != null and next != null and previous != null, "preview has a caption and browsing controls")
+	if city != null and mode != null and next != null and previous != null:
+		var opening_image := artwork.texture
+		var opening_city := city.text
+		check_eq(mode.text, "Explore · Night")
+		next.grab_focus()
+		next.pressed.emit()
+		check(artwork.texture != opening_image and city.text != opening_city, "next view changes photo and city")
+		check_eq(mode.text, "Explore · Day")
+		previous.pressed.emit()
+		previous.pressed.emit()
+		check_eq(city.text, CityPreviewArt.VIEWS.back().city, "previous wraps from the first view")
+		next.pressed.emit()
+		check_eq(artwork.texture, opening_image, "next wraps back to the opening view")
+		var cities := {}
+		for view: Dictionary in CityPreviewArt.VIEWS:
+			check(artwork.texture != null and artwork.texture.resource_path == view.path, "the authored view loads")
+			cities[city.text] = true
+			next.pressed.emit()
+		check_eq(cities.size(), CityPreviewArt.VIEWS.size(), "each city appears once")
+		check(not cities.has("Grant Pass - Soledad"), "Grant Pass - Soledad stays out of the showcase")
+		check(next.has_focus() and next.size.x >= 44 and next.size.y >= 44, "browsing retains focus and touch target")
+		check(title._actions_scroll.get_global_rect().encloses(title.quit_button.get_global_rect()), "all main actions stay in view")
+		title.apply_layout(Rect2(16, 40, 340, 700))
+		for view: Dictionary in CityPreviewArt.VIEWS:
+			await settle()
+			check(title._poster.get_global_rect().encloses(next.get_global_rect()), "%s leaves room for the arrows" % view.city)
+			next.pressed.emit()
+	title.free()
+
+func test_showcase_crossfades_and_the_arrows_restart_the_hold() -> void:
+	root.size = Vector2i(1280, 800)
+	var title := TitleScreen.new()
+	root.add_child(title)
+	title.open()
+	await settle()
+	var timer := title.get_node_or_null("ShowcaseTimer") as Timer
+	var outgoing := title.find_child("OutgoingCityView", true, false) as TextureRect
+	check(timer != null and outgoing != null, "the showcase has a timer and a crossfade layer")
+	if timer != null and outgoing != null:
+		var first := title._artwork.texture
+		check(not timer.is_stopped(), "the visible title starts the timer")
+		timer.start(0.05)
+		await timer.timeout
+		check(title._artwork.texture != first and outgoing.texture == first, "the next photo appears under the old one")
+		await create_timer(0.25).timeout
+		check(outgoing.visible and outgoing.self_modulate.a > 0.0 and outgoing.self_modulate.a < 1.0,
+			"the old photo fades gradually")
+		var previous := title.find_child("PreviousCityView", true, false) as Button
+		previous.pressed.emit()
+		check_eq(title._artwork.texture, first, "Previous works while the automatic fade is running")
+		check(not outgoing.visible and outgoing.texture == null, "manual browsing clears the automatic fade")
+		check(timer.time_left > 9.0, "manual browsing gives the selected city a fresh hold")
+		timer.start(0.05)
+		await timer.timeout
+		await create_timer(1.7).timeout
+		check(not outgoing.visible and outgoing.texture == null, "the outgoing image is released after the fade")
+		check(timer.time_left > 9.0, "automatic playback holds after the transition finishes")
+	title.free()
+
+func test_showcase_pauses_when_hidden_or_covered() -> void:
+	root.size = Vector2i(1280, 800)
+	var title := TitleScreen.new()
+	root.add_child(title)
+	title.open()
+	await settle()
+	var timer := title.get_node_or_null("ShowcaseTimer") as Timer
+	check(timer != null, "the showcase has automatic playback")
+	if timer != null:
+		var first := title._artwork.texture
+		title.shortcuts_blocked = func() -> bool: return true
+		timer.start(0.05)
+		await timer.timeout
+		await process_frame
+		check_eq(title._artwork.texture, first, "a dialog takes priority over automatic playback")
+		title.close()
+		check(timer.is_stopped(), "closing the title stops playback")
+		title.open()
+		check(timer.time_left > 9.0, "returning to the main menu starts a new hold")
+		title.apply_layout(Rect2(0, 0, 320, 400))
+		check(timer.is_stopped(), "the action-only layout stops playback")
+		title.apply_layout(Rect2(0, 0, 1280, 800))
+		check(timer.time_left > 9.0, "restoring the showcase restarts playback")
+	title.free()
+
 func _command(code: Key) -> InputEventKey:
 	var key := InputEventKey.new()
 	key.keycode = code

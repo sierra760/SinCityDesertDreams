@@ -1,0 +1,38 @@
+{
+  "title": "Salton Shores, Explore \u00b7 Day",
+  "created_date": "2026-12-05",
+  "city": "assets/cities/Salton Shores.sc2d",
+  "city_sha256": "4e9d466ad6ee92e0736e21621211fe9dce044569027b587f71bf23cee5cac254",
+  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "capture": {
+    "ambient_traffic": false,
+    "engine": "Godot 4.8 RC 2",
+    "renderer": "Mobile / Metal",
+    "width": 1800,
+    "height": 1200,
+    "mode": "Explore",
+    "lighting": "Day",
+    "tile_grid": false,
+    "eye": [
+      65.4,
+      5.0,
+      92.5
+    ],
+    "fov": 52.0,
+    "target": [
+      55.0,
+      3.8,
+      96.8
+    ]
+  },
+  "files": [
+    {
+      "file": "salton-shores.webp",
+      "bytes": 180008,
+      "sha256": "ba779920c3302026e492a958f6c440bb2f6206e1f7f6aafadd028d4eaa035af6",
+      "width": 1440,
+      "height": 960
+    }
+  ],
+  "encoding": "Lanczos downscale and WebP encoding"
+}
