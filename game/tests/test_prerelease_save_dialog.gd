@@ -58,3 +58,33 @@ func test_picker_title_explains_the_requested_city_file() -> void:
 		picker.free()
 	host.free()
 	await process_frame
+
+func test_repeated_pasted_extensions_confirm_the_previewed_replacement() -> void:
+	var host: GameHost = load("res://scenes/main.tscn").instantiate()
+	host.preferences_path = "user://prerelease-save-name.cfg"
+	root.add_child(host)
+	host.begin_city(flat_city(12345), {}, 17, null)
+	var path := host.files.save_city_as("Mesa")
+	var original := FileAccess.get_sha256(path)
+	host.begin_city(flat_city(54321), {}, 71, null)
+	host.save_path = ""
+	for choice: StringName in [&"cancel", &"replace"]:
+		host.files.open_save_dialog()
+		host.save_dialog.name_edit.text = "Mesa.sc2d.SC2D"
+		host.save_dialog.name_edit.text_changed.emit(host.save_dialog.name_edit.text)
+		check_eq(host.save_dialog.filename_label.text, "File: Mesa.sc2d")
+		host.save_dialog.confirm()
+		await process_frame
+		check(host.notice_dialog.is_open())
+		check(host.notice_dialog.body_label.text.contains("Mesa.sc2d already exists"))
+		host.notice_dialog.dismiss(choice)
+		while host.loading_screen.visible: await process_frame
+		if choice == &"cancel":
+			check_eq(FileAccess.get_sha256(path), original)
+			check_eq(host.save_path, "")
+		else:
+			check_eq(host.save_path, path)
+			check_eq(SaveFormat.load(path).city.funds, 54321)
+	host.free()
+	DirAccess.remove_absolute(path)
+	await process_frame

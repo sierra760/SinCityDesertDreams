@@ -325,7 +325,7 @@ func _capture(_reason: StringName, force: bool) -> Error:
 	# One owned temporary file; store.stage validates and publishes immutable bytes.
 	var path := library._root.path_join(CAPTURE_PREFIX + CloudSaveTypes.uuid() + ".sc2d")
 	var editing := _host.stage == GameHost.Stage.EDITING
-	var error := SaveFormat.save(path, _host.sim.city, {} if editing else _host.sim.snapshot(), SaveFormat.STAGE_EDITING if editing else SaveFormat.STAGE_PLAY, _host.editing_params if editing else {}, _host.explore_progress_snapshot())
+	var error := SaveFormat.save(path, _host.sim.city, {} if editing else _host.sim.snapshot(), SaveFormat.STAGE_EDITING if editing else SaveFormat.STAGE_PLAY, _host.session.save_generator(), _host.explore_progress_snapshot())
 	if error == OK and library.stage(slot_id, path).is_empty(): error = ERR_CANT_CREATE
 	if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 	if error == OK:

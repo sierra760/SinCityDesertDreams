@@ -125,3 +125,25 @@ func test_saving_an_older_save_of_the_same_city_keeps_a_newer_recovery_copy() ->
 	check(result.ok)
 	if result.ok: check_eq((result.city as City).funds, newer_funds, "the recovery copy keeps its newer progress")
 	host.files.discard_recovery_copy()
+
+
+func test_load_city_recovers_an_interrupted_annual_backup() -> void:
+	check_eq(host.autosave(), OK)
+	var staging := BACKUP.get_base_dir().path_join(".sc2d-save-99999-1-0")
+	check_eq(DirAccess.make_dir_recursive_absolute(staging), OK)
+	var marker := FileAccess.open(staging.path_join("target"), FileAccess.WRITE)
+	marker.store_string(BACKUP.get_file())
+	marker.close()
+	var previous := staging.path_join("previous.sc2d")
+	check_eq(DirAccess.rename_absolute(BACKUP, previous), OK)
+	host.files.open_load_dialog()
+	var index := host.load_dialog.paths.find(BACKUP)
+	check(index >= 0, "Load City restores and lists the interrupted annual save")
+	if index >= 0:
+		host.load_dialog.select(index)
+		host.load_dialog.confirm()
+		while host.loading_screen.visible: await process_frame
+		check_eq(host.save_path, "", "opening the recovered backup asks for a new manual name")
+	else:
+		host.load_dialog.close()
+		SaveFormat.recover_interrupted_saves(BACKUP.get_base_dir())

@@ -10,11 +10,16 @@ var _host: GameHost
 var active := false
 var reload_path := ""
 var _paper: Control
+var _previous_names: Dictionary[String, bool] = {}
 
 func _init(host: GameHost) -> void:
 	_host = host
 
+func remember_previous_name(city_name: String) -> void:
+	_previous_names[city_name] = true
+
 func reset() -> void:
+	_previous_names.clear()
 	active = false
 	reload_path = ""
 	if is_instance_valid(_paper) and _paper.closed.is_connected(_on_paper_closed):
@@ -101,7 +106,11 @@ func latest_save() -> String:
 	for path in candidates:
 		if not FileAccess.file_exists(path): continue
 		var header := SaveFormat.read_header(path)
-		if header.get("name", "") != _host.sim.city.name or header.get("mayor", "") != _host.sim.city.mayor: continue
+		if header.is_empty() or header.get("mayor", "") != _host.sim.city.mayor: continue
+		if header.name != _host.sim.city.name:
+			# Only a known name of this tenure can match its manual file or backup.
+			if not _previous_names.has(header.name): continue
+			if path != _host.save_path and not CityFileFlow.is_managed_recovery_path(path): continue
 		if int(header.get("saved_at", -1)) <= saved_at: continue
 		var loaded := SaveFormat.load(path)
 		if not loaded.ok or loaded.stage != SaveFormat.STAGE_PLAY: continue

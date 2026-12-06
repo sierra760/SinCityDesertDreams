@@ -630,7 +630,7 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 		# If optional identity metadata cannot be invalidated, retain the old
 		# authenticated copy and put latest playable progress in a bounded file.
 		path = CityFileFlow.application_recovery_fallback_path()
-	_background_save_error = SaveFormat.save(path, sim.city, {}, SaveFormat.STAGE_EDITING, editing_params, explore_progress_snapshot()) if stage == Stage.EDITING else SaveFormat.save(path, sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, explore_progress_snapshot())
+	_background_save_error = SaveFormat.save(path, sim.city, {}, SaveFormat.STAGE_EDITING, session.save_generator(), explore_progress_snapshot()) if stage == Stage.EDITING else SaveFormat.save(path, sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, explore_progress_snapshot())
 	if _background_save_error == OK and is_instance_valid(files) and CityFileFlow.is_application_recovery_path(path):
 		files.note_recovery_copy(sim.city, path)
 	var cloud_error: Error = cloud_saves.capture_background(path if _background_save_error == OK else "") if cloud_saves != null else OK
