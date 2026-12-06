@@ -449,7 +449,8 @@ static func describe(city: City, sim: Simulation, at: Vector2i, underground_laye
 		# Underground, Demolish only digs up what is buried; the button says so.
 		# A station's or portal's own track goes with it, from the surface.
 		var portal := id >= Buildings.SUBWAY_PORTAL_FIRST and id <= Buildings.SUBWAY_PORTAL_LAST
-		out["_demolishable"] = under != Underground.NONE and under != Underground.STATION_LINK and not portal
+		var station_link := under == Underground.STATION_LINK and id == Buildings.SUBWAY_STATION
+		out["_demolishable"] = under != Underground.NONE and not station_link and not portal
 		if bool(out["_demolishable"]):
 			out["_removes_underground"] = underground_text(under)
 	else:

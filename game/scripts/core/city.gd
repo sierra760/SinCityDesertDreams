@@ -431,17 +431,21 @@ func clear_footprint(x: int, y: int) -> Rect2i:
 		var selected: PackedInt32Array = parcel.members if parcel.mode == &"legacy" else PackedInt32Array([y*WIDTH+x])
 		remove_agricultural_cells(selected)
 		return AgriculturalParcels.bounds(selected)
-	var a := anchor_of(x, y)
+	return clear_building_tiles(anchor_of(x, y), footprint_tiles(x, y))
+
+
+## Clear the exact cells of an ordinary building, including fragmented imported lots.
+func clear_building_tiles(anchor: Vector2i, tiles: Array[Vector2i]) -> Rect2i:
 	# Only the tiles the building really stands on are cleared; the returned
 	# rectangle bounds them, so a lone piece of a larger building is one tile.
-	var rect := Rect2i(x, y, 1, 1)
-	for t in footprint_tiles(x, y):
+	var rect := Rect2i(tiles[0], Vector2i.ONE)
+	for t in tiles:
 		rect = rect.merge(Rect2i(t, Vector2i.ONE))
 		imported_power_links.erase(t.y * WIDTH + t.x)
 		building.put(t.x, t.y, Buildings.NONE)
 		var zk := Zones.kind(zone.at(t.x, t.y))
 		zone.put(t.x, t.y, Zones.make(zk, Zones.ALL_CORNERS if zk != Zones.NONE else 0))
-	facilities.erase(a)
+	facilities.erase(anchor)
 	return rect
 
 

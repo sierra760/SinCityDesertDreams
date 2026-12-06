@@ -861,6 +861,7 @@ func _raise_cone(ctx: SimContext, vent: Vector2i) -> bool:
 	if not change.get("ok",false):
 		city.terrain=before.terrain;city.altitude=before.altitude;city.terrain_surface=before.terrain_surface
 		city.building=before.building;city.zone=before.zone;city.flags=before.flags
+		city.underground = before.underground
 		city.facilities=before.facilities;city.imported_power_links=before.imported_power_links
 		_fires=fires_before;_active=active_before
 		_utilities_stale = utilities_stale_before
@@ -1505,23 +1506,34 @@ func _wreck(ctx: SimContext, x: int, y: int, rubble: bool = true, reconcile: boo
 	var far_portal := city.close_tunnel(city.tunnel_cells(x, y))
 	# Only owned damage needs rollback: ordinary structures retain their old
 	# path. The store itself publishes nothing when validation fails.
-	var old_building := city.building.data
-	var old_flags := city.flags.data
-	var old_zone := city.zone.data
+	var old_building := city.building.data.duplicate() if owned and reconcile else PackedInt32Array()
+	var old_flags := city.flags.data.duplicate() if owned and reconcile else PackedByteArray()
+	var old_zone := city.zone.data.duplicate() if owned and reconcile else PackedByteArray()
 	var random_state := ctx.rng.state()
-	var rect := AgriculturalParcels.bounds(cells) if owned else city.clear_footprint(x,y)
-	var n := 0
-	for ty in range(rect.position.y,rect.end.y):
-		for tx in range(rect.position.x,rect.end.x):
-			if not city.in_bounds(tx,ty): continue
-			n += 1
-			if (city.flags.at(tx,ty) & SERVICE_BITS) != 0: _utilities_stale = true
-			city.set_flag(tx,ty,SERVICE_BITS,false)
-			if owned:
-				city.building.put(tx,ty,Buildings.NONE)
-				var kind := city.zone_kind_at(tx,ty)
-				city.zone.put(tx,ty,Zones.make(kind,Zones.ALL_CORNERS if kind != Zones.NONE else 0))
-			if rubble and not city.is_water(tx,ty): city.building.put(tx,ty,Buildings.RUBBLE_1+ctx.rng.below(4))
+	var rect := AgriculturalParcels.bounds(cells)
+	if not owned:
+		var tiles := city.footprint_tiles(x, y)
+		rect = city.clear_building_tiles(city.anchor_of(x, y), tiles)
+		if tiles.size() > 1:
+			cells.clear()
+			for tile in tiles:
+				cells.append(AgriculturalParcels.cell(tile))
+			# Preserve the existing row-major order of rubble variations.
+			cells.sort()
+	if id == Buildings.SUBWAY_STATION and city.underground.at(x, y) == Underground.STATION_LINK:
+		city.underground.put(x, y, Underground.NONE)
+	var n := cells.size()
+	var damaged_utilities := false
+	for index in cells:
+		var tile := AgriculturalParcels.tile(index)
+		if (city.flags.atv(tile) & SERVICE_BITS) != 0: damaged_utilities = true
+		city.set_flag(tile.x, tile.y, SERVICE_BITS, false)
+		if owned:
+			city.building.put(tile.x, tile.y, Buildings.NONE)
+			var kind := city.zone_kind_at(tile.x, tile.y)
+			city.zone.put(tile.x, tile.y, Zones.make(kind, Zones.ALL_CORNERS if kind != Zones.NONE else 0))
+		if rubble and not city.is_water(tile.x, tile.y):
+			city.building.put(tile.x, tile.y, Buildings.RUBBLE_1 + ctx.rng.below(4))
 	if owned and reconcile:
 		var change := _repair_agriculture(ctx,cells)
 		if not change.get("ok",false):
@@ -1531,9 +1543,9 @@ func _wreck(ctx: SimContext, x: int, y: int, rubble: bool = true, reconcile: boo
 		var dirty := AgriculturalParcels.change_bounds(change,city.agricultural_parcels)
 		if dirty.has_area(): rect=rect.merge(dirty)
 	# No disaster state or events publish until ownership repair succeeds.
-	var removed := AgriculturalParcels.bounds(cells) if owned else rect
-	for ty in range(removed.position.y,removed.end.y):
-		for tx in range(removed.position.x,removed.end.x): _fires.erase(Vector2i(tx,ty))
+	if damaged_utilities: _utilities_stale = true
+	for index in cells:
+		_fires.erase(AgriculturalParcels.tile(index))
 	if reconcile: ctx.events.mark_dirty(rect)
 	if not _active.is_empty(): _active["wrecked"] = int(_active["wrecked"])+n
 	if far_portal.x >= 0: n += _wreck(ctx, far_portal.x, far_portal.y, rubble, reconcile)
