@@ -458,7 +458,7 @@ func _present_state() -> void:
 		_call.text = "Your shot"
 		if match_state.cpu_shade != 0:
 			_call.text = "They’re leaning left" if match_state.cpu_shade < 0 else "They’re leaning right"
-		if _gamepad_hints: _instructions.text = "Aim with the stick. Hold A, then let go in gold."
+		if _gamepad_hints: _instructions.text = "Aim with the stick. Hold the bottom button, then let go in gold."
 		elif _touch_presentation: _instructions.text = "Hold Roll. Let go in the gold."
 		else: _instructions.text = "Aim with ← →. Hold Space, then let go in gold."
 		if match_state.overcharged:
@@ -469,7 +469,7 @@ func _present_state() -> void:
 		_instructions.text = GATE_POINTS
 	else:
 		_call.text = "Get set" if match_state.phase == Match.Phase.AIM else "Here it comes!"
-		if _gamepad_hints: _instructions.text = "Move with the stick or D-pad. Tap A to dive."
+		if _gamepad_hints: _instructions.text = "Move with the stick or D-pad. Tap the bottom button to dive."
 		elif _touch_presentation: _instructions.text = "Move left or right. Tap Dive as the ball gets close."
 		else: _instructions.text = "Move with ← → or A/D. Tap Space to dive."
 	if _compact_landscape and _layout.logical_rect().size.x >= 560:

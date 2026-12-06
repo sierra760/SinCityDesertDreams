@@ -476,6 +476,9 @@ func blocks_city_keyboard() -> bool:
 		return WindowDrag.is_dragging()
 	return keyboard_is_blocked(_window.gui_get_focus_owner(),_has_popup(_window),WindowDrag.is_dragging(),_window.has_focus() or DisplayServer.get_name() == "headless")
 
+func has_popup() -> bool:
+	return is_instance_valid(_window) and _has_popup(_window)
+
 func _has_popup(node: Node) -> bool:
 	for i in range(_popup_candidates.size() - 1,-1,-1):
 		var candidate := _popup_candidates[i].get_ref() as Window

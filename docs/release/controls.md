@@ -1,6 +1,6 @@
 # Customize controls
 
-Play with a keyboard and mouse or trackpad, or with touch on iPhone and iPad. Game controllers are not supported.
+Play with a keyboard and mouse, a trackpad, touch, or a compatible gamepad.
 
 Open **Settings → Controls** from the title screen or the City menu. The Explore menu also has a **Control settings** button.
 
@@ -20,3 +20,34 @@ In the city, a mouse wheel zooms one step per notch. A precision touchpad or fre
 On Android, the system Back gesture or button closes the front-most dialog or window, then the phone Tools drawer, opens the Explore menu while exploring, and otherwise asks whether to save before leaving.
 
 **Look sensitivity**, **Invert vertical look** and the short touch/mouse guide remain available without a hardware keyboard. Explore uses **Menu / Resume** to pause and resume movement. Help → **Playing the Game…** has the full gameplay guide.
+
+## Gamepads
+
+Connect or pair your controller with your operating system. Desktop builds
+use Godot’s SDL gamepad mappings. On iOS and Android the operating system
+provides controller input, and the Web build uses the browser’s Gamepad API.
+On the Web, click or tap the game and press a controller button to activate
+it. Recognition of an individual controller depends on the OS or browser
+and its available mappings. [Godot controller compatibility](https://docs.godotengine.org/en/latest/tutorials/inputs/controllers_gamepads_joysticks.html)
+
+The face button names describe their positions on the controller.
+
+| Position | Xbox | PlayStation | Nintendo |
+| --- | --- | --- | --- |
+| Bottom | A | Cross | B |
+| Right | B | Circle | A |
+| Left | X | Square | Y |
+| Top | Y | Triangle | X |
+
+| Where | Controls |
+| --- | --- |
+| Menus and dialogs | D-pad navigates, bottom confirms, right goes back. Move the right stick to point and press the bottom button to click. Use the D-pad in pop-up menus. Text entry uses a keyboard. |
+| Build and terrain editor | Left stick pans. Left bumper zooms out, right bumper zooms in. Left face button rotates. Move the pointer with the right stick, then press or hold the bottom button to click or drag. |
+| Explore on foot | Left stick walks, right stick looks, left stick click sprints, and left face button jumps. Left bumper cycles weapons and right bumper swings. |
+| Drive or pilot a boat | Left stick steers. Right trigger accelerates, left trigger brakes and then reverses. You can also use the left stick up and down. Hold the left face button for the handbrake. |
+| Fly | Left stick moves horizontally. Right trigger climbs, left trigger descends. |
+| Explore in any vehicle or on foot | Bottom face button interacts or exits a stopped vehicle. Top face button cycles the camera. Start or the right face button opens or closes the Explore menu. |
+| Zorvek | Left stick or D-pad aims or defends, bottom face button charges and releases a shot or dives, and right face button leaves. |
+
+Stick input uses a deadzone to reduce drift. The Explore look sensitivity and
+vertical inversion settings also apply to the right stick.

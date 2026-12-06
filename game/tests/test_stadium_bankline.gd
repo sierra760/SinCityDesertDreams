@@ -286,7 +286,7 @@ func test_gamepad_controls_explore_stadium_match_and_return() -> void:
 	await create_timer(0.22).timeout
 	_joy_axis(JOY_AXIS_RIGHT_X, 0.0)
 	check(absf(host.exploration.camera_rig.yaw - old_yaw) > 0.1, "right stick controls the Explore camera")
-	check(host.explore_hud._prompt_label.text.begins_with("A to play Zorvek"), "the gate advertises the controller button")
+	check(host.explore_hud._prompt_label.text.begins_with("Bottom button to play Zorvek"), "the gate advertises the controller button")
 	_joy_button(JOY_BUTTON_A, true)
 	for frame in 3: await physics_frame
 	var overlay = host._bankline
@@ -294,7 +294,7 @@ func test_gamepad_controls_explore_stadium_match_and_return() -> void:
 	_joy_button(JOY_BUTTON_A, false)
 	if overlay == null: return
 	var state = overlay.match_state
-	check(overlay._instructions.text.contains("Hold A"), "the court shows controller guidance on entry")
+	check(overlay._instructions.text.contains("Hold the bottom button"), "the court shows controller guidance on entry")
 	check_eq(state.phase, state.Phase.AIM, "the entry button release does not shoot")
 	await process_frame
 	var angle: float = state.aim
@@ -462,3 +462,45 @@ func test_held_touch_roll_overcharges_and_drops_the_meter() -> void:
 	_finger(at, false, 0)
 	check_lt(overlay.match_state.velocity.length(), 7.0, "the released touch rolls weakly")
 	host.escape()
+
+
+func test_gamepad_drives_and_pauses_explore() -> void:
+	var gate := await _at_gate()
+	if not gate.is_finite(): return
+	var explore := host.exploration
+	if not is_instance_valid(explore.car):
+		check(false, "the session has a car")
+		return
+	check(explore._enter_vehicle({"actor": explore.car}), "begin in the driver's seat")
+	_joy_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await create_timer(0.20).timeout
+	check_gt(absf(explore.car.speed()), 0.01, "right trigger accelerates a vehicle")
+	check(host.explore_hud.controls_hint().contains("Triggers accelerate"), "the driving hint follows controller input")
+	_joy_button(JOY_BUTTON_START, true)
+	_joy_button(JOY_BUTTON_START, false)
+	await physics_frame
+	check(explore.is_suspended(), "Start pauses Explore")
+	_joy_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_joy_button(JOY_BUTTON_B, true)
+	_joy_button(JOY_BUTTON_B, false)
+	await physics_frame
+	check(not explore.is_suspended(), "Back resumes Explore")
+	check_lt(absf(explore.car.speed()), 0.01, "the car has no stale acceleration after the pause")
+
+
+func test_gamepad_climbs_and_disconnect_releases_flight_input() -> void:
+	var gate := await _at_gate()
+	if not gate.is_finite(): return
+	var explore := host.exploration
+	var helicopter := explore.helicopter
+	if not is_instance_valid(helicopter):
+		check(false, "the session has a helicopter")
+		return
+	check(explore._enter_vehicle({"actor": helicopter}), "begin in the helicopter")
+	var start := helicopter.global_position.y
+	_joy_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await create_timer(0.30).timeout
+	check_gt(helicopter.global_position.y, start + 0.02, "right trigger climbs")
+	Input.joy_connection_changed.emit(0, false)
+	for i in 60: await physics_frame
+	check_lt(absf(helicopter.velocity.y), 0.01, "disconnect settles to a hover")

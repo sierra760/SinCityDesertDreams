@@ -161,6 +161,8 @@ var _pointer_navigation := false
 ## it took until they lift: a button that loses focus mid-press drops the click.
 var _mouse_held := false
 var _touches_held: Dictionary = {}
+const GamepadNavigation := preload("res://scripts/ui/gamepad_navigation.gd")
+var _gamepad_navigation: GamepadNavigation
 
 
 func _init() -> void:
@@ -296,6 +298,12 @@ func _ready() -> void:
 	shell.apply_popups(ui_layer)
 	shell.apply_popups(modal_layer)
 	shell.apply_metrics(display_layout.metrics)
+	var pointer_layer := CanvasLayer.new()
+	pointer_layer.layer = 31
+	add_child(pointer_layer)
+	_gamepad_navigation = GamepadNavigation.new()
+	_gamepad_navigation.host = self
+	pointer_layer.add_child(_gamepad_navigation)
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
 	if XrSession.is_companion(): start_companion()
 	else: _show_title()
@@ -923,6 +931,9 @@ func cancel_map_gesture() -> void:
 
 ## Release cleanup must run before focused controls can consume the key-up.
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_gamepad_navigation) and _gamepad_navigation.handle_event(event):
+		get_viewport().set_input_as_handled()
+		return
 	if windows.has("options") and (windows.options as OptionsWindow).capture_event(event):
 		get_viewport().set_input_as_handled()
 		return
