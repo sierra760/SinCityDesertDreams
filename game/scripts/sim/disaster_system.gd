@@ -13,6 +13,8 @@
 class_name DisasterSystem
 extends SimSystem
 
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const ScanTables := preload("res://scripts/sim/data/public_scan_tables.gd")
 
 const DIRS_4: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
@@ -61,6 +63,15 @@ func setup(ctx: SimContext) -> void:
 
 
 func daily(ctx: SimContext) -> void:
+	var run := _daily
+	run.call(ctx, null)
+
+
+func daily_paced(ctx: SimContext, budget: FrameBudget) -> void:
+	await _daily(ctx, budget)
+
+
+func _daily(ctx: SimContext, budget: FrameBudget) -> void:
 	_ctx = ctx
 	# Tools can step a day directly. Apply the pending pulses before that day.
 	if is_earthquake_shaking():
@@ -74,7 +85,10 @@ func daily(ctx: SimContext) -> void:
 	_finish_if_done(ctx)
 	if not is_emergency():
 		_crews.clear()
-	_refresh_utilities(ctx)
+	if budget == null:
+		_refresh_utilities(ctx)
+	else:
+		await _refresh_utilities_paced(ctx, budget)
 	_sync_stats(ctx)
 
 
@@ -318,6 +332,10 @@ func riots() -> Array[Vector2i]:
 
 func active() -> Dictionary:
 	return _active.duplicate(true)
+
+
+func has_active_tornado() -> bool:
+	return _active.get("kind", "") == "tornado"
 
 
 func earthquake_severity() -> int:
@@ -1525,12 +1543,23 @@ func _wreck(ctx: SimContext, x: int, y: int, rubble: bool = true, reconcile: boo
 ## Recompute who is served after tiles were destroyed, from the month's
 ## established supply: no weather, no random draw, towers left as they are.
 func _refresh_utilities(ctx: SimContext) -> void:
+	var refresh := _refresh_utilities_paced
+	refresh.call(ctx, null)
+
+
+func _refresh_utilities_paced(ctx: SimContext, budget: FrameBudget) -> void:
 	if not _utilities_stale: return
 	_utilities_stale = false
 	var everywhere := Rect2i(0, 0, City.WIDTH, City.HEIGHT)
 	for system_key: StringName in [&"power", &"water"]:
 		var utility := ctx.system(system_key)
-		if utility != null: utility.networks_changed(ctx, everywhere)
+		if budget != null and utility is PowerSystem:
+			await (utility as PowerSystem).networks_changed_paced(ctx, everywhere, budget)
+		elif budget != null and utility is WaterSystem:
+			await (utility as WaterSystem).networks_changed_paced(ctx, everywhere, budget)
+		elif utility != null:
+			utility.networks_changed(ctx, everywhere)
+
 
 
 func _preflight_agriculture(ctx: SimContext, cells: PackedInt32Array, candidate: City = null) -> bool:

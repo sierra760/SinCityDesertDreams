@@ -32,6 +32,10 @@ const MONSTER_WALK_SPEED := 0.3024
 ## Faster game speeds play the stride faster; beyond this many times the
 ## authored cadence (only at the fastest speed) the feet are allowed to slide.
 const MONSTER_MAX_CADENCE := 12.0
+## Preserve normal low frame rates. After a longer gap, don't put all the
+## motion that would have filled the missing frames into the next drawn pose.
+const LONG_FRAME_SECONDS := 0.08
+const RECOVERY_STEP_SECONDS := 1.0 / 40.0
 var kind: StringName
 var _animation_player: AnimationPlayer
 var _animation_name: StringName
@@ -162,6 +166,10 @@ func advance_playback(delta: float) -> void:
 		return
 	if _animation_player != null and is_finite(delta) and delta >= 0.0:
 		_animation_player.advance(delta)
+
+
+static func motion_frame_delta(delta: float) -> float:
+	return RECOVERY_STEP_SECONDS if is_finite(delta) and delta > LONG_FRAME_SECONDS else delta
 
 
 ## Advance the walk by the ground covered: `speed` is tiles per second over

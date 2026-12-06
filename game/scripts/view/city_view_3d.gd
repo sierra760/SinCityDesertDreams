@@ -146,6 +146,9 @@ var _labels: Control
 var _label_nodes: Dictionary = {}
 var _has_rendered := false
 var _refresh_queued := false
+var _live_refresh_setup := Callable()
+var _live_refresh_budget: LoadBudget
+signal live_refreshing(active: bool)
 var _loading_refresh := false
 var _loading_cover := false
 var _cursor_signature := 0
@@ -365,6 +368,7 @@ func bind_street_names(topology: StreetTopology, names: StreetNamingService) -> 
 func bind_city(value: City) -> void:
 	if city == value:
 		return
+	finish_live_refresh()
 	_stop_earthquake_shake()
 	var reuse := value != null and _has_rendered and _geometry_inputs(value) == _geometry_state
 	city = value
@@ -399,6 +403,7 @@ func bind_city(value: City) -> void:
 
 ## Enable or suspend rendering while keeping the camera state.
 func set_active(value: bool) -> void:
+	if not value: finish_live_refresh()
 	active = value
 	visible = value
 	_panning = false
@@ -415,25 +420,71 @@ func set_active(value: bool) -> void:
 		if ramp_highlight != null: ramp_highlight.clear()
 
 
-## Merge repeated edit notifications into one deferred refresh.
-func queue_refresh() -> void:
+## Merge repeated edit notifications into one deferred refresh. A running
+## simulation can leave one draw between its batch and the geometry rebuild.
+func queue_refresh(after_next_frame: bool = false) -> void:
 	if not active or _refresh_queued:
 		return
 	_refresh_queued = true
+	if after_next_frame and is_inside_tree():
+		await get_tree().process_frame
 	call_deferred("_deferred_refresh")
 
 
 func _deferred_refresh() -> void:
 	_refresh_queued = false
-	if active:
+	if not active or _loading_refresh or _live_refresh_budget != null: return
+	if not _live_refresh_setup.is_valid():
 		refresh()
+		return
+	var setup := _take_live_refresh_setup()
+	_live_refresh_budget = LoadBudget.new(get_tree(), Callable(), 4000, true)
+	await setup.call(_live_refresh_budget)
+	await _refresh_geometry(false, _live_refresh_budget)
+	# Ambient traffic picks up the new geometry on its own frame.
+	await _live_refresh_budget.next_frame()
+	_live_refresh_budget = null
+	if _live_refresh_setup.is_valid():
+		queue_refresh(true)
+	else:
+		live_refreshing.emit(false)
+
+
+## Automatic damage can publish the next geometry revision over several draws.
+func queue_live_refresh(setup: Callable) -> void:
+	if not active or not setup.is_valid(): return
+	var was_pending := has_live_refresh()
+	_live_refresh_setup = setup
+	# Hold city writes during the frame before the projection starts, too.
+	if not was_pending: live_refreshing.emit(true)
+	queue_refresh(true)
+
+
+func has_live_refresh() -> bool:
+	return _live_refresh_budget != null or _live_refresh_setup.is_valid()
+
+
+func _take_live_refresh_setup() -> Callable:
+	var setup := _live_refresh_setup
+	_live_refresh_setup = Callable()
+	return setup
+
+
+## Mutations and traversal creation need the latest complete projection.
+func finish_live_refresh() -> void:
+	if _live_refresh_budget != null: _live_refresh_budget.finish_now()
+	if _live_refresh_setup.is_valid(): refresh()
 
 
 ## Rebuild only when visible city geometry or signage changes.
 func refresh(force_full: bool = false) -> void:
 	if _loading_refresh: return
+	if _live_refresh_budget != null: _live_refresh_budget.finish_now()
+	var pending := _live_refresh_setup.is_valid()
+	if pending: _take_live_refresh_setup().call(null)
 	var rebuild := _refresh_geometry
 	rebuild.call(force_full, null)
+	if pending and not has_live_refresh(): live_refreshing.emit(false)
 
 
 ## Combine initial city binding and activation into one refresh behind the cover.
@@ -465,7 +516,10 @@ func _refresh_geometry(force_full: bool, budget: LoadBudget) -> void:
 	if city == null or world == null:
 		return
 	# Utility markers read live service flags independently of geometry.
-	feedback.sync_power()
+	if budget != null and budget.live:
+		await feedback.sync_power_during_refresh(budget)
+	else:
+		feedback.sync_power()
 	refresh_analytics()
 	var work_clock := Time.get_ticks_usec if budget == null else budget.work_clock_usec
 	var started: int = work_clock.call()
@@ -556,6 +610,8 @@ func _refresh_geometry(force_full: bool, budget: LoadBudget) -> void:
 		await mesh_batches.rebuild_during_loading([buildings, agriculture, networks], budget)
 	elif full:
 		mesh_batches.rebuild([buildings, agriculture, networks])
+	elif budget != null and budget.live:
+		await mesh_batches.update_regions_during_loading([buildings, agriculture, networks], batch_regions, budget)
 	else:
 		mesh_batches.update_regions([buildings, agriculture, networks], batch_regions)
 	var batches_us := int(work_clock.call())-batches_started
@@ -897,6 +953,7 @@ func _recolor_terrain_chunk(origin: Vector2i, cells: Array) -> void:
 
 ## Tagged outputs belong to the completed visible geometry revision.
 func traversal_snapshot() -> Dictionary:
+	finish_live_refresh()
 	# Aerial rendering never needs this expensive extraction. Physical inputs
 	# belong to the completed projection and do not read later live city writes.
 	# Exploration requests the complete snapshot before it reconciles movement.
@@ -908,6 +965,7 @@ func traversal_snapshot() -> Dictionary:
 
 ## Resolve detached network geometry before creating the Explore bodies.
 func traversal_snapshot_during_loading(budget: LoadBudget) -> Dictionary:
+	finish_live_refresh()
 	if not _traversal_networks_ready and networks != null and _has_rendered:
 		_traversal_networks = await networks.physical_data_during_loading(budget)
 		_traversal_networks_ready = true
@@ -1578,6 +1636,7 @@ func minimap_rect(rotation: int, scale_factor: float) -> Rect2:
 
 ## Render resolution is independent of logical UI scaling and physical picking.
 func set_render_options(quality: String, percent: int) -> void:
+	finish_live_refresh()
 	water_style.set_quality(quality)
 	render_quality = quality if quality in ["high", "balanced", "performance"] else "high"
 	render_scale = percent if percent in [50, 75, 100] else 100
@@ -1632,6 +1691,7 @@ func bind_analytics(surface: CityOverlay3D, utilities: CityUnderground3D) -> voi
 	set_underground(_underground)
 
 func set_overlay(kind: StringName) -> void:
+	finish_live_refresh()
 	if kind == &"none":
 		kind = &""
 	if kind != &"" and not CityOverlaySampler.LAYERS.has(kind):
@@ -1642,6 +1702,7 @@ func set_overlay(kind: StringName) -> void:
 	_apply_analytics_visibility()
 
 func set_underground(on: bool) -> void:
+	finish_live_refresh()
 	_underground = on
 	_apply_analytics_visibility()
 	refresh_analytics()

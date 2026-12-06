@@ -102,6 +102,7 @@ static var cell_reuse := true
 ## A cell's emission reads inputs within REUSE_HALO cells (region inputs keep
 ## a three-cell halo; a highway block anchor reads its 2x2 block's halo).
 const REUSE_HALO := 4
+enum CellDependency { NONE, ROAD_JUNCTIONS, ALL }
 const SPAN_ARRAYS := 16
 var _physical_group := 0
 var _physical_depth := 0.0
@@ -289,7 +290,10 @@ func _emit_region(city: City, region: Rect2i, previous: CityNetworks3D, changed_
 				continue
 			var entering := [_physical_group, _physical_depth]
 			var record: int = previous._span_index[visit] if reuse else -1
-			if record >= 0 and not affected.has(cell) and previous._span_states[record][0] == _physical_group and previous._span_states[record][1] == _physical_depth:
+			var dependency: int = affected.get(cell, CellDependency.NONE)
+			var rebuild_cell := dependency == CellDependency.ALL or (dependency == CellDependency.ROAD_JUNCTIONS \
+				and NetworkShapes.is_plain_road(code) and network_mask(code, NetworkShapes.Family.ROAD) in [7, 11, 13, 14, 15])
+			if record >= 0 and not rebuild_cell and previous._span_states[record][0] == _physical_group and previous._span_states[record][1] == _physical_depth:
 				_copy_cell(city, previous, record)
 				for block: Vector2i in previous._span_states[record][4]: drawn_blocks[block] = true
 				_record_cell(entering, previous._span_states[record][4])
@@ -297,12 +301,14 @@ func _emit_region(city: City, region: Rect2i, previous: CityNetworks3D, changed_
 				visit += 1
 				continue
 			emitted_cells += 1
+			if budget != null and budget.live and budget.due(): await budget.next_frame()
 			var blocks_before := drawn_blocks.size()
 			_emit_cell(city, region, cell, drawn_blocks)
 			var drawn: Array = []
 			if drawn_blocks.size() != blocks_before: drawn = drawn_blocks.keys().slice(blocks_before)
 			_record_cell(entering, drawn)
 			visit += 1
+	if budget != null and budget.live and budget.due(): await budget.next_frame()
 	_finish_region()
 
 
@@ -347,13 +353,20 @@ func _copy_cell(city: City, previous: CityNetworks3D, visit: int) -> void:
 static func _affected_cells(changed_cells: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
 	for cell: Vector2i in changed_cells:
-		for dy: int in range(-REUSE_HALO, REUSE_HALO + 1):
-			for dx: int in range(-REUSE_HALO, REUSE_HALO + 1): result[cell + Vector2i(dx, dy)] = true
+		result[cell] = CellDependency.ALL
+		var dependency: int = changed_cells[cell]
+		if dependency == CellDependency.NONE: continue
+		var reach := 3 if dependency == CellDependency.ROAD_JUNCTIONS else REUSE_HALO
+		for dy: int in range(-reach, reach + 1):
+			for dx: int in range(-reach, reach + 1):
+				var neighbor := cell + Vector2i(dx, dy)
+				result[neighbor] = maxi(dependency, int(result.get(neighbor, CellDependency.NONE)))
 	return result
 
 
 ## Cells whose region input record differs (codes, flags, corners, heights,
-## terrain, floods, subway masks, or a touching terrain vertex).
+## terrain, floods, subway masks, or a touching terrain vertex). The value
+## says whether neighboring network cells can read the changed inputs.
 static func _changed_input_cells(region: Rect2i, old: Array, now: Array) -> Dictionary:
 	var result: Dictionary = {}
 	var bounds := region.grow(3).intersection(Rect2i(0,0,City.WIDTH,City.HEIGHT))
@@ -361,14 +374,27 @@ static func _changed_input_cells(region: Rect2i, old: Array, now: Array) -> Dict
 	var cells: PackedInt32Array = now[0]
 	if old_cells.size() != cells.size() or (old[1] as PackedByteArray).size() != (now[1] as PackedByteArray).size():
 		for y: int in range(bounds.position.y, bounds.end.y):
-			for x: int in range(bounds.position.x, bounds.end.x): result[Vector2i(x, y)] = true
+			for x: int in range(bounds.position.x, bounds.end.x): result[Vector2i(x, y)] = CellDependency.ALL
 		return result
 	var row := bounds.size.x * 7
 	for y: int in bounds.size.y:
 		if old_cells.slice(y*row, (y+1)*row) == cells.slice(y*row, (y+1)*row): continue
 		for x: int in bounds.size.x:
 			var at := (y*bounds.size.x+x)*7
-			if old_cells.slice(at, at+7) != cells.slice(at, at+7): result[bounds.position + Vector2i(x, y)] = true
+			if old_cells.slice(at, at+7) == cells.slice(at, at+7): continue
+			var dependency := CellDependency.ALL
+			if old_cells.slice(at+3, at+7) == cells.slice(at+3, at+7):
+				var before := old_cells[at]
+				var after := cells[at]
+				var before_cover := before < Buildings.POWER_LINE_FIRST
+				var after_cover := after < Buildings.POWER_LINE_FIRST
+				if before_cover and after_cover:
+					dependency = CellDependency.NONE
+				elif (before_cover or NetworkShapes.is_plain_road(before)) and (after_cover or NetworkShapes.is_plain_road(after)):
+					# Only the diagonal continuation rule can read a neighbor's
+					# plain road shape. Elevated roads and rail have their own codes.
+					dependency = CellDependency.ROAD_JUNCTIONS
+			result[bounds.position + Vector2i(x, y)] = dependency
 	var old_vertices: PackedByteArray = old[1]
 	var vertices: PackedByteArray = now[1]
 	if old_vertices != vertices:
@@ -376,7 +402,7 @@ static func _changed_input_cells(region: Rect2i, old: Array, now: Array) -> Dict
 		for v: int in vertices.size():
 			if old_vertices[v] == vertices[v]: continue
 			for dy: int in [-1, 0]:
-				for dx: int in [-1, 0]: result[bounds.position + Vector2i(v % columns + dx, v / columns + dy)] = true
+				for dx: int in [-1, 0]: result[bounds.position + Vector2i(v % columns + dx, v / columns + dy)] = CellDependency.ALL
 	return result
 
 
@@ -580,11 +606,9 @@ func _update_regions(city: City, requested: Array[Rect2i], chunk_size: int, budg
 		_region_inputs[origin] = region_inputs
 		var released: Dictionary = {}
 		var previous: CityNetworks3D = null
-		if _regions.has(origin):
-			var old: CityNetworks3D = _regions[origin]
+		var old: CityNetworks3D = _regions.get(origin)
+		if old != null:
 			released = old._box_sizes_used
-			remove_child(old)
-			old.queue_free()
 			if cell_reuse and old._built_generation == _profile_generation and previous_inputs.has(origin): previous = old
 		var region_layer := CityNetworks3D.new()
 		region_layer.set_meta("batch_region", dirty[origin])
@@ -601,15 +625,19 @@ func _update_regions(city: City, requested: Array[Rect2i], chunk_size: int, budg
 		region_layer._structure_materials = _structure_materials
 		region_layer._vegetation = _vegetation
 		region_layer._vegetation_levels = _vegetation_levels
-		add_child(region_layer)
 		region_layer._built_generation = _profile_generation
 		var changed_cells: Dictionary = {}
 		if previous != null: changed_cells = _changed_input_cells(dirty[origin], previous_inputs[origin], region_inputs)
-		if budget != null and previous == null:
-			await region_layer._emit_region(city, dirty[origin], null, changed_cells, budget)
+		if budget != null and (budget.live or previous == null):
+			await region_layer._emit_region(city, dirty[origin], previous, changed_cells, budget)
 		else:
-			# Cell reuse reads the old region until it is freed at frame end.
 			region_layer._build_region(city, dirty[origin], previous, changed_cells)
+		# Publish the finished region as a unit. During a live refresh, the
+		# previous roads and their sources still draw while the new ones yield.
+		if old != null:
+			remove_child(old)
+			old.queue_free()
+		add_child(region_layer)
 		_regions[origin] = region_layer
 		for size: Vector3 in region_layer._box_sizes_used:
 			_box_mesh_users[size] = int(_box_mesh_users.get(size, 0)) + 1

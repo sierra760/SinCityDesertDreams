@@ -7,12 +7,15 @@ class_name CityEntityRecords
 extends RefCounted
 
 var simulation: Simulation
+var _published: Array[Dictionary] = []
 
 ## Records from every source, normalised to {kind, pos, heading, altitude, frame}.
 func gather() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if simulation == null:
 		return out
+	if simulation.day_in_progress():
+		return _published
 	# Road vehicles come from the ambient traffic layer (city_traffic_3d.gd);
 	# the transport simulation counts trips, it does not keep vehicles.
 	_collect(out, &"ports", "vehicles", &"plane")
@@ -20,6 +23,7 @@ func gather() -> Array[Dictionary]:
 	_collect(out, &"disasters", "fires", &"fire")
 	_collect(out, &"disasters", "riots", &"riot")
 	_collect(out, &"disasters", "crews", &"fire_crew")
+	_published = out
 	return out
 
 

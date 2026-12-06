@@ -148,3 +148,38 @@ func test_real_city_cell_reuse() -> void:
 		_sequence(name)
 	print("    ground-cover steps: reused_cells=%d emitted_cells=%d" % [_reused, _emitted])
 	check(_reused > 0 and _reused > _emitted, "ground-cover rebuilds copy most nonempty cells of their regions")
+
+
+func test_disaster_rubble_reuses_the_surrounding_street_meshes() -> void:
+	var city := flat_city()
+	for x in range(18, 30):
+		city.building.put(x, 24, NetworkShapes.shape_id(NetworkShapes.Family.ROAD, NetworkShapes.EAST | NetworkShapes.WEST))
+	city.stamp_building(24, 23, Buildings.RES_1X1_FIRST)
+	var networks := CityNetworks3D.new()
+	_project(networks, city)
+	city.clear_footprint(24, 23)
+	city.building.put(24, 23, Buildings.RUBBLE_1)
+	_project(networks, city)
+	var part: CityNetworks3D = networks._regions[Vector2i(16, 16)]
+	check_eq(part.emitted_cells, 1, "a rubble tile generates its own geometry")
+	check_eq(part.reused_cells, 12, "nearby roads keep their existing triangles")
+	_compare(networks, city, "disaster rubble")
+	networks.free()
+
+
+func test_destroyed_plain_road_keeps_nearby_rail_geometry() -> void:
+	var city := flat_city()
+	var road := NetworkShapes.shape_id(NetworkShapes.Family.ROAD, NetworkShapes.EAST | NetworkShapes.WEST)
+	var rail := NetworkShapes.shape_id(NetworkShapes.Family.RAIL, NetworkShapes.EAST | NetworkShapes.WEST)
+	for x in range(18, 30):
+		city.building.put(x, 23, road)
+		city.building.put(x, 24, rail)
+	var networks := CityNetworks3D.new()
+	_project(networks, city)
+	city.building.put(24, 23, Buildings.RUBBLE_1)
+	_project(networks, city)
+	var part: CityNetworks3D = networks._regions[Vector2i(16, 16)]
+	check_eq(part.emitted_cells, 1, "removing a straight ground-level road generates only the rubble")
+	check_eq(part.reused_cells, 23, "straight roads and nearby rail do not depend on the destroyed road")
+	_compare(networks, city, "destroyed road beside rail")
+	networks.free()

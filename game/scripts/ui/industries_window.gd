@@ -209,6 +209,7 @@ static func _number_label() -> Label:
 func _on_tax_changed(value: float, index: int) -> void:
 	if _syncing or _sim == null:
 		return
+	_sim.finish_pending_day()
 	var taxes := _sim.stats.sector_taxes
 	if index < 0 or index >= taxes.size():
 		return

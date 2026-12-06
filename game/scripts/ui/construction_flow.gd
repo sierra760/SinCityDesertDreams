@@ -92,6 +92,8 @@ func handle_drag(from: Vector2i, to: Vector2i) -> Dictionary:
 	if tool == Tools.Kind.SIGN:
 		prompt_sign(from)
 		return {"ok": true, "cost": 0, "tiles": [from], "reason": "", "applied": false}
+	_host.sim.finish_pending_day()
+	_host.city_view_3d.finish_live_refresh()
 	var end := _drag_end(tool, from, to)
 	var layer := layer_options(tool)
 	var quote := _host.builder.preview(tool, from, end, layer)
@@ -121,6 +123,8 @@ func apply_immediate(tool: int) -> Dictionary:
 		return {"ok": false, "cost": 0, "tiles": [], "reason": "no tool", "applied": false}
 	if _host.stage == GameHost.Stage.EDITING:
 		return _edit_terrain(Vector2i.ZERO, Vector2i(-1, -1), tool)
+	_host.sim.finish_pending_day()
+	_host.city_view_3d.finish_live_refresh()
 	return _finish_apply(_host.builder.apply(tool, Vector2i.ZERO), Vector2i.ZERO, Vector2i(-1, -1), tool)
 
 
@@ -404,6 +408,8 @@ func _on_choice_made(key: StringName) -> void:
 	_host.pop_modal()
 	if pending.is_empty() or not _host.in_game or _host.builder == null:
 		return
+	_host.sim.finish_pending_day()
+	_host.city_view_3d.finish_live_refresh()
 	if pending["kind"] == &"onramp_batch":
 		if _host.sim.city.get_instance_id() != int(pending["city"]):
 			return
@@ -649,6 +655,8 @@ static func needs_demolish_confirmation(id: int) -> bool:
 
 
 func _demolish(at: Vector2i) -> void:
+	_host.sim.finish_pending_day()
+	_host.city_view_3d.finish_live_refresh()
 	var result := _host.builder.apply(Tools.Kind.BULLDOZE, at, at, layer_options(Tools.Kind.BULLDOZE))
 	if bool(result["ok"]):
 		_after_build(result, Tools.Kind.BULLDOZE)

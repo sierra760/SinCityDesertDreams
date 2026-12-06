@@ -7,6 +7,7 @@ class_name CityFeedback3D
 extends Node3D
 
 const CrashPlane := preload("res://scripts/view/crash_plane_3d.gd")
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
 
 signal plane_impacted
 
@@ -23,8 +24,7 @@ var _disaster_nodes: Dictionary = {}
 var _building_fire_material: ShaderMaterial
 var _building_fire_seconds := 0.0
 var _has_building_fires := false
-## Per-visual glide between the simulation's daily positions:
-## key -> {from, to, t, h_from, h_to, yaw}.
+## Per-visual curve between daily positions, with separate flight height and facing.
 var _disaster_motion: Dictionary = {}
 ## Real seconds one simulated day takes at the current speed. Moving incidents
 ## walk, spin or fly from one day's tile to the next over this time instead of
@@ -34,9 +34,13 @@ var day_seconds := 0.8
 const MOVING_INCIDENTS: Array[StringName] = [&"tornado", &"monster", &"beam", &"plane"]
 ## Turning to a new heading takes about this share of a day.
 const TURN_DAYS := 0.35
-## Moves longer than this (a load, or a crowd record changing places) cut
-## rather than glide; the longest daily move, a landing plane, is shorter.
-const GLIDE_LIMIT := 12.0
+## Learn the waypoint cadence over at most two normal day lengths. Past the
+## waypoint, a late update can carry the funnel forward by less than one tile.
+const TORNADO_MAX_SEGMENT_DAYS := 2.0
+const TORNADO_COAST_DAYS := 0.22
+const TORNADO_COAST_DISTANCE := 0.9
+## A daily simulation step can cover up to eight tiles diagonally (the plane).
+const GLIDE_LIMIT_PER_DAY := 12.0
 var _signature := 0
 var _power_signature: Variant = null
 var _power_texture: Texture2D
@@ -120,6 +124,11 @@ func power_warning_count() -> int:
 
 ## Project the power flags once per building footprint; the city is only read.
 func sync_power(layers: Dictionary = {}) -> void:
+	var sync := sync_power_during_refresh
+	sync.call(null, layers)
+
+
+func sync_power_during_refresh(budget: FrameBudget, layers: Dictionary = {}) -> void:
 	if city == null or power_markers == null:
 		return
 	if layers.is_empty(): layers = _layer_hashes()
@@ -132,11 +141,13 @@ func sync_power(layers: Dictionary = {}) -> void:
 		_power_signature = signature
 		var existing: Dictionary = {}
 		for child: Node in power_markers.get_children():
+			if budget != null and budget.due(): await budget.next_frame()
 			existing[child.get_meta("cell")] = child
 		var seen: Dictionary = {}
 		var buildings := city.building.data
 		var flags := city.flags.data
 		for i: int in buildings.size():
+			if budget != null and (i & 63) == 0 and budget.due(): await budget.next_frame()
 			var code := buildings[i]
 			# Zoning makes natural tree tiles conductive, but trees need no power.
 			if code == Buildings.NONE or Buildings.is_tree(code) or (flags[i] & (TileFlags.CONDUCTS_POWER | TileFlags.POWERED)) != TileFlags.CONDUCTS_POWER:
@@ -159,6 +170,7 @@ func sync_power(layers: Dictionary = {}) -> void:
 				if int(warning.get_meta("code")) != code:
 					_power_marker(anchor, code, warning)
 		for child: Node in existing.values():
+			if budget != null and budget.due(): await budget.next_frame()
 			power_markers.remove_child(child)
 			child.queue_free()
 	if power_markers.get_child_count() == 0:
@@ -170,6 +182,7 @@ func sync_power(layers: Dictionary = {}) -> void:
 		return
 	_power_geometry_signature = geometry_signature
 	for warning: Sprite3D in power_markers.get_children():
+		if budget != null and budget.due(): await budget.next_frame()
 		_power_marker(warning.get_meta("cell"), int(warning.get_meta("code")), warning)
 
 
@@ -240,7 +253,7 @@ static func _bolt_texture() -> Texture2D:
 
 
 ## Accept the public entity helper's normalized records, including incidents.
-func sync_records(records: Array) -> void:
+func sync_records(records: Array, refresh_power: bool = true) -> void:
 	var vehicles: Array = []
 	var incidents: Array[Dictionary] = []
 	var fires: Array[Vector2i] = []
@@ -270,7 +283,7 @@ func sync_records(records: Array) -> void:
 			vehicles.append(record)
 	if not has_crash_plane and _crash_plane != null: _crash_plane.finish_approach()
 	_sync_disasters(incidents)
-	sync_runtime(vehicles, {"fires": fires}, crews)
+	sync_runtime(vehicles, {"fires": fires}, crews, refresh_power)
 
 
 ## Start from the incident notice as well as from saved snapshots. An unpaced
@@ -303,7 +316,10 @@ func _sync_disasters(records: Array) -> void:
 		var key := "%s:%d" % [kind, index]
 		seen[key] = true
 		var pos: Vector2 = record.pos
-		var yaw := -float(record.heading) * PI / 4.0
+		var frame := int(record.frame)
+		# Weather and beams have their own spin. Only walking and flying models
+		# need to steer the whole model when the simulation changes heading.
+		var yaw := -float(record.heading) * PI / 4.0 if kind == &"monster" or kind == &"plane" else 0.0
 		var visual: CityDisasterVisual3D = _disaster_nodes.get(key)
 		if visual == null:
 			visual = CityDisasterVisual3D.new()
@@ -312,26 +328,48 @@ func _sync_disasters(records: Array) -> void:
 			visual.set_process(false)
 			visual.set_animation_phase(float(posmod(int(pos.x) * 73 + int(pos.y) * 157, 997)) / 997.0)
 			_disaster_nodes[key] = visual
-			var h := _incident_height(pos)
-			_disaster_motion[key] = {"from": pos, "to": pos, "t": 1.0, "h_from": h, "h_to": h, "yaw": yaw}
+			_disaster_motion[key] = _stationary_incident(pos, yaw, frame)
 			visual.rotation.y = yaw
+			if kind == &"monster": visual.walk(0.0, 0.0)
 			_place_incident(visual, _disaster_motion[key])
 			continue
 		var motion: Dictionary = _disaster_motion[key]
+		var previous_frame := int(motion.frame)
 		motion.yaw = yaw
+		motion.frame = frame
 		if pos == motion.to:
 			continue
-		var shown: Vector2 = (motion.from as Vector2).lerp(motion.to, motion.t)
-		var limit := 1.5 if kind == &"riot" else GLIDE_LIMIT
-		if shown.distance_to(pos) > limit:
-			# Not a walk: show the new place at once.
-			var h := _incident_height(pos)
-			motion.merge({"from": pos, "to": pos, "t": 1.0, "h_from": h, "h_to": h}, true)
+		var from: Vector2 = motion.from
+		var to: Vector2 = motion.to
+		var days := maxi(1, frame - previous_frame) if previous_frame >= 0 else 1
+		var limit := 1.5 if kind == &"riot" else GLIDE_LIMIT_PER_DAY * days
+		# Compare consecutive simulation targets. The displayed model can be
+		# several steps behind when multiple days arrive in a single frame.
+		if to.distance_to(pos) > limit:
+			motion = _stationary_incident(pos, yaw, frame)
+			_disaster_motion[key] = motion
 			visual.rotation.y = yaw
-		else:
-			motion.h_from = lerpf(motion.h_from, motion.h_to, motion.t)
-			motion.merge({"from": shown, "to": pos, "t": 0.0, "h_to": _incident_height(pos)}, true)
-		_place_incident(visual, motion)
+			_place_incident(visual, motion)
+			continue
+		var shown := Vector2(visual.position.x, visual.position.z) - Vector2(0.5, 0.5)
+		var leg := pos - shown
+		# Carry the previous curve's tangent into the new leg so a turn or an
+		# early update does not instantly change the direction of travel.
+		var duration := clampf(motion.age, 1.0, TORNADO_MAX_SEGMENT_DAYS) if kind == &"tornado" else 1.0
+		var tangent := leg
+		if from != to:
+			tangent = from.bezier_derivative(motion.control, motion.end_control, to, motion.t)
+			if kind == &"tornado":
+				tangent *= duration / float(motion.duration) * _tornado_coast_decay(motion)
+			tangent = tangent.limit_length(2.0 * leg.length())
+		var control := (shown + tangent / 3.0).clamp(Vector2.ZERO, Vector2(City.WIDTH - 1, City.HEIGHT - 1))
+		var end_control := pos.lerp(shown, 1.0 / 3.0)
+		if kind == &"tornado":
+			end_control = pos - (pos - to).normalized() * leg.length() / 3.0
+		var coast_time := minf(TORNADO_COAST_DAYS, TORNADO_COAST_DISTANCE * duration / maxf(0.01, leg.length()))
+		motion.merge({"from": shown, "to": pos, "control": control, "end_control": end_control, "t": 0.0,
+			"age": 0.0, "duration": duration, "coast_time": coast_time,
+			"h_from": visual.position.y, "h_to": _incident_height(pos)}, true)
 	for key: String in _disaster_nodes.keys():
 		if seen.has(key): continue
 		var visual: CityDisasterVisual3D = _disaster_nodes[key]
@@ -363,9 +401,15 @@ func advance_disasters(delta: float) -> void:
 		var visual: CityDisasterVisual3D = _disaster_nodes[key]
 		visual.advance_playback(playback)
 		var motion: Dictionary = _disaster_motion[key]
-		var before: Vector2 = (motion.from as Vector2).lerp(motion.to, motion.t)
-		motion.t = minf(1.0, float(motion.t) + delta / span)
-		var now := _place_incident(visual, motion)
+		var before := visual.position
+		if visual.kind == &"tornado":
+			motion.age = minf(4.0, float(motion.age) + delta / span)
+			if motion.from != motion.to:
+				motion.t = minf(1.0, float(motion.age) / float(motion.duration))
+				_place_incident(visual, motion)
+		elif float(motion.t) < 1.0:
+			motion.t = minf(1.0, float(motion.t) + delta / span)
+			_place_incident(visual, motion)
 		var turn := angle_difference(visual.rotation.y, motion.yaw)
 		if absf(turn) < 0.001:
 			visual.rotation.y = motion.yaw
@@ -373,8 +417,8 @@ func advance_disasters(delta: float) -> void:
 			visual.rotation.y += turn * (1.0 - exp(-delta / (span * TURN_DAYS)))
 		if visual.kind == &"monster":
 			# Lock the stride to the ground covered so the feet stay planted.
-			var speed := before.distance_to(now) / delta if delta > 0.0 else 0.0
-			visual.walk(speed, delta)
+			var travelled := Vector2(visual.position.x - before.x, visual.position.z - before.z)
+			visual.walk(travelled.length() / delta, delta)
 
 
 ## Where the first moving incident (the tornado, Tsawhawbitts, a falling plane
@@ -388,24 +432,43 @@ func moving_incident_point() -> Vector3:
 	return Vector3.INF
 
 
-func _place_incident(visual: Node3D, motion: Dictionary) -> Vector2:
+func _stationary_incident(pos: Vector2, yaw: float, frame: int) -> Dictionary:
+	var height := _incident_height(pos)
+	return {"from": pos, "to": pos, "control": pos, "end_control": pos, "t": 1.0,
+		"age": 0.0, "duration": 1.0, "coast_time": TORNADO_COAST_DAYS, "h_from": height,
+		"h_to": height, "yaw": yaw, "frame": frame}
+
+
+func _tornado_coast_decay(motion: Dictionary) -> float:
+	return exp(-maxf(0.0, float(motion.age) - float(motion.duration)) / float(motion.coast_time))
+
+
+func _place_incident(visual: CityDisasterVisual3D, motion: Dictionary) -> void:
 	var t := float(motion.t)
-	var pos: Vector2 = (motion.from as Vector2).lerp(motion.to, t)
-	visual.position = Vector3(pos.x + 0.5, lerpf(motion.h_from, motion.h_to, t), pos.y + 0.5)
-	return pos
+	var from: Vector2 = motion.from
+	var to: Vector2 = motion.to
+	var end_control: Vector2 = motion.end_control
+	var pos := from.bezier_interpolate(motion.control, end_control, to, t)
+	if visual.kind == &"tornado" and t >= 1.0:
+		var velocity := 3.0 * (to - end_control) / float(motion.duration)
+		pos += velocity * float(motion.coast_time) * (1.0 - _tornado_coast_decay(motion))
+		pos = pos.clamp(Vector2.ZERO, Vector2(City.WIDTH - 1, City.HEIGHT - 1))
+	var height := lerpf(motion.h_from, motion.h_to, t) if visual.kind == &"plane" else _incident_height(pos)
+	visual.position = Vector3(pos.x + 0.5, height, pos.y + 0.5)
 
 
 func _incident_height(pos: Vector2) -> float:
-	var cell := Vector2i(clampi(int(pos.x), 0, City.WIDTH - 1), clampi(int(pos.y), 0, City.HEIGHT - 1))
-	return CityGeometry3D.surface_height(city, cell)
+	var point := pos + Vector2(0.5, 0.5)
+	var cell := Vector2i(clampi(floori(point.x), 0, City.WIDTH - 1), clampi(floori(point.y), 0, City.HEIGHT - 1))
+	return CityGeometry3D.point_over_corners(CityGeometry3D.surface_corners(city, cell), cell, point - Vector2(cell)).y
 
 
 ## Synchronize external snapshots without retaining mutable simulation records.
-func sync_runtime(vehicles: Array, events: Dictionary, utility_cells: Dictionary) -> void:
+func sync_runtime(vehicles: Array, events: Dictionary, utility_cells: Dictionary, refresh_power: bool = true) -> void:
 	if city == null or markers == null:
 		return
 	var layers := _layer_hashes()
-	sync_power(layers)
+	if refresh_power: sync_power(layers)
 	var fires: Array = events.get("fires", [])
 	var signature := hash([events, utility_cells, layers.altitude, layers.terrain,
 		layers.building, layers.zone, layers.vertices, layers.flood,

@@ -8,6 +8,10 @@ extends "res://tests/exploration/async_test_case.gd"
 const MAIN := preload("res://scenes/main.tscn")
 var host: GameHost
 
+class EveryRowBudget extends "res://scripts/view/loading_frame_budget.gd":
+	func due() -> bool:
+		return true
+
 func before_each() -> void:
 	host = MAIN.instantiate()
 	host.preferences_path = "user://test_emergency_navigation.cfg"
@@ -233,6 +237,123 @@ func _frame(delta: float) -> void:
 func _camera_cell_distance(to: Vector2i) -> float:
 	var c := host.city_view_3d.center
 	return Vector2(c.x, c.z).distance_to(Vector2(to) + Vector2(0.5, 0.5))
+
+func test_slow_damage_frame_does_not_make_the_tornado_or_camera_leap() -> void:
+	check(host.sim.request_disaster(&"tornado", Vector2i(45, 39)))
+	host.notices.clear_pending()
+	host.notice_dialog.dismiss()
+	_frame(1.0 / 60.0)
+	host.sim.advance_day()
+	for i in 8: _frame(1.0 / 60.0)
+	var view := host.city_view_3d
+	var before := view.feedback.moving_incident_point()
+	var camera_before := view.center
+	# Live delta can include an expensive damage frame with no intermediate draw.
+	_frame(0.25)
+	check_lt(before.distance_to(view.feedback.moving_incident_point()), 0.2, "one drawn frame advances only a short distance")
+	check_lt(camera_before.distance_to(view.center), 0.08, "the following camera takes a small step as well")
+
+
+func test_running_city_draws_a_frame_before_rebuilding_damage_geometry() -> void:
+	await process_frame
+	var view := host.city_view_3d
+	var revision := view.geometry_revision()
+	var cell := Vector2i(45, 39)
+	host.sim.city.clear_footprint(cell.x, cell.y)
+	host.sim.city.building.putv(cell, Buildings.RUBBLE_1)
+	host.sim.batching = true
+	host.sim.map_changed.emit(Rect2i(cell, Vector2i.ONE))
+	host.sim.batching = false
+	await process_frame
+	check_eq(view.geometry_revision(), revision, "damage and the geometry rebuild run on different frames")
+	await process_frame
+	check_gt(view.geometry_revision(), revision, "the following frame applies the visible damage")
+
+
+func test_network_damage_can_yield_with_the_previous_region_still_visible() -> void:
+	var view := host.city_view_3d
+	var origin := Vector2i(32, 32)
+	var cell := Vector2i(45, 40)
+	var region := Rect2i(origin, Vector2i.ONE * 16)
+	var previous: Node3D = view.networks._regions[origin]
+	var previous_id := previous.get_instance_id()
+	host.sim.city.building.putv(cell, Buildings.RUBBLE_1)
+	var completed := [false]
+	var replace := func() -> void:
+		await view.networks.update_regions_during_loading(host.sim.city, [region], 16, EveryRowBudget.new(self, Callable(), 4000, true))
+		completed[0] = true
+	replace.call()
+	check_eq(view.networks._regions[origin], previous, "the old road region stays published while its replacement is prepared")
+	check(previous.is_inside_tree(), "the old roads still draw during the first yield")
+	for i in 60:
+		if completed[0]: break
+		await process_frame
+	check(completed[0], "the paced road change finishes")
+	check_ne(view.networks._regions[origin].get_instance_id(), previous_id, "the completed region publishes in one swap")
+
+
+func test_tornado_keeps_moving_when_damage_refresh_holds_the_city() -> void:
+	var view := host.city_view_3d
+	check(host.sim.request_disaster(&"tornado", Vector2i(45, 39)))
+	host.notices.clear_pending()
+	host.notice_dialog.dismiss()
+	host.sim.set_speed(GameClock.Speed.SLOW)
+	_frame(0.01)
+	var before := view.feedback.moving_incident_point()
+	var published := [false]
+	view.live_refreshing.connect(func(active: bool) -> void:
+		if not active: return
+		published[0] = true
+		check(not host.sim.is_processing(), "geometry preparation holds the next simulation day")
+		host._process(0.02)
+		check_gt(view.feedback.moving_incident_point().distance_to(before), 0.001, "the live tornado moves while the city's writes are held"))
+	host.sim.set_process(true)
+	host.sim.batching = true
+	host.sim.advance_day()
+	host.sim.batching = false
+	check(not host.sim.is_processing(), "queuing the refresh already blocks another day")
+	for i in 60:
+		if published[0] and host.sim.is_processing(): break
+		await process_frame
+	check(published[0], "the automatic disaster uses the paced rebuild path")
+	check(host.sim.is_processing(), "the simulation resumes after geometry is ready")
+	host.sim.set_process(false)
+
+
+func test_map_edit_completes_a_suspended_damage_refresh_once() -> void:
+	var view := host.city_view_3d
+	var phases: Array[bool] = []
+	var completed := [0]
+	view.live_refreshing.connect(func(running: bool) -> void: phases.append(running))
+	view.queue_live_refresh(func(budget: StreetTopology.LoadBudget) -> void:
+		await budget.next_frame()
+		completed[0] += 1)
+	check_eq(phases, [true], "queuing damage acquires the simulation hold")
+	for i in 8:
+		await process_frame
+		if view._live_refresh_budget != null: break
+	check_eq(phases, [true], "the refresh has started and is waiting for a frame")
+	view.finish_live_refresh()
+	check_eq(phases, [true, false], "an explicit edit can finish the refresh and release the hold immediately")
+	await process_frame
+	check_eq(completed[0], 1, "the cancelled frame callback cannot publish the same work twice")
+
+
+func test_outage_feedback_waits_for_the_paced_refresh() -> void:
+	var view := host.city_view_3d
+	var city := host.sim.city
+	var cell := Vector2i(40, 39)
+	city.flags.put(cell.x, cell.y, TileFlags.CONDUCTS_POWER | TileFlags.POWERED)
+	view.feedback.sync_power()
+	var warnings := view.feedback.power_warning_count()
+	city.flags.put(cell.x, cell.y, TileFlags.CONDUCTS_POWER)
+	view.queue_live_refresh(func(budget: StreetTopology.LoadBudget) -> void:
+		if budget != null: await budget.next_frame())
+	host._process(0.02)
+	check_eq(view.feedback.power_warning_count(), warnings, "actor updates leave the warning refresh to its owner")
+	view.finish_live_refresh()
+	check_eq(view.feedback.power_warning_count(), warnings + 1, "the committed outage shows its warning")
+
 
 func test_camera_follows_a_moving_disaster_until_the_player_pans() -> void:
 	check(host.sim.request_disaster(&"tornado", Vector2i(45, 39)))

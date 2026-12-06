@@ -289,22 +289,23 @@ func _apply_exploration_visibility() -> void:
 ## and incidents hold while it is stopped. `ambient_paused` is the clock of the
 ## presentation's own traffic (Explore's while exploring); null follows `paused`.
 func sync_actors(delta: float, records: Array, transport: SimSystem, paused: bool, show_vehicles: bool,
-		day_seconds: float = 0.8, ambient_paused: Variant = null, emergency_day_seconds: float = -1.0) -> void:
+		day_seconds: float = 0.8, ambient_paused: Variant = null, emergency_day_seconds: float = -1.0,
+		city_refresh_pending: bool = false) -> void:
 	var ambient_held: bool = paused if ambient_paused == null else bool(ambient_paused)
 	if view.feedback != null:
 		var incidents: Array = records.filter(func(record: Dictionary) -> bool: return record.get("source", &"") == &"disasters" or not CityTrafficCatalog.is_vehicle_kind(record.kind))
 		view.feedback.day_seconds = emergency_day_seconds if emergency_day_seconds > 0.0 else day_seconds
-		view.feedback.sync_records(incidents)
-		view.feedback.advance_disasters(0.0 if paused else delta)
+		view.feedback.sync_records(incidents, not city_refresh_pending)
+		view.feedback.advance_disasters(0.0 if paused else CityDisasterVisual3D.motion_frame_delta(delta))
 	if view.traffic != null:
-		if transport != null and transport.has_method("monthly_riders_by_mode"):
+		if not city_refresh_pending and transport != null and transport.has_method("monthly_riders_by_mode"):
 			view.traffic.riders = transport.call("monthly_riders_by_mode")
 		var camera: Camera3D = view.exploration_camera() if is_instance_valid(view.exploration_camera()) else view.camera
 		var ambient: Array = records.filter(func(record: Dictionary) -> bool: return record.get("source", &"") != &"disasters" or String(record.kind).ends_with("_crew"))
 		view.traffic.day_seconds = day_seconds
 		view.traffic.records_held = paused
 		view.traffic.advance(delta, ambient_held, ambient, camera,
-			show_vehicles and not is_underground() and view.overlay_kind() == &"")
+			show_vehicles and not is_underground() and view.overlay_kind() == &"", city_refresh_pending)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -7,6 +7,8 @@
 class_name TourismSystem
 extends SimSystem
 
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 signal attendance_changed(anchors: Array[Vector2i])
 
 const SCHEMA := 3
@@ -273,6 +275,11 @@ func _reconcile_inputs() -> Array:
 		water._visitors.rows if water != null else null, _calendar_supported_beds, _calendar_probe_signature, _access.version]
 
 func reconcile_now() -> void:
+	var reconcile := reconcile_paced
+	reconcile.call(null)
+
+
+func reconcile_paced(budget: FrameBudget) -> void:
 	if not _finished or _admission_busy:
 		return
 	# Pending budgeted route work advances on every refresh; never skip it.
@@ -280,7 +287,8 @@ func reconcile_now() -> void:
 			and _reconcile_inputs() == _reconciled_inputs:
 		if verify_skips: _verify_skip()
 		return
-	_reconcile_body()
+	if budget != null and budget.due(): await budget.next_frame()
+	await _reconcile_body(budget)
 	_reconciled_inputs = _reconcile_inputs().duplicate(true)
 
 ## Test check for the skip above: runs the body anyway and records any input,
@@ -292,7 +300,8 @@ func _verify_skip() -> void:
 	var emitted := [0]
 	var probe := func(_anchors: Array[Vector2i]) -> void: emitted[0] += 1
 	attendance_changed.connect(probe)
-	_reconcile_body()
+	var reconcile := _reconcile_body
+	reconcile.call(null)
 	attendance_changed.disconnect(probe)
 	skip_checks += 1
 	var after := _reconcile_inputs()
@@ -308,7 +317,7 @@ func _verify_skip() -> void:
 		skip_mismatches.append("day %d: %s" % [_ctx.clock.day, ", ".join(problems)])
 	_reconciled_inputs = after.duplicate(true)
 
-func _reconcile_body() -> void:
+func _reconcile_body(budget: FrameBudget) -> void:
 	_state.reconcile(_ctx.city)
 	var rows := _environment_rows()
 	for row in rows:
@@ -327,7 +336,8 @@ func _reconcile_body() -> void:
 	for row in _state.records():
 		if row.operating: live[int(row.instance)] = true
 	_features.staffing.rows = _features.staffing.rows.filter(func(row: Dictionary) -> bool: return live.has(int(row.instance)))
-	_publish()
+	await _publish_paced(budget)
+	if budget != null and budget.due(): await budget.next_frame()
 	_refresh_calendar_capacity()
 	if not _restoring_calendar:
 		var cancelled := TourismCalendar.cancel(_month_id(),_calendar_inputs(),_features.calendar)
@@ -690,12 +700,22 @@ func _operating_reason(row: Dictionary, fires: Dictionary) -> String:
 	return ""
 
 func _publish() -> void:
+	var publish := _publish_paced
+	publish.call(null)
+
+
+func _publish_paced(budget: FrameBudget) -> void:
 	_forecast_signature.clear()
 	_forecast_cache.clear()
 	_supported_cache.clear()
 	if not _features.utilities.is_empty():
 		_features.utilities.rows = TourismUtilities.snapshot(_state.records(),_features.utilities.rows)
-	_access.refresh(_ctx)
+	if budget == null:
+		_access.refresh(_ctx)
+	else:
+		if budget.due(): await budget.next_frame()
+		await _access.refresh_paced(_ctx, budget)
+		if budget.due(): await budget.next_frame()
 	_districts.refresh(_ctx, _state.records(), _access)
 	var stats := _ctx.stats
 	var opportunities := jobs()

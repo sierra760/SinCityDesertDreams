@@ -13,6 +13,8 @@
 class_name PowerSystem
 extends SimSystem
 
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 const Params := preload("res://scripts/sim/data/utility_params.gd")
 
 const W := City.WIDTH
@@ -125,6 +127,12 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 	_distribute(ctx)
 
 
+func monthly_paced(ctx: SimContext, budget: FrameBudget) -> void:
+	_refresh_conduction(ctx.city, Rect2i(0, 0, W, H))
+	if budget.due(): await budget.next_frame()
+	await _distribute_paced(ctx, budget)
+
+
 ## Construction or destruction changed the map. Connectivity and service are
 ## recomputed from the generation this month's scheduled pass established:
 ## no weather is redrawn and the city's random stream is left alone. A plant
@@ -132,6 +140,13 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 func networks_changed(ctx: SimContext, rect: Rect2i) -> void:
 	_refresh_conduction(ctx.city, rect)
 	_distribute(ctx, false, true)
+
+
+func networks_changed_paced(ctx: SimContext, rect: Rect2i, budget: FrameBudget) -> void:
+	if budget.due(): await budget.next_frame()
+	_refresh_conduction(ctx.city, rect)
+	if budget.due(): await budget.next_frame()
+	await _distribute_paced(ctx, budget, false, true)
 
 
 ## Redistribute existing generation after private development. No weather or RNG.
@@ -324,6 +339,11 @@ func _generation_between_passes(ctx: SimContext, anchor: Vector2i, id: int, rec:
 ## `edit` is the pass after a map change: records follow the map, but nothing
 ## is drawn from the weather or the random stream.
 func _distribute(ctx: SimContext, established: bool = false, edit: bool = false) -> void:
+	var distribute := _distribute_paced
+	distribute.call(ctx, null, established, edit)
+
+
+func _distribute_paced(ctx: SimContext, frame_budget: FrameBudget, established: bool = false, edit: bool = false) -> void:
 	_refresh_visitors(ctx)
 	_has_supply_state = true
 	var city := ctx.city
@@ -351,6 +371,7 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 	var total_demand := 0
 	var i := 0
 	for y in H:
+		if frame_budget != null and (y & 7) == 0 and frame_budget.due(): await frame_budget.next_frame()
 		for x in W:
 			var f := flags[i]
 			if (f & TileFlags.POWERED) != 0:
@@ -393,6 +414,7 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 		if not established and not rec.is_empty():
 			rec["capacity"] = g
 
+	if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 	# Networks (rules 4 to 6): each plant seeds the fill of its network once.
 	_visited.fill(0)
 	_plant_tiles.sort()
@@ -423,7 +445,9 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 		_available_capacity += budget
 		if demand > budget:
 			short = true
+		if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 		var allocation := Params.allocate_network(_queue.slice(start, tail), bld, budget, false, Rect2i(), -1, _visitors.values)
+		if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 		consumed += int(allocation.consumed)
 		for q in range(start, tail):
 			var t := _queue[q]
@@ -433,6 +457,7 @@ func _distribute(ctx: SimContext, established: bool = false, edit: bool = false)
 			elif allocation.supplied[q - start] != 0:
 				flags[t] |= TileFlags.POWERED
 	city.flags.data = flags
+	if frame_budget != null and frame_budget.due(): await frame_budget.next_frame()
 
 	# Reporting (rule 7).
 	var unpowered := _count_unserved(city, bld, flags)

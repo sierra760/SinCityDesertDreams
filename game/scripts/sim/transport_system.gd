@@ -12,6 +12,8 @@
 class_name TransportSystem
 extends SimSystem
 
+const FrameBudget := preload("res://scripts/view/loading_frame_budget.gd")
+
 ## Independent from the 160 resident origins / 32000 resident search states.
 const TOURIST_ORIGINS := 1024
 const TOURIST_SEARCH_WORK := 131072
@@ -558,11 +560,17 @@ func _target_steps(s: int, nt: int) -> Array:
 
 ## Pure adjacency. No commuter destinations, traffic, ridership or RNG.
 func target_graph(city: City) -> Dictionary:
+	var build := target_graph_paced
+	return build.call(city, null)
+
+
+func target_graph_paced(city: City, budget: FrameBudget) -> Dictionary:
 	_buildings = city.building.data
 	_underground = city.underground.data
 	_altitude = city.altitude.data
 	var graph := {}
 	for tile in TILES:
+		if budget != null and (tile & 127) == 0 and budget.due(): await budget.next_frame()
 		var cls := _surface[_buildings[tile]]
 		var modes: Array[int] = []
 		if cls & (TransportParams.SURFACE_ROAD | TransportParams.SURFACE_RAMP) or _has_tunnel(tile):
@@ -590,6 +598,13 @@ func target_graph(city: City) -> Dictionary:
 ## subway bytes, so unchanged neighbourhoods reuse the previous edge arrays.
 func target_graph_update(city: City, previous: Dictionary, old_layer: PackedInt32Array,
 		old_underground: PackedByteArray, old_altitude: PackedInt32Array, new_layer: PackedInt32Array) -> Dictionary:
+	var update := target_graph_update_paced
+	return update.call(city, previous, old_layer, old_underground, old_altitude, new_layer, null)
+
+
+func target_graph_update_paced(city: City, previous: Dictionary, old_layer: PackedInt32Array,
+		old_underground: PackedByteArray, old_altitude: PackedInt32Array, new_layer: PackedInt32Array,
+		budget: FrameBudget) -> Dictionary:
 	_buildings = city.building.data
 	_underground = city.underground.data
 	_altitude = city.altitude.data
@@ -607,6 +622,7 @@ func target_graph_update(city: City, previous: Dictionary, old_layer: PackedInt3
 			if y < HEIGHT - 1: dirty[i + WIDTH] = 1
 	var graph := {}
 	for tile in TILES:
+		if budget != null and (tile & 127) == 0 and budget.due(): await budget.next_frame()
 		var cls := _surface[_buildings[tile]]
 		var car := (cls & (TransportParams.SURFACE_ROAD | TransportParams.SURFACE_RAMP)) != 0 or _has_tunnel(tile)
 		var highway := (cls & (TransportParams.SURFACE_HIGHWAY | TransportParams.SURFACE_RAMP)) != 0

@@ -153,7 +153,7 @@ func _on_layout_changed(made: Array, removed: PackedInt64Array, reset: bool) -> 
 		var urgent := 0
 		for id: int in _pending:
 			if _wanted.has(_pending[id][1]): urgent += 1
-		if urgent > 0 and urgent <= IMMEDIATE: _work(-1)
+		if urgent > 0 and urgent <= IMMEDIATE and not _batcher.layout_update_is_paced: _work(-1)
 	_apply()
 
 

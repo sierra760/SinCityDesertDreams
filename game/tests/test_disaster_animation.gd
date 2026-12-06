@@ -117,6 +117,122 @@ func test_animation_keeps_running_across_multiple_loop_boundaries() -> void:
 		visual.free()
 	await process_frame
 
+func test_batched_disaster_days_do_not_teleport_moving_models() -> void:
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(flat_city())
+	feedback.day_seconds = GameClock.SECONDS_PER_DAY[GameClock.Speed.FASTEST]
+	for example: Array in [[&"tornado", 3], [&"beam", 4], [&"monster", 1], [&"plane", 8]]:
+		var record := {"kind": example[0], "pos": Vector2(20, 40), "frame": 0, "source": &"disasters"}
+		feedback.sync_records([record])
+		var visual := feedback.disaster_visuals.get_child(0) as Node3D
+		for batch in 4:
+			var before := visual.position
+			record.pos.x += example[1] * 3
+			record.frame += 3
+			feedback.sync_records([record])
+			check_eq(visual.position, before, "%s stays in place when three days arrive together" % record.kind)
+			feedback.advance_disasters(1.0 / 60.0)
+			check_gt(visual.position.x, before.x, "%s moves on the next rendered frame" % record.kind)
+		feedback.advance_disasters(feedback.day_seconds - 1.0 / 60.0)
+		check_eq(visual.position.x, float(record.pos.x) + 0.5, "%s arrives at the newest tile" % record.kind)
+		feedback.sync_records([])
+	feedback.free()
+
+
+func test_daily_tornado_turn_preserves_travel_and_authored_spin() -> void:
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(flat_city())
+	feedback.day_seconds = 1.0
+	var record := {"kind": &"tornado", "pos": Vector2(30, 40), "heading": 2, "frame": 0}
+	feedback.sync_records([record])
+	var tornado := feedback.disaster_visuals.get_child(0) as Node3D
+	var original_facing := tornado.rotation.y
+	record.pos = Vector2(33, 40)
+	record.frame = 1
+	feedback.sync_records([record])
+	feedback.advance_disasters(0.5)
+	var before := tornado.position
+	record.pos = Vector2(36, 43)
+	record.heading = 3
+	record.frame = 2
+	feedback.sync_records([record])
+	feedback.advance_disasters(0.01)
+	var step := tornado.position - before
+	check(step.distance_to(Vector3(0.03, 0.0, 0.0)) < 0.002,
+		"a new diagonal target starts in the current direction of travel, got %s" % step)
+	feedback.advance_disasters(0.49)
+	check_gt(tornado.position.z, before.z + 0.5, "the route bends toward the new tile")
+	check_eq(tornado.rotation.y, original_facing, "a weather model's own spin is independent of its heading")
+	feedback.advance_disasters(0.5)
+	check_eq(tornado.position.z, 43.5)
+	feedback.free()
+
+
+func test_tornado_keeps_travelling_through_a_late_waypoint_and_turn() -> void:
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(flat_city())
+	feedback.day_seconds = 0.56
+	var record := {"kind": &"tornado", "pos": Vector2(30, 40), "frame": 0}
+	feedback.sync_records([record])
+	var tornado := feedback.disaster_visuals.get_child(0) as Node3D
+	feedback.advance_disasters(0.68)
+	record.pos = Vector2(33, 40)
+	record.frame = 1
+	feedback.sync_records([record])
+	var shortest_step := INF
+	for i in 45:
+		var before := tornado.position
+		feedback.advance_disasters(1.0 / 60.0)
+		shortest_step = minf(shortest_step, tornado.position.x - before.x)
+	check_gt(shortest_step, 0.02, "the funnel keeps moving between irregular updates")
+	var late := tornado.position
+	feedback.advance_disasters(1.0 / 60.0)
+	var incoming := tornado.position - late
+	var before_turn := tornado.position
+	record.pos = Vector2(36, 43)
+	record.frame = 2
+	feedback.sync_records([record])
+	check_eq(tornado.position, before_turn, "receiving a turn never moves the funnel instantly")
+	feedback.advance_disasters(1.0 / 60.0)
+	check((tornado.position - before_turn).distance_to(incoming) < 0.018, "the turn preserves the incoming velocity")
+	var paused_at := tornado.position
+	feedback.advance_disasters(0.0)
+	check_eq(tornado.position, paused_at, "pausing holds the displayed position")
+	for i in 120: feedback.advance_disasters(1.0 / 60.0)
+	check_lt(tornado.position.distance_to(Vector3(36.5, tornado.position.y, 43.5)), 1.0,
+		"a very late update cannot send the funnel more than one tile past its target")
+	feedback.free()
+
+
+func test_tornado_and_beam_follow_the_surface_between_daily_tiles() -> void:
+	var city := flat_city()
+	city.terrain_surface = TerrainSurface.new(4)
+	for x in [32, 33]:
+		for y in range(40, 43):
+			city.terrain_surface.set_vertex(x, y, 6)
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(city)
+	var records := [{"kind": &"tornado", "pos": Vector2(30, 40)}, {"kind": &"beam", "pos": Vector2(30, 41)}]
+	feedback.sync_records(records)
+	var base := (feedback.disaster_visuals.get_child(0) as Node3D).position.y
+	for record: Dictionary in records:
+		record.pos.x += 4
+	feedback.sync_records(records)
+	feedback.advance_disasters(feedback.day_seconds * 0.5)
+	for visual: Node3D in feedback.disaster_visuals.get_children():
+		check_gt(visual.position.y, base + CityGeometry3D.HEIGHT, "the visual follows the ridge between flat endpoints")
+		check_eq(visual.position.x, 32.5)
+	feedback.advance_disasters(0.0)
+	check_eq((feedback.disaster_visuals.get_child(0) as Node3D).position.x, 32.5, "pausing holds an in-flight glide")
+	feedback.advance_disasters(feedback.day_seconds * 0.5)
+	check_eq((feedback.disaster_visuals.get_child(0) as Node3D).position.y, base, "the visual returns to the flat ground")
+	feedback.free()
+
+
 func test_live_fires_keep_their_animation_when_the_city_or_other_fires_change() -> void:
 	var city := flat_city()
 	var feedback := CityFeedback3D.new()

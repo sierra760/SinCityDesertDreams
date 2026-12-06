@@ -160,7 +160,8 @@ func invalidate() -> void:
 	_paused_camera_state.clear()
 
 ## Call once from Main, including in Explore. Pause freezes all ambient motion.
-func advance(delta: float, paused: bool, records: Array = [], camera: Camera3D = null, enabled: bool = true) -> void:
+func advance(delta: float, paused: bool, records: Array = [], camera: Camera3D = null, enabled: bool = true,
+		hold_graph_refresh: bool = false) -> void:
 	var started := Time.get_ticks_usec()
 	_render_delta = clampf(delta,0,.2) if not paused and enabled else 0.0
 	_render_paused = paused
@@ -177,7 +178,7 @@ func advance(delta: float, paused: bool, records: Array = [], camera: Camera3D =
 		if not _focus.is_finite() or seen.distance_to(_focus) > focus_radius * .25:
 			_focus = seen
 			_dirty = true
-	if _dirty or _refresh_left <= 0:
+	if not hold_graph_refresh and (_dirty or _refresh_left <= 0):
 		graph.refresh()
 		_reconcile()
 		_refresh_left = .75

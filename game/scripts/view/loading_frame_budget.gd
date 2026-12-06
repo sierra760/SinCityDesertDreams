@@ -2,26 +2,33 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## Paces main-thread scene construction while a loading overlay is up.
+## Paces main-thread work across rendered frames.
 extends RefCounted
 
 const SLICE_USEC := 8000
+signal _resume_frame
 
+var live: bool
 var _tree: SceneTree
 var _show_phase: Callable
+var _slice_usec: int
 var _slice_started := Time.get_ticks_usec()
 var _waiting_usec := 0
 var _ground_previous: Dictionary = {}
 var _worker: Thread
+var _draining := false
+var _waiting_for_frame := false
 
 
-func _init(tree: SceneTree, show_phase: Callable) -> void:
+func _init(tree: SceneTree, show_phase: Callable = Callable(), slice_usec: int = SLICE_USEC, live_refresh: bool = false) -> void:
 	_tree = tree
 	_show_phase = show_phase
+	_slice_usec = slice_usec
+	live = live_refresh
 
 
 func due() -> bool:
-	return Time.get_ticks_usec() - _slice_started >= SLICE_USEC
+	return not _draining and Time.get_ticks_usec() - _slice_started >= _slice_usec
 
 
 ## Exclude the time spent waiting between slices from construction statistics.
@@ -30,20 +37,40 @@ func work_clock_usec() -> int:
 
 
 func stage(title: String) -> void:
-	_show_phase.call(title)
+	if _show_phase.is_valid(): _show_phase.call(title)
 	if due(): await next_frame()
 
 
 func next_frame() -> void:
+	if _draining: return
 	var sampling: Dictionary = {}
 	if not _ground_previous.is_empty():
 		sampling = CityGeometry3D.swap_ground_sampling(_ground_previous)
 	var started := Time.get_ticks_usec()
-	await _tree.process_frame
+	if live:
+		_waiting_for_frame = true
+		_tree.process_frame.connect(_continue_frame, CONNECT_ONE_SHOT)
+		await _resume_frame
+	else:
+		await _tree.process_frame
 	_slice_started = Time.get_ticks_usec()
 	_waiting_usec += _slice_started - started
 	if not sampling.is_empty():
 		_ground_previous = CityGeometry3D.swap_ground_sampling(sampling)
+
+
+func _continue_frame() -> void:
+	if not _waiting_for_frame: return
+	_waiting_for_frame = false
+	_resume_frame.emit()
+
+
+## Explicit edits and saves can require the completed update synchronously.
+func finish_now() -> void:
+	_draining = true
+	if _tree.process_frame.is_connected(_continue_frame):
+		_tree.process_frame.disconnect(_continue_frame)
+	_continue_frame()
 
 
 func begin_ground(city: City) -> void:

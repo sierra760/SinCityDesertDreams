@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-extends "res://tests/test_case.gd"
+extends "res://tests/exploration/async_test_case.gd"
 
 class ClockOnlyTourism extends TourismSystem:
 	func reconcile_now() -> void:
@@ -150,3 +150,36 @@ func test_real_pending_backlog_reload_matches_exact_direct_work() -> void:
 	sim.free()
 	direct.free()
 	resumed.free()
+
+func test_tornado_day_spans_frames_and_save_finishes_exact_work() -> void:
+	var city := flat_city()
+	for x in range(35, 66):
+		city.building.put(x, 50, Buildings.ROAD_FIRST + 1)
+	for x in range(40, 61):
+		for y in range(42, 50):
+			city.stamp_building(x, y, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	var paced := make_simulation(city, 3)
+	var direct := make_simulation(city.duplicate_city(), 3)
+	for sim: Simulation in [paced, direct]:
+		sim.set_process(false)
+		sim.set_speed(GameClock.Speed.FAST)
+		check(sim.request_disaster(&"tornado", Vector2i(50, 50)))
+	var original_buildings := city.building.data.duplicate()
+	var completed: Array[String] = []
+	paced.map_changed.connect(func(_rect: Rect2i) -> void: completed.append("map"))
+	paced.day_advanced.connect(func(_y: int, _m: int, _d: int) -> void: completed.append("day"))
+	paced.days_batch_finished.connect(func() -> void: completed.append("batch"))
+	paced._accumulator = paced.seconds_per_day()
+	paced._process(0.0)
+	check_eq(paced.city.day, 0, "interactive tornado damage yields to the next frame")
+	check(completed.is_empty(), "no partial day reaches presentation")
+	await root.get_tree().process_frame
+	var saved := paced.snapshot()
+	check_eq(paced.city.day, 1, "saving waits for the admitted day")
+	check_eq(completed, ["map", "day", "batch"], "damage, day and batch publish just once, in order")
+	check_ne(city.building.data, original_buildings, "the paced fixture includes actual damage")
+	direct.advance_day()
+	check_eq(SaveFormat.encode_city(paced.city), SaveFormat.encode_city(direct.city), "damage and utility flags match")
+	check_eq(saved, direct.snapshot(), "tourism, stats and random stream match")
+	paced.free()
+	direct.free()

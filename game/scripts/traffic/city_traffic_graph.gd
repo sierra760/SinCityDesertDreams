@@ -125,6 +125,10 @@ func refresh() -> bool:
 	return rebuild.call(null)
 
 
+func refresh_during_loading(budget: LoadBudget) -> void:
+	await _refresh(budget)
+
+
 func _refresh(budget: LoadBudget) -> bool:
 	last_change = CHANGE_NONE
 	if city == null: return false
@@ -173,6 +177,9 @@ func _refresh(budget: LoadBudget) -> bool:
 		_axis_signature = _current_axis_signature()
 		revision += 1
 		return true
+	# A full projection may yield before its tables are complete. Other
+	# graphs can adopt the completed result once it is published below.
+	if _completed_owner != null and _completed_owner.get_ref() == self: _completed_owner = null
 	_axis_cells.clear()
 	_nodes = {&"road": {}, &"highway": {}, &"rail": {}, &"water": {}}
 	_lists = {&"road": [], &"highway": [], &"rail": [], &"water": []}

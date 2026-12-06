@@ -31,6 +31,8 @@ const COPY_PROPERTIES: Array[StringName] = [
 ## instance ids of the removed ones, and whether everything was cleared first.
 ## A derived layout (CityLocalBatches3D) follows the batches through it.
 signal layout_changed(made: Array, removed: PackedInt64Array, reset: bool)
+## The close-view layout can keep using its own frame budget for live edits.
+var layout_update_is_paced := false
 
 var statistics: Dictionary = {}
 var _made: Array = []
@@ -111,7 +113,7 @@ func clear() -> void:
 
 
 ## Report the batches made, remade or removed since the last report.
-func _emit_layout() -> void:
+func _emit_layout(paced: bool = false) -> void:
 	if _made.is_empty() and _removed.is_empty() and not _reset: return
 	var made := _made
 	var removed := _removed
@@ -119,7 +121,9 @@ func _emit_layout() -> void:
 	_made = []
 	_removed = PackedInt64Array()
 	_reset = false
+	layout_update_is_paced = paced
 	layout_changed.emit(made, removed, reset)
+	layout_update_is_paced = false
 
 
 func _exit_tree() -> void:
@@ -299,8 +303,19 @@ func _new_branches(tracked: bool) -> Array:
 ## leave their groups; new direct children of the roots join. Members of other
 ## branches keep their uploaded instances. The result matches a full rebuild.
 func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
+	var update := _update_regions
+	return update.call(roots, regions, null)
+
+
+func update_regions_during_loading(roots: Array[Node3D], regions: Array[Rect2i], budget: LoadBudget) -> Dictionary:
+	return await _update_regions(roots, regions, budget)
+
+
+func _update_regions(roots: Array[Node3D], regions: Array[Rect2i], budget: LoadBudget) -> Dictionary:
 	if not is_inside_tree() or regions.is_empty(): return statistics.duplicate()
-	if roots != _roots: return rebuild(roots, _requested_chunk_size)
+	if roots != _roots:
+		if budget != null: return await _rebuild(roots, _requested_chunk_size, budget)
+		return rebuild(roots, _requested_chunk_size)
 	var index := RegionIndex.new(regions)
 	# 1. Which branches are gone or touched, and which chunks their meshes occupy
 	# now. A branch with a declared region admits every descendant chunk;
@@ -310,6 +325,7 @@ func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	var touched: Dictionary = {}
 	var tracked := _tracked and _roots_in_tree()
 	for id: int in _update_candidates(tracked):
+		if budget != null and budget.due(): await budget.next_frame()
 		var inventory: Dictionary = _branches[id]
 		var owner: Variant = inventory.owner.get_ref()
 		var alive: bool = is_instance_valid(owner) and owner.get_parent() == _roots[inventory.root]
@@ -345,10 +361,12 @@ func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	# inside the changed chunks (restored to their authored visibility first).
 	var dirty: Dictionary = {}
 	for id: int in gone:
+		if budget != null and budget.due(): await budget.next_frame()
 		for record: Dictionary in _branches[id].members: _leave_member(record, dirty, false)
 		_erase_branch(id)
 	_mesh_material_support.clear()
 	for id: int in touched:
+		if budget != null and budget.due(): await budget.next_frame()
 		var inventory: Dictionary = _branches[id]
 		var kept: Dictionary = {}
 		for record: Dictionary in inventory.members:
@@ -360,6 +378,7 @@ func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	# 3. New direct children of the roots.
 	var scanned := 0
 	for entry: Array in _new_branches(tracked):
+		if budget != null and budget.due(): await budget.next_frame()
 		var root_index: int = entry[0]
 		var branch: Node = entry[1]
 		var id := branch.get_instance_id()
@@ -372,7 +391,8 @@ func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	_mesh_material_support.clear()
 	# 4. Remake only the groups whose membership changed.
 	statistics = {"source_meshes": 0, "eligible_meshes": 0, "batched_instances": 0, "batches": 0}
-	_remake_groups(dirty)
+	if budget != null: await _build_groups(dirty, budget)
+	else: _remake_groups(dirty)
 	# Statistics count the affected set: every mesh of a branch meeting a
 	# changed chunk, plus those visited for new branches.
 	var counted: Dictionary = {}
@@ -393,7 +413,8 @@ func update_regions(roots: Array[Node3D], regions: Array[Rect2i]) -> Dictionary:
 	statistics.batched_instances = _hidden.size()
 	statistics.batches = get_child_count()
 	_finish_tracking()
-	_emit_layout()
+	if budget != null and budget.due(): await budget.next_frame()
+	_emit_layout(budget != null)
 	return statistics.duplicate()
 
 
