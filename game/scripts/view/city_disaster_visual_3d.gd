@@ -119,8 +119,8 @@ func set_animation_phase(value: float) -> void:
 	_animation_player.seek(_phase * animation.length, true)
 
 
-## Place several small plumes against separate parts of the structure. The
-## shader moves the pockets together in one batch using the city clock.
+## Place several small plumes against separate parts of the structure.
+## A MultiMesh batches them, and the shader animates them on the city clock.
 func set_fire_sites(sites: PackedVector3Array, span: Vector2i, height: float, seed_value: int, material: ShaderMaterial) -> void:
 	if _fire_pockets != null and sites == _fire_sites and height == _fire_site_height: return
 	_fire_sites = sites
