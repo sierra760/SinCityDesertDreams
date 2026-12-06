@@ -199,3 +199,19 @@ func test_map_shortcut_respects_editing_focus_and_owns_map_buttons() -> void:
 	host.explore_hud.navigation._open_button.grab_focus()
 	host._input(key(KEY_M))
 	check(not host.explore_hud.navigation.expanded,"map key still closes with its own button focus")
+
+func test_android_back_from_map_restores_the_previous_explore_pause() -> void:
+	if not await enter(): return
+	var session := host.exploration
+	session.set_touch_controls_enabled(true)
+	host.display_layout.refresh_with_mobile_metrics(Vector2i(390,844),1,Rect2i(0,0,390,844))
+	# Changing display layouts suspends Explore. Start with an active walker.
+	session.resume()
+	check(not session.is_suspended())
+	for paused in [false, true]:
+		if paused: session.pause()
+		session.hud.navigation.toggle_requested.emit()
+		check(session.hud.navigation.expanded and session.is_suspended())
+		host.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(not session.hud.navigation.expanded, "Back closes the map")
+		check_eq(session.is_suspended(), paused, "Back restores the state from before the map")

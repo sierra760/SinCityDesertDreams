@@ -49,6 +49,9 @@ static func _running_web_features() -> Array:
 ## Desktop display servers do not implement Godot's mobile hardware query.
 static func has_keyboard(environment: Dictionary = {}) -> bool:
 	if environment.has("hardware_keyboard"): return bool(environment.hardware_keyboard)
+	# Phone browsers do not report an attached keyboard. Keep shortcuts usable
+	# while showing touch instructions by default.
+	if is_mobile_web(environment): return false
 	return DisplayServer.has_hardware_keyboard() if is_mobile(environment) else true
 
 static func display_readings(window: Window) -> Dictionary:

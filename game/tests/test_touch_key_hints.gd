@@ -66,3 +66,15 @@ func test_desktop_keeps_its_key_names() -> void:
 	var path := host.files.save_city_as(SAVE_NAME)
 	check(host.load_city(path))
 	check_eq(host.status_bar.message_label.text, "Loaded %s. Paused — choose a speed (Speed menu or P) to start." % host.sim.city.name)
+
+
+func test_phone_browsers_default_to_touch_guidance() -> void:
+	await _begin({"os_name": "Web", "features": ["web", "web_ios"]})
+	for tag in ["web_ios", "web_android"]:
+		host.menu_bar.key_hint_environment = {"os_name": "Web", "features": ["web", tag]}
+		host.refresh_toolbar()
+		check(not host.key_hints_shown(), "%s uses touch guidance" % tag)
+		check(not host.toolbar.button_for(Tools.Kind.BULLDOZE).tooltip_text.contains("hold B"))
+	host.menu_bar.key_hint_environment = {"os_name": "Web", "features": ["web"]}
+	host.refresh_toolbar()
+	check(host.toolbar.button_for(Tools.Kind.BULLDOZE).tooltip_text.contains("hold B"), "desktop browser retains key hints")

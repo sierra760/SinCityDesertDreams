@@ -1044,13 +1044,12 @@ func request_interaction() -> bool:
 				var used := resort_service.interact(pedestrian.global_position)
 				_publish_status()
 				return used
-		# The stadium grounds must stay usable beside parked cars.
-		var stadium := _nearby_stadium()
+		var vehicle := _vehicle_in_reach()
+		var stadium := _nearby_stadium(vehicle)
 		if not stadium.is_empty() and bool(stadium_requested.call(stadium.anchor)): return true
 		# Otherwise a vehicle within reach wins over doors, lifts and marinas, so a
 		# building entrance beside the street never stops the player getting in.
 		# Mod interactions keep their precedence over vehicles.
-		var vehicle := _vehicle_in_reach()
 		if not vehicle.is_empty() and not _mod_interaction_nearby(): return _enter_vehicle(vehicle)
 		if is_instance_valid(transit_service) and transit_service.interact_elevator():
 			_publish_status()
@@ -1198,8 +1197,10 @@ func _enter_vehicle(target: Dictionary) -> bool:
 	_publish_status()
 	return true
 
-## The stadium grounds are offered only by a host that can open the match.
-func _nearby_stadium() -> Dictionary:
+## Offer boarding beside the player's own vehicle. The rest of the grounds
+## still offer the match, including approaches beside ambient traffic.
+func _nearby_stadium(vehicle: Dictionary) -> Dictionary:
+	if vehicle.has("actor"): return {}
 	if not stadium_requested.is_valid() or not stadium_available.is_valid() or not stadium_available.call(): return {}
 	var feet := pedestrian.global_position
 	var stadium := StadiumAccess.nearby(view.city, feet)
@@ -1360,8 +1361,9 @@ func _publish_status(transit_status: Dictionary = {}) -> void:
 	var inside_resort := mode == 0 and is_instance_valid(resort_service) and resort_service.is_inside()
 	# Same precedence as request_interaction: a vehicle in reach before doors,
 	# lifts and marinas; a mod interaction before the vehicle.
-	var stadium := _nearby_stadium() if mode == 0 and not inside_resort else {}
-	var vehicle := _vehicle_in_reach() if mode == 0 and not inside_resort and stadium.is_empty() and not _mod_interaction_nearby() else {}
+	var vehicle := _vehicle_in_reach() if mode == 0 and not inside_resort else {}
+	var stadium := _nearby_stadium(vehicle) if mode == 0 and not inside_resort else {}
+	if not stadium.is_empty() or (not vehicle.is_empty() and _mod_interaction_nearby()): vehicle = {}
 	var resort_door: Dictionary = ResortAccess.nearby(view.city,pedestrian.global_position) if mode == 0 and not inside_resort and vehicle.is_empty() and stadium.is_empty() else {}
 	if inside_resort: prompt = resort_service.prompt(pedestrian.global_position)
 	elif not stadium.is_empty(): prompt = "F to play Zorvek"
