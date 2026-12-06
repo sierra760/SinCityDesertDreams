@@ -662,3 +662,25 @@ func test_normal_continuation_load_never_uses_substituted_manual_payload() -> vo
 			check(not host.files.has_unsaved_changes())
 			check_ne(service.status().state, "local_io", "verified explicit restore clears integrity error")
 		if host.notice_dialog.is_open(): host.notice_dialog.dismiss()
+
+
+func test_landscape_save_rows_are_reachable_across_their_full_touch_height() -> void:
+	setup_host(false)
+	host.display_layout.set_ui_scale(100)
+	for profile in [[Vector2i(1688,780), Rect2i(94,0,1500,736)], [Vector2i(2048,1536), Rect2i(0,48,2048,1450)]]:
+		root.min_size = Vector2i.ONE
+		root.size = profile[0]
+		host.display_layout.refresh_with_mobile_metrics(profile[0], 2.0, profile[1], 0, "iOS")
+		var dialog := host.load_dialog
+		dialog.open([{"name":"Alpha", "path":"user://alpha.sc2d"}, {"name":"Bravo", "path":"user://bravo.sc2d"}])
+		for frame in 8: await process_frame
+		var list := dialog.item_list
+		for index in 2:
+			var row := list.get_item_rect(index)
+			var top := Vector2(row.get_center().x, row.position.y + 0.5)
+			var bottom := top + Vector2(0, 43)
+			for point: Vector2 in [top, bottom]:
+				check(host.display_layout.logical_rect().has_point(list.global_position + point))
+				check(Rect2(Vector2.ZERO, list.size).has_point(point))
+				check_eq(list.get_item_at_position(point, true), index, "both ends of the 44-point target select the same city")
+		dialog.close()

@@ -37,14 +37,19 @@ func test_safe_area_bottom_roundtrip_does_not_stretch_footer() -> void:
 		check_eq(host.status_bar.get_global_rect().end.y,float(safe.end.y))
 
 func test_footer_shrinks_after_wrapped_content_disappears() -> void:
-	root.size=Vector2i(768,1024)
-	host.display_layout.refresh_with_mobile_metrics(root.size,1,Rect2i(0,24,768,980))
+	root.size=Vector2i(640,1024)
+	host.display_layout.refresh_with_mobile_metrics(root.size,1,Rect2i(0,24,640,980))
+	await HostFixture.settle(self, 4)
+	var resting_height := host.status_bar.size.y
+	check_eq(host.status_bar._metrics_row.get_line_count(),1)
 	host.status_bar.set_emergency_available(true)
 	await HostFixture.settle(self, 4)
-	check_ge(host.status_bar.size.y,80,"visible emergency action legitimately wraps")
+	check_eq(host.status_bar._metrics_row.get_line_count(),2,"emergency action wraps onto a second row")
+	check_gt(host.status_bar.size.y,resting_height,"footer grows to fit both rows")
 	host.status_bar.set_emergency_available(false)
 	await HostFixture.settle(self, 4)
-	check_eq(host.status_bar.size.y,48.0,"unused emergency row no longer reserves blank space")
+	check_eq(host.status_bar._metrics_row.get_line_count(),1)
+	check_eq(host.status_bar.size.y,resting_height,"unused emergency row no longer reserves blank space")
 
 func feedback() -> Node:
 	var result: Variant=host.city_view_3d.get("query_feedback")

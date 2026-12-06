@@ -155,14 +155,25 @@ func test_phone_large_stake_confirmation_remains_visible_and_bounded() -> void:
 
 func test_each_new_confirmation_starts_at_the_stake_question() -> void:
 	await display(Vector2i(320,568))
+	# Exercise scroll restoration even with a face that fits the ordinary prompt.
+	var large_text := LabelSettings.new()
+	large_text.font=overlay.patter_label.get_theme_font("font")
+	large_text.font_size=28
+	overlay.patter_label.label_settings=large_text
 	for funds in [8000,7000]:
 		sim.city.funds=funds
 		overlay.open(sim,&"arcology_comstock",&"blackjack",CasinoRng.new(11))
 		overlay.press_chip(4)
+		overlay.say(CasinoLines.QUIT_SEATED)
+		for frame in 8: await process_frame
+		var scroll_bar := overlay._patter_scroll.get_v_scroll_bar()
+		overlay._patter_scroll.scroll_vertical=int(scroll_bar.max_value)
+		for frame in 4: await process_frame
+		check_gt(overlay._patter_scroll.scroll_vertical,0,"prior dealer message really scrolled")
 		overlay.perform_action(&"deal")
 		for frame in 8: await process_frame
+		check(overlay.awaiting_confirmation())
+		check(overlay.patter_label.text.contains(CasinoLines.money(funds)))
+		check_gt(scroll_bar.max_value,scroll_bar.page,"stake question also overflows")
 		check_eq(overlay._patter_scroll.scroll_vertical,0,"a new confirmation starts with its amount")
-		overlay._patter_scroll.scroll_vertical=int(overlay._patter_scroll.get_v_scroll_bar().max_value)
-		for frame in 4: await process_frame
-		check_gt(overlay._patter_scroll.scroll_vertical,0,"fixture scrolled through the prior prompt")
 		overlay.force_close()

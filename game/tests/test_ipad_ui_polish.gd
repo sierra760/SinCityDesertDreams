@@ -88,6 +88,18 @@ func test_menu_bar_uses_shared_surface_and_readable_states() -> void:
 	check_eq(bar.get_theme_color("font_color"),UITheme.TEXT_PRIMARY)
 	check_eq(bar.get_theme_color("font_pressed_color"),UITheme.TITLE_TEXT)
 	check_ge(bar.get_combined_minimum_size().y,44.0,"top-level menu targets retain touch height")
+	bar.prefer_global_menu = false
+	popup.add_item("Load City")
+	var press := InputEventMouseButton.new()
+	press.position = bar.global_position + Vector2(12,43.5)
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	root.push_input(press, true)
+	await _settle()
+	check(popup.visible, "the bottom of the 44-point menu target opens the menu")
+	popup.hide()
+	press.pressed = false
+	root.push_input(press, true)
 	bar.free()
 
 func _visible_controls(node: Node, found: Array[Control]) -> void:

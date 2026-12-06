@@ -58,7 +58,7 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	item_list = ItemList.new()
 	item_list.name = "Saves"
-	item_list.add_theme_constant_override("v_separation",20)
+	item_list.add_theme_constant_override("v_separation", UITheme.touch_row_padding(UITheme.BODY_FONT))
 	item_list.custom_minimum_size = Vector2(0, 112)
 	item_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	item_list.add_theme_font_size_override("font_size", UITheme.FONT_BODY)
