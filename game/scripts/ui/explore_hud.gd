@@ -50,6 +50,7 @@ var touch_controls: ExploreTouchControls
 ## Map/Menu. It does not take height from thumb controls or the expanded map.
 var city_name_height := 0.0
 var _touch_enabled := false
+var _gamepad_active := false
 var _suspended := false
 var controls := ControlBindings.new()
 var _base_actor_text := "Walking"
@@ -161,12 +162,30 @@ func set_suspended(on: bool, focus_resume: bool = true) -> void:
 	_update_hint()
 	_reflow()
 	if changed: suspension_changed.emit()
-	if on and focus_resume and not _touch_enabled and is_instance_valid(_resume_button) and _resume_button.is_visible_in_tree():
+	if on and focus_resume and (not _touch_enabled or _gamepad_active):
+		focus_resume_button()
+
+
+func focus_resume_button() -> void:
+	if is_instance_valid(_resume_button) and _resume_button.is_visible_in_tree():
 		_resume_button.grab_focus()
+
+
+func set_gamepad_active(on: bool) -> void:
+	if _gamepad_active == on: return
+	_gamepad_active = on
+	_hint_until_msec = Time.get_ticks_msec() + HINT_MSEC
+	_update_hint()
 
 ## The one-line controls summary for the current activity, built from the live
 ## bindings so rebinding keeps it correct.
 func controls_hint() -> String:
+	if _gamepad_active:
+		match _hint_context:
+			"fly": return "Left stick move · Right stick look · Triggers climb and descend · Bottom button exit · Start menu"
+			"rail": return "Triggers accelerate and reverse · Left face button brake · Bottom button exit · Start menu"
+			"drive": return "Left stick steer · Triggers accelerate and reverse · Left face button brake · Bottom button exit · Start menu"
+			_: return "Left stick move · Right stick look · Bottom button interact · Top button camera · Start menu"
 	var interact := controls.caption(&"interact",0)
 	var esc := "%s map · Esc menu" % controls.caption(&"explore_map",0)
 	if not _companion and not _suspended and is_instance_valid(_camera_view_picker):
@@ -212,14 +231,15 @@ func _update_hint() -> void:
 	if context != _hint_context:
 		_hint_context = context
 		_hint_until_msec = Time.get_ticks_msec()+HINT_MSEC
-	var timed := not _touch_enabled and not _suspended and Time.get_ticks_msec() < _hint_until_msec
-	var paused := not _touch_enabled and _suspended
+	var show_hint := not _touch_enabled or _gamepad_active
+	var timed := show_hint and not _suspended and Time.get_ticks_msec() < _hint_until_msec
+	var paused := show_hint and _suspended
 	# Captions are only formatted while a hint is actually on screen.
 	var text := controls_hint() if timed or paused else ""
 	var moved := _set_label_text(_hint_label,text) if timed else false
 	moved = _set_visible(_hint_panel,timed) or moved
 	if paused: _set_label_text(_panel_hint_label,text)
-	_set_visible(_panel_hint_label,not _touch_enabled)
+	_set_visible(_panel_hint_label,show_hint)
 	if moved: _place_hint()
 
 func _place_hint() -> void:
@@ -470,7 +490,8 @@ func cancel_fade() -> void:
 	if is_instance_valid(_fade): _fade.hide()
 
 func _touch_caption(caption: String) -> String:
-	return caption.replace("F to ","Interact to " if _touch_enabled else controls.caption(&"interact")+" to ")
+	var action := "Bottom button" if _gamepad_active else ("Interact" if _touch_enabled else controls.caption(&"interact"))
+	return caption.replace("F to ", action + " to ")
 
 func _on_metrics_changed(_metrics: Dictionary) -> void:
 	clear_touch_input()

@@ -46,6 +46,10 @@ window/handheld/orientation.vr=0
 
 enabled=PackedStringArray("res://addons/apple_share/plugin.cfg", "res://addons/apple_cloud/plugin.cfg", "res://addons/scdd_geometry/plugin.cfg", "res://addons/scdd_explore_lua/plugin.cfg", "res://addons/scdd_quest/plugin.cfg", "res://addons/scdd_qr/plugin.cfg")
 
+[input_devices]
+
+joypads/ignore_joypad_on_unfocused_application=true
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0

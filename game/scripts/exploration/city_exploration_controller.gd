@@ -81,12 +81,9 @@ var _active := false
 var _navigation_resume := false
 var _suspended := false
 var _arming := true
-const GAMEPAD_DEADZONE := 0.22
-var _gamepad := -1
-var _gamepad_move := Vector2.ZERO
-var _gamepad_look := Vector2.ZERO
-var _gamepad_a_held := false
-var _gamepad_interact := false
+const StandardGamepad := preload("res://scripts/ui/standard_gamepad.gd")
+var _gamepad := StandardGamepad.new()
+var _gamepad_hint_device := -1
 var _held: Dictionary = {}
 var _edges: Dictionary = {}
 var _last_safe: Dictionary = {}
@@ -410,11 +407,14 @@ func touch_controls_enabled() -> bool:
 
 
 func using_walking_gamepad() -> bool:
-	return mode == ExploreActorProfile.Mode.WALK and _gamepad != -1
+	return mode == ExploreActorProfile.Mode.WALK and _gamepad_hint_device != -1
 
 ## Main passes every input event here first. Events the engine emulates
 ## (mouse from touch, touch from mouse) never switch the controls.
 func note_pointer_event(event: InputEvent) -> void:
+	if _gamepad_hint_device != -1 and event.device >= 0:
+		if event is InputEventMouseMotion or ((event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed):
+			note_gamepad_input(-1)
 	if not follow_pointer_kind or event.device==InputEvent.DEVICE_ID_EMULATION: return
 	if event is InputEventScreenTouch and event.pressed and not _touch_enabled: set_touch_controls_enabled(true)
 	elif event is InputEventMouseMotion and _touch_enabled: set_touch_controls_enabled(false)
@@ -425,7 +425,7 @@ func cancel_touch_input() -> void:
 ## Drop all held keys, edges and touch contacts. With touch controls on, keys
 ## still physically held must be released before they move the actor again.
 func _reset_input(stop_actor: bool = true) -> void:
-	_reset_gamepad()
+	_gamepad.reset()
 	_arming = true
 	_arm_touch_hardware()
 	_held.clear()
@@ -570,7 +570,8 @@ func dispose() -> void:
 	_free_retained_world()
 
 func _clear_actors() -> void:
-	_reset_gamepad()
+	_gamepad.reset()
+	note_gamepad_input(-1)
 	if is_instance_valid(view) and is_instance_valid(view.traffic):
 		view.traffic.set_detail_enabled(false)
 		view.traffic.set_explore_obstacles([])
@@ -656,7 +657,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## position to act on while captured.
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadMotion or event is InputEventJoypadButton:
-		if _handle_walking_gamepad(event): get_viewport().set_input_as_handled()
+		if _handle_gamepad(event): get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventMouseButton or not _active or _suspended or _touch_enabled: return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return
@@ -667,46 +668,56 @@ func _input(event: InputEvent) -> void:
 	else: return
 	get_viewport().set_input_as_handled()
 
-## Walking to a venue uses the same frame as keyboard and touch movement.
-## VR supplies its own tracked controllers. Modal UI owns the pad while paused.
-func _handle_walking_gamepad(event: InputEvent) -> bool:
-	if not _active or _suspended or mode != ExploreActorProfile.Mode.WALK or vr_rig != null: return false
+## Modal UI owns the pad while paused. OpenXR supplies its own controllers.
+func _handle_gamepad(event: InputEvent) -> bool:
+	if not _active or _suspended or vr_rig != null: return false
 	if input_blocked.is_valid() and input_blocked.call(): return false
-	if _gamepad != -1 and _gamepad != event.device: return false
 	if event is InputEventJoypadMotion:
-		if event.axis not in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]: return false
-		if _gamepad == -1 and absf(event.axis_value) <= GAMEPAD_DEADZONE: return false
-		_gamepad = event.device
-		match event.axis:
-			JOY_AXIS_LEFT_X: _gamepad_move.x = event.axis_value
-			JOY_AXIS_LEFT_Y: _gamepad_move.y = event.axis_value
-			JOY_AXIS_RIGHT_X: _gamepad_look.x = event.axis_value
-			JOY_AXIS_RIGHT_Y: _gamepad_look.y = event.axis_value
+		if not _gamepad.motion(event): return false
+		if StandardGamepad.is_actuated(event): note_gamepad_input(event.device)
 		return true
-	if event.button_index != JOY_BUTTON_A: return false
-	if event.pressed:
-		_gamepad = event.device
-		if not _gamepad_a_held: _gamepad_interact = true
-	_gamepad_a_held = event.pressed
+	if event.button_index not in [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_STICK,
+			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] or not _gamepad.button(event): return false
+	if event.pressed: note_gamepad_input(event.device)
 	return true
 
 
-func _gamepad_stick(raw: Vector2) -> Vector2:
-	var length := minf(raw.length(), 1.0)
-	if length <= GAMEPAD_DEADZONE: return Vector2.ZERO
-	return raw.normalized() * inverse_lerp(GAMEPAD_DEADZONE, 1.0, length)
+func note_gamepad_input(device: int) -> void:
+	if _gamepad_hint_device == device: return
+	_gamepad_hint_device = device
+	if is_instance_valid(hud): hud.set_gamepad_active(device != -1)
 
 
-func _reset_gamepad() -> void:
-	_gamepad = -1
-	_gamepad_move = Vector2.ZERO
-	_gamepad_look = Vector2.ZERO
-	_gamepad_a_held = false
-	_gamepad_interact = false
+func _gamepad_frame(delta: float) -> ExploreInputFrame:
+	var frame := ExploreInputFrame.idle()
+	frame.move = _gamepad.stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+	frame.interact = _gamepad.take_press(JOY_BUTTON_A)
+	var trigger := _gamepad.trigger(JOY_AXIS_TRIGGER_RIGHT) - _gamepad.trigger(JOY_AXIS_TRIGGER_LEFT)
+	var west_pressed := _gamepad.take_press(JOY_BUTTON_X)
+	var attack := _gamepad.take_press(JOY_BUTTON_RIGHT_SHOULDER)
+	var next_weapon := _gamepad.take_press(JOY_BUTTON_LEFT_SHOULDER)
+	match mode:
+		ExploreActorProfile.Mode.WALK:
+			frame.sprint = _gamepad.held(JOY_BUTTON_LEFT_STICK)
+			frame.jump = west_pressed
+			frame.attack = attack
+			frame.next_weapon = next_weapon
+		ExploreActorProfile.Mode.DRIVE:
+			if not is_zero_approx(trigger): frame.move.y = -trigger
+			frame.brake = _gamepad.held(JOY_BUTTON_X)
+		ExploreActorProfile.Mode.FLY:
+			frame.vertical = trigger
+	var look := _gamepad.stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+	if look != Vector2.ZERO: camera_rig.orbit(look * (620.0 * delta), hud.sensitivity, hud.invert_y)
+	if _gamepad.take_press(JOY_BUTTON_Y):
+		_set_camera_view((camera_rig.view_mode + 1) % CityExploreCamera3D.VIEW_NAMES.size())
+	return frame
 
 
 func _on_gamepad_connection_changed(device: int, connected: bool) -> void:
-	if device == _gamepad and not connected: _reset_gamepad()
+	if connected: return
+	if device == _gamepad.device: _gamepad.reset()
+	if device == _gamepad_hint_device: note_gamepad_input(-1)
 
 
 func _physical_keys() -> Dictionary:
@@ -758,19 +769,17 @@ func _physics_process(delta: float) -> void:
 	frame.next_weapon = frame.next_weapon or _mouse_weapon
 	_mouse_attack = false
 	_mouse_weapon = false
-	if mode == ExploreActorProfile.Mode.WALK and _gamepad != -1:
-		frame.move = (frame.move + _gamepad_stick(_gamepad_move)).limit_length(1.0)
-		frame.interact = frame.interact or _gamepad_interact
-		_gamepad_interact = false
-		var stick_look := _gamepad_stick(_gamepad_look)
-		if not stick_look.is_zero_approx():
-			camera_rig.orbit(stick_look * (620.0 * delta), hud.sensitivity, hud.invert_y)
+	if _gamepad.device != -1:
+		frame = ExploreInputFrame.combined(frame, _gamepad_frame(delta))
 	if vr_rig != null: frame = ExploreInputFrame.combined(frame,vr_rig.apply_input(self))
 	if frame.interact:
+		var applied_gamepad := _gamepad.device != -1
 		var previous_mode := mode
 		request_interaction()
 		if _suspended: return
-		if _touch_enabled and mode!=previous_mode: frame=ExploreInputFrame.idle()
+		if mode != previous_mode:
+			if _touch_enabled or applied_gamepad: frame = ExploreInputFrame.idle()
+			_gamepad.reset()
 	if not _active: return
 	_handle_mayhem_input(frame)
 	if is_instance_valid(transit_service): transit_service.step(delta,pedestrian)
@@ -941,7 +950,7 @@ func _recover_to_road() -> bool:
 	return true
 
 func _reset_recovered_input() -> void:
-	_reset_gamepad()
+	_gamepad.reset()
 	_held.clear()
 	_edges.clear()
 	_arming = true
@@ -1180,7 +1189,7 @@ func _enter_vehicle(target: Dictionary) -> bool:
 	pedestrian.collision_mask = 0
 	occupied = nearest
 	mode = _actor_mode(nearest)
-	_reset_gamepad()
+	_gamepad.reset()
 	_message = ""
 	_edges.clear()
 	if _touch_enabled: cancel_touch_input()
@@ -1355,7 +1364,7 @@ func _publish_status(transit_status: Dictionary = {}) -> void:
 	var vehicle := _vehicle_in_reach() if mode == 0 and not inside_resort and stadium.is_empty() and not _mod_interaction_nearby() else {}
 	var resort_door: Dictionary = ResortAccess.nearby(view.city,pedestrian.global_position) if mode == 0 and not inside_resort and vehicle.is_empty() and stadium.is_empty() else {}
 	if inside_resort: prompt = resort_service.prompt(pedestrian.global_position)
-	elif not stadium.is_empty(): prompt = "%s to play Zorvek" % ("A" if using_walking_gamepad() else "F")
+	elif not stadium.is_empty(): prompt = "F to play Zorvek"
 	elif vehicle.has("actor") or bool(vehicle.get("traffic",{}).get("mod",false)): prompt = "F to enter nearby vehicle"
 	elif vehicle.has("traffic"): prompt = "F to enter "+CityTrafficCatalog.display_name(StringName(vehicle.traffic.kind))
 	elif vehicle.has("service") and vehicle.service.get_meta("drive_in",false): prompt = "F to steal the "+CityTrafficCatalog.display_name(vehicle.service.get_meta("kind"))

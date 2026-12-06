@@ -1405,10 +1405,13 @@ func _process(delta: float) -> void:
 		return
 	var axis := Vector2(float(controls.pressed(&"pan_right")) - float(controls.pressed(&"pan_left")),
 		float(controls.pressed(&"pan_back")) - float(controls.pressed(&"pan_forward")))
-	if axis != Vector2.ZERO:
-		var forward := camera.global_basis.z
-		forward.y = 0
-		_pan((camera.global_basis.x * axis.x + forward.normalized() * axis.y) * delta * camera_size * 0.6)
+	if axis != Vector2.ZERO: pan_with_axis(axis, delta)
+
+
+func pan_with_axis(axis: Vector2, delta: float) -> void:
+	var forward := camera.global_basis.z
+	forward.y = 0
+	_pan((camera.global_basis.x * axis.x + forward.normalized() * axis.y) * delta * camera_size * 0.6)
 
 
 func _pan(offset: Vector3, by_player := true) -> void:

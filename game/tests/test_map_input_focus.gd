@@ -293,3 +293,119 @@ func test_dialogs_and_text_fields_keep_their_input() -> void:
 	host.notice_dialog.dismiss(&"cancel")
 	await process_frame
 	check_eq(host.sim.speed, GameClock.Speed.SLOW, "closing the prompt restores the speed")
+
+
+func _pad_axis(axis: JoyAxis, value: float, device := 0) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = device
+	event.axis = axis
+	event.axis_value = value
+	root.push_input(event, true)
+
+
+func _pad_button(button: JoyButton, pressed: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func test_gamepad_build_camera_and_construction() -> void:
+	var view := host.city_view_3d
+	var start := view.center
+	_pad_axis(JOY_AXIS_LEFT_X, 0.15)
+	for i in 3: await process_frame
+	check_eq(view.center, start, "stick drift stays inside the deadzone")
+	_pad_axis(JOY_AXIS_LEFT_X, 0.8)
+	for i in 6: await process_frame
+	_pad_axis(JOY_AXIS_LEFT_X, 0.0)
+	check(not view.center.is_equal_approx(start), "the Build camera pans with the left stick")
+	var stopped := view.center
+	_pad_axis(JOY_AXIS_LEFT_X, 0.9, 4)
+	for i in 3: await process_frame
+	check_eq(view.center, stopped, "a second pad cannot take over the active gesture")
+	var zoom := view.camera_size
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	await process_frame
+	check_lt(view.camera_size, zoom, "the right bumper zooms in")
+	var angle := view.quarter_turn
+	_pad_button(JOY_BUTTON_X, true)
+	_pad_button(JOY_BUTTON_X, false)
+	await process_frame
+	check_eq(view.quarter_turn, posmod(angle + 1, 4), "the west button rotates Build")
+	host.select_tool(Tools.Kind.ROAD)
+	_pad_axis(JOY_AXIS_RIGHT_X, 1.0)
+	for i in 4: await process_frame
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.0)
+	_pad_button(JOY_BUTTON_A, true)
+	for i in 3: await process_frame
+	check(host._drag_active, "the south button starts construction under the gamepad pointer")
+	var cell := host._active_drag_from
+	_pad_button(JOY_BUTTON_B, true)
+	_pad_button(JOY_BUTTON_B, false)
+	_pad_button(JOY_BUTTON_A, false)
+	for i in 3: await process_frame
+	check(not host._drag_active, "back cancels a held construction gesture")
+	if cell.x >= 0: check_eq(host.sim.city.building.atv(cell), 0, "cancel does not build")
+
+
+func test_gamepad_navigates_title_and_closes_dialog() -> void:
+	host.free()
+	host = MAIN.instantiate()
+	host.preferences_path = PREFERENCES
+	root.add_child(host)
+	for i in 2: await process_frame
+	var focused := root.gui_get_focus_owner()
+	check(focused != null, "the title gives the controller a focus target")
+	_pad_button(JOY_BUTTON_DPAD_DOWN, true)
+	_pad_button(JOY_BUTTON_DPAD_DOWN, false)
+	check(root.gui_get_focus_owner() != focused, "D-pad moves focus")
+	_pad_button(JOY_BUTTON_DPAD_UP, true)
+	_pad_button(JOY_BUTTON_DPAD_UP, false)
+	check_eq(root.gui_get_focus_owner(), focused, "D-pad moves back to New City")
+	_pad_button(JOY_BUTTON_A, true)
+	_pad_button(JOY_BUTTON_A, false)
+	await process_frame
+	check(host.new_city_dialog.is_open(), "the south button activates the focused control")
+	_pad_button(JOY_BUTTON_B, true)
+	_pad_button(JOY_BUTTON_B, false)
+	for i in 2: await process_frame
+	check(not host.new_city_dialog.is_open(), "the east button closes the dialog")
+
+
+func test_gamepad_commits_a_click_and_cancels_on_disconnect() -> void:
+	var view := host.city_view_3d
+	view.set_zoom_level(4)
+	host.select_tool(Tools.Kind.ROAD)
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.5)
+	await process_frame
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.0)
+	_pad_button(JOY_BUTTON_A, true)
+	for i in 2: await process_frame
+	var first := host._active_drag_from
+	check(first.x >= 0, "the pointer lands on the Build map")
+	_pad_button(JOY_BUTTON_A, false)
+	for i in 2: await process_frame
+	if first.x >= 0: check(host.sim.city.building.atv(first) != 0, "a completed controller click builds a road")
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.9)
+	await create_timer(0.35).timeout
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.0)
+	_pad_button(JOY_BUTTON_A, true)
+	for i in 2: await process_frame
+	var second := host._active_drag_from
+	check(host._drag_active and second.x >= 0 and second != first, "the right stick moves the next gesture to a different tile")
+	Input.joy_connection_changed.emit(0, false)
+	for i in 2: await process_frame
+	check(not host._drag_active, "disconnect cancels the held gesture")
+	if second.x >= 0 and second != first: check_eq(host.sim.city.building.atv(second), 0, "disconnect does not place the held road")
+	var empty_tiles := host.sim.city.building.count(0)
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.9)
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.0)
+	_pad_button(JOY_BUTTON_A, true)
+	_pad_button(JOY_BUTTON_B, true)
+	_pad_button(JOY_BUTTON_B, false)
+	_pad_button(JOY_BUTTON_A, false)
+	for i in 2: await process_frame
+	check(not host._drag_active, "an immediate Back press cancels a queued click")
+	check_eq(host.sim.city.building.count(0), empty_tiles, "the canceled click does not build")

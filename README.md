@@ -159,11 +159,19 @@ last only for the session.
 | Enter or leave | `F` near a vehicle, marina, elevator, call button, resort door or casino table. Stop or land first. `F` at a zoo plaque reads it. |
 | Menu | `Escape` opens and closes the Explore menu: Resume, Recover, Return to Build. |
 
-Game controllers are not supported; play with a keyboard and mouse or
-trackpad, or with touch on iPhone and iPad. Every key can be reassigned in
-**Settings → Controls**. Explore shows a short controls hint when you enter
-and when you change modes. **Help → Playing the Game…** has a fuller guide.
-See [customizing controls](docs/release/controls.md). Bored of being fiscally
+### Gamepads
+
+Use a gamepad recognized by your system or browser. In Build, the left stick
+pans, the bumpers zoom, and the right stick moves a pointer for menus, tools
+and construction. In Explore, the left stick moves or steers, the right stick
+looks, the bottom face button interacts, and Start opens the Explore menu.
+The D-pad moves focus in menus, the bottom face button confirms, and the
+right face button goes back. See the [full gamepad layout and compatibility
+notes](docs/release/controls.md#gamepads).
+
+Keyboard bindings are adjustable in **Settings → Controls**. Explore shows a
+short controls hint when you enter and when you change modes.
+**Help → Playing the Game…** has a fuller guide. Bored of being fiscally
 responsible? Try **Help → Secret Codes…**.
 
 ### Display and performance
