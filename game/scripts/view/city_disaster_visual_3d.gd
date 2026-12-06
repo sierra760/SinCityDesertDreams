@@ -18,7 +18,6 @@ static var _matte_materials: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
 static var _placard_materials: Array[StandardMaterial3D] = []
 static var _fire_mesh: ArrayMesh
 static var _building_fire_mesh: QuadMesh
-static var _building_fire_material: ShaderMaterial
 const MODELS := {
 	&"tornado": MODEL_ROOT + "tornado.glb",
 	&"monster": MODEL_ROOT + "monster.glb",
@@ -117,8 +116,8 @@ func set_animation_phase(value: float) -> void:
 
 
 ## Place several small plumes against separate parts of the structure. The
-## shader supplies their motion and draws all the pockets in one batch.
-func set_fire_sites(sites: PackedVector3Array, span: Vector2i, height: float, seed_value: int) -> void:
+## shader moves the pockets together in one batch using the city clock.
+func set_fire_sites(sites: PackedVector3Array, span: Vector2i, height: float, seed_value: int, material: ShaderMaterial) -> void:
 	if _fire_pockets != null and sites == _fire_sites and height == _fire_site_height: return
 	_fire_sites = sites
 	_fire_site_height = height
@@ -130,10 +129,8 @@ func set_fire_sites(sites: PackedVector3Array, span: Vector2i, height: float, se
 			_building_fire_mesh = QuadMesh.new()
 			_building_fire_mesh.size = Vector2(1.8, 2.15)
 			_building_fire_mesh.center_offset.y = 1.075
-			_building_fire_material = ShaderMaterial.new()
-			_building_fire_material.shader = load("res://shaders/building_fire.gdshader") as Shader
 		_fire_pockets = MultiMeshInstance3D.new()
-		_fire_pockets.material_override = _building_fire_material
+		_fire_pockets.material_override = material
 		_fire_pockets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_fire_pockets)
 	var batch := MultiMesh.new()
@@ -157,6 +154,10 @@ func set_fire_sites(sites: PackedVector3Array, span: Vector2i, height: float, se
 
 
 func _process(delta: float) -> void:
+	advance_playback(delta)
+
+
+func advance_playback(delta: float) -> void:
 	if _stride_locked:
 		return
 	if _animation_player != null and is_finite(delta) and delta >= 0.0:

@@ -78,8 +78,10 @@ const SPREAD_DENOMINATOR := 16
 ## Larger footprints are sturdier: odds drop by this per tile of width above one.
 const SPREAD_FOOTPRINT_PENALTY := 1
 ## Days a tile burns before it is destroyed, by footprint width.
-const FUEL_DAYS_BY_FOOTPRINT := {1: 3, 2: 4, 3: 5, 4: 6}
-const FUEL_DAYS_TREES := 3
+const FUEL_DAYS_BY_FOOTPRINT := {1: 14, 2: 15, 3: 16, 4: 17}
+const FUEL_DAYS_TREES := 14
+## Give crews time to respond without rolling for spread every day.
+const FIRE_SPREAD_INTERVAL := 3
 ## Base chance out of 256 per day that a fire goes out untended.
 const FIRE_SELF_EXTINGUISH := 5
 ## Fire coverage (0..255) divided by this is added to the chance out of 256.
@@ -88,10 +90,11 @@ const FIRE_COVER_DIVISOR := 2
 # ── Emergency crews ──────────────────────────────────────────────────────
 const MAX_CREWS := 10
 const MILITARY_CREWS := 5
-## Tiles from a crew within which it acts.
+## Tiles from a police or military crew within which it acts.
 const CREW_RADIUS := 3
+## A fire crew can attack one lot from its post or an adjacent tile.
+const FIRE_CREW_REACH := 1
 ## Chance out of 256 per day that a crew clears a hazard in its radius.
-const CREW_FIRE_ODDS := 160
 const CREW_POLICE_ODDS := 160
 const CREW_MILITARY_ODDS := 112
 

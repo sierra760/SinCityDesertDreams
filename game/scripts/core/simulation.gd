@@ -116,19 +116,23 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if not _ready_to_run or not is_finite(delta) or delta < 0.0 or is_mayor_dismissed():
 		return
+	if speed == GameClock.Speed.PAUSED or budget_review_pending:
+		return
+	var frame_seconds := minf(delta, 0.25)
 	var disasters := get_system(&"disasters") as DisasterSystem
 	if disasters != null and disasters.is_earthquake_shaking():
-		var changed := disasters.advance_earthquake(_ctx, minf(delta, 0.25))
+		var shake_seconds := frame_seconds * GameClock.SECONDS_PER_DAY[GameClock.Speed.SLOW] / GameClock.seconds_per_day(speed, true)
+		var changed := disasters.advance_earthquake(_ctx, shake_seconds)
 		earthquake_shake_changed.emit(disasters.earthquake_severity(), disasters.earthquake_elapsed())
 		if changed:
 			_publish_disaster_changes()
 		return
-	if speed == GameClock.Speed.PAUSED or budget_review_pending:
-		return
-	# Fastest admits work immediately within the frame budget. Preserve saved
-	# elapsed debt for a later paced speed without adding new unpaced debt.
-	if speed != GameClock.Speed.FASTEST:
-		_accumulator += minf(delta, 0.25)
+	# During an emergency, old frame debt must not run through the response window.
+	var emergency := _is_emergency()
+	if emergency:
+		_accumulator = minf(_accumulator, GameClock.seconds_per_day(speed, true)) + frame_seconds
+	elif speed != GameClock.Speed.FASTEST:
+		_accumulator += frame_seconds
 	var started := Time.get_ticks_usec()
 	var guard := 0
 	batching = true
@@ -136,8 +140,8 @@ func _process(delta: float) -> void:
 		# Signals emitted by a day can pause, change speed, or open a modal.
 		if not _ready_to_run or speed == GameClock.Speed.PAUSED or budget_review_pending or is_mayor_dismissed():
 			break
-		var per_day: float = GameClock.SECONDS_PER_DAY[speed]
-		var paced := speed != GameClock.Speed.FASTEST
+		var per_day := GameClock.seconds_per_day(speed, emergency)
+		var paced := emergency or speed != GameClock.Speed.FASTEST
 		if paced and _accumulator < per_day:
 			break
 		if guard > 0 and Time.get_ticks_usec() - started >= INTERACTIVE_BUDGET_USEC:
@@ -146,7 +150,9 @@ func _process(delta: float) -> void:
 			_accumulator -= per_day
 		advance_day()
 		guard += 1
-		if disasters != null and disasters.is_earthquake_shaking():
+		# Publish every emergency day to the player, including its onset during
+		# an otherwise unpaced batch.
+		if emergency or _is_emergency():
 			break
 	batching = false
 	if guard > 0:
@@ -222,6 +228,10 @@ func toggle_pause() -> void:
 
 
 # ── Time ─────────────────────────────────────────────────────────────────
+
+func seconds_per_day() -> float:
+	return GameClock.seconds_per_day(speed, _is_emergency())
+
 
 ## Run one simulated day. Safe to call directly from tests and tools.
 func advance_day() -> void:

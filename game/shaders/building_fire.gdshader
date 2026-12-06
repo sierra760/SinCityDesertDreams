@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
+uniform float playback_seconds = 0.0;
 uniform vec3 ember_color : source_color = vec3(0.92, 0.16, 0.025);
 uniform vec3 flame_color : source_color = vec3(1.0, 0.52, 0.09);
 uniform vec3 core_color : source_color = vec3(1.0, 0.89, 0.52);
@@ -50,7 +51,7 @@ void vertex() {
 void fragment() {
 	float y = 1.0 - UV.y;
 	float x = UV.x * 2.0 - 1.0;
-	float t = TIME + phase * 57.0;
+	float t = playback_seconds + phase * 57.0;
 	float sway = noise(vec2(y * 5.0 - t * 1.8, phase * 13.0)) - 0.5;
 
 	// Rising turbulence pulls thin tongues from the hot, continuous base.

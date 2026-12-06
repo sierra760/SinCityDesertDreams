@@ -426,6 +426,8 @@ static func tooltip_for(tool: int, reason: String, free: bool = false, bindings:
 	if key_hints and tool == Tools.Kind.QUERY: text += " [%s]" % input.caption(&"query")
 	elif key_hints and tool == Tools.Kind.BULLDOZE: text += " [hold %s]" % input.caption(&"bulldoze")
 	if Tools.is_immediate(tool): text += " · applies on press"
+	if tool == Tools.Kind.DISPATCH_FIRE and reason.is_empty():
+		text += "\nPost beside a fire. Each crew fights one nearby lot per day."
 	if not reason.is_empty():
 		text += "\n" + ConstructionFlow.sentence(reason)
 	return text

@@ -1681,11 +1681,11 @@ func _process(delta: float) -> void:
 	# Explore holds the city, so its records (crews, aircraft, incidents) stay
 	# where the last simulated day left them while Explore's own traffic moves
 	# on Explore's clock.
-	var city_held := sim.speed == GameClock.Speed.PAUSED or is_exploring()
+	var city_held := sim.speed == GameClock.Speed.PAUSED or sim.budget_review_pending or not sim.is_processing() or is_exploring()
 	presentation.sync_actors(delta, entity_records.gather(), sim.get_system(&"transport"),
 		city_held, bool(preferences.get("vehicles", true)),
-		float(GameClock.SECONDS_PER_DAY.get(sim.speed, 0.8)),
-		livestock_paused() if is_exploring() else city_held)
+		sim.seconds_per_day(), livestock_paused() if is_exploring() else city_held,
+		GameClock.seconds_per_day(sim.speed, true))
 	_follow_disaster_camera(delta)
 
 

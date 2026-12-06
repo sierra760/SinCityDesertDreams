@@ -20,6 +20,9 @@ var traffic: MultiMeshInstance3D
 var disaster_visuals: Node3D
 var _crash_plane: CrashPlane
 var _disaster_nodes: Dictionary = {}
+var _building_fire_material: ShaderMaterial
+var _building_fire_seconds := 0.0
+var _has_building_fires := false
 ## Per-visual glide between the simulation's daily positions:
 ## key -> {from, to, t, h_from, h_to, yaw}.
 var _disaster_motion: Dictionary = {}
@@ -85,6 +88,10 @@ func bind_city(value: City) -> void:
 ## Remove all transient models immediately from this view.
 func clear() -> void:
 	_signature = 0
+	_building_fire_seconds = 0.0
+	_has_building_fires = false
+	if _building_fire_material != null:
+		_building_fire_material.set_shader_parameter(&"playback_seconds", 0.0)
 	_power_signature = null
 	_power_geometry_signature = null
 	if markers != null:
@@ -302,6 +309,7 @@ func _sync_disasters(records: Array) -> void:
 			visual = CityDisasterVisual3D.new()
 			visual.build(kind, hash(Vector3i(int(pos.x), int(pos.y), index)))
 			disaster_visuals.add_child(visual)
+			visual.set_process(false)
 			visual.set_animation_phase(float(posmod(int(pos.x) * 73 + int(pos.y) * 157, 997)) / 997.0)
 			_disaster_nodes[key] = visual
 			var h := _incident_height(pos)
@@ -342,8 +350,18 @@ func advance_disasters(delta: float) -> void:
 	var span := maxf(day_seconds, 0.01)
 	if _crash_plane != null and not _crash_plane.advance(delta, span):
 		_clear_crash_plane()
+	if delta == 0.0: return
+	var playback := delta * GameClock.SECONDS_PER_DAY[GameClock.Speed.SLOW] / span
+	if _has_building_fires:
+		_building_fire_seconds += playback
+		_building_fire_material.set_shader_parameter(&"playback_seconds", _building_fire_seconds)
+	if markers != null:
+		for marker: Node in markers.get_children():
+			if marker is CityDisasterVisual3D:
+				marker.advance_playback(playback)
 	for key: String in _disaster_nodes:
 		var visual: CityDisasterVisual3D = _disaster_nodes[key]
+		visual.advance_playback(playback)
 		var motion: Dictionary = _disaster_motion[key]
 		var before: Vector2 = (motion.from as Vector2).lerp(motion.to, motion.t)
 		motion.t = minf(1.0, float(motion.t) + delta / span)
@@ -394,6 +412,7 @@ func sync_runtime(vehicles: Array, events: Dictionary, utility_cells: Dictionary
 		_catalog_signature() if not fires.is_empty() else 0, lot_revision if not fires.is_empty() else 0])
 	if signature != _signature:
 		_signature = signature
+		_has_building_fires = false
 		var remaining_fires: Dictionary = {}
 		for child: Node in markers.get_children():
 			if child is CityDisasterVisual3D and child.has_meta("fire_key"):
@@ -486,9 +505,14 @@ func _fire_marker(key: Vector3i, node: CityDisasterVisual3D) -> void:
 			var floor := CityBuildings3D.base_height(city, Rect2i(anchor, span), code)
 			node.position = Vector3(anchor.x + span.x * 0.5, floor, anchor.y + span.y * 0.5)
 		var sites := catalog.fire_sites(code, height, lot) if catalog != null else CityModelCatalog.BuildingFireSites.sample(null, span, height)
-		node.set_fire_sites(sites, span, height, seed_value)
+		if _building_fire_material == null:
+			_building_fire_material = ShaderMaterial.new()
+			_building_fire_material.shader = load("res://shaders/building_fire.gdshader") as Shader
+		_has_building_fires = true
+		node.set_fire_sites(sites, span, height, seed_value, _building_fire_material)
 	if is_new:
 		markers.add_child(node)
+		node.set_process(false)
 		if code == 0: node.set_animation_phase(float(seed_value) / 997.0)
 
 

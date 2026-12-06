@@ -16,7 +16,7 @@ func test_crash_plane_uses_the_traffic_mesh_and_flies_to_the_impact_tile() -> vo
 	var feedback := CityFeedback3D.new()
 	root.add_child(feedback)
 	feedback.bind_city(city)
-	feedback.day_seconds = 0.08
+	feedback.day_seconds = GameClock.seconds_per_day(GameClock.Speed.FASTEST, true)
 	feedback.sync_records(source.gather())
 	var impacts: Array[int] = []
 	feedback.plane_impacted.connect(func() -> void: impacts.append(1))
