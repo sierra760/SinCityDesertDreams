@@ -97,4 +97,6 @@ func test_groups_appear_in_order() -> void:
 			headers.append((child as Label).text)
 	check_eq(headers.size(), Toolbar.GROUP_ORDER.size())
 	check_eq(headers[0], "Inspect")
-	check_eq(headers[headers.size() - 1], "Terrain")
+	check_eq(headers.back(), "Emergency")
+	check_eq(toolbar.section_picker.get_item_id(1), Tools.Group.EMERGENCY,
+		"Emergency is the first shortcut in Find tools")
