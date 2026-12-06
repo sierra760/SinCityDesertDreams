@@ -165,8 +165,6 @@ const RESERVED_NAMES: Array[String] = ["CON", "PRN", "AUX", "NUL",
 ## names gain a suffix.
 static func clean_name(text: String) -> String:
 	var source := text.strip_edges()
-	if source.to_lower().ends_with("." + SaveFormat.EXTENSION):
-		source = source.left(-SaveFormat.EXTENSION.length() - 1).strip_edges()
 	var out := ""
 	for ch in source:
 		var code := ch.unicode_at(0)
@@ -175,10 +173,11 @@ static func clean_name(text: String) -> String:
 		out += ch
 	out = " ".join(out.split(" ", false))
 	# Dots or spaces at either end are hidden files or invalid on Windows.
-	while not out.is_empty() and (out.begins_with(".") or out.begins_with(" ")):
-		out = out.substr(1)
-	while not out.is_empty() and (out.ends_with(".") or out.ends_with(" ")):
-		out = out.left(-1)
+	out = out.rstrip(". ")
+	var suffix := "." + SaveFormat.EXTENSION
+	while out.to_lower().ends_with(suffix):
+		out = out.left(-suffix.length()).rstrip(". ")
+	out = out.lstrip(". ")
 	var stem := out.get_slice(".", 0)
 	if stem.strip_edges().to_upper() in RESERVED_NAMES:
 		out = stem.strip_edges() + " city" + out.substr(stem.length())

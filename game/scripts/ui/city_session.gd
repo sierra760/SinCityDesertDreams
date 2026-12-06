@@ -65,6 +65,7 @@ func _finish_rename(choice: StringName, city: City, previous_limit: int) -> void
 	if new_name.is_empty():
 		_host.show_message("Enter a city name to rename the city.")
 		return
+	if new_name != city.name: _host.recall_flow.remember_previous_name(city.name)
 	city.name = new_name
 	if _host.stage == GameHost.Stage.EDITING:
 		_host.editing_params["name"] = new_name
@@ -119,7 +120,10 @@ func begin_editing(city: City, settings: Dictionary) -> bool:
 		city.terrain_origin = RealWorldManifest.sanitize_origin(settings.get("terrain_origin"))
 		settings["terrain_origin"] = city.terrain_origin.duplicate(true)
 	var had_surface := city.terrain_surface != null
-	if not begin_city(city, {}, _simulation_seed(settings), null): return false
+	var stats := CityStats.new()
+	for key in ["disasters_enabled", "auto_budget"]:
+		if settings.get(key) is bool: stats.set(key, settings[key])
+	if not begin_city(city, {}, _simulation_seed(settings), stats): return false
 	var host := _host
 	host.stage = GameHost.Stage.EDITING
 	host.refresh_street_menus()
@@ -220,6 +224,18 @@ func regenerate(seed_value: int = -1) -> City:
 	if _host.cloud_saves != null: _host.cloud_saves.begin_session()
 	_host.show_message("New land for %s." % city.name)
 	return city
+
+
+## Legacy unfounded saves omit both choices and use the ordinary city defaults.
+## Keep those defaults sparse so toggling back also restores the save baseline.
+func save_generator() -> Dictionary:
+	if _host.stage != GameHost.Stage.EDITING: return {}
+	var generator := _host.editing_params.duplicate()
+	generator.erase("disasters_enabled")
+	generator.erase("auto_budget")
+	if not _host.sim.stats.disasters_enabled: generator["disasters_enabled"] = false
+	if _host.sim.stats.auto_budget: generator["auto_budget"] = true
+	return generator
 
 
 ## The Disasters and Auto budget choices, kept while the land is reshaped.

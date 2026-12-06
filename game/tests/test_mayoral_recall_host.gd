@@ -176,3 +176,35 @@ func test_loading_at_risk_visit_finishes_it_outside_without_overwriting_save() -
 	check_eq(host.sim.casino().recall.visit_resort,&"","loaded city opens outside the casino")
 	check_eq(host.sim.casino().recall.due_day,150,"loading outside cannot wipe an unfinished losing visit")
 	check_eq(FileAccess.get_sha256(path),saved_hash,"loading preserves the saved file")
+
+
+func test_renamed_city_can_reload_its_last_manual_save_after_recall() -> void:
+	found(20000)
+	var previous := host.files.save_city_as(PRIOR_NAME)
+	var saved_name := host.sim.city.name
+	host.session.prompt_rename()
+	host.notice_dialog.line_edit.text = "Renamed Mesa"
+	host.notice_dialog.dismiss(&"submit")
+	check_eq(host.sim.city.name, "Renamed Mesa")
+	_dismiss_mayor()
+	host.recall_flow.sync()
+	host.windows.newspaper.close()
+	check_eq(host.recall_flow.reload_path, previous)
+	if host.recall_flow.reload_path == previous:
+		host.notice_dialog.dismiss(&"reload")
+		check_eq(host.sim.city.name, saved_name)
+		check(not host.sim.is_mayor_dismissed())
+
+
+func test_renamed_city_can_recover_its_only_annual_backup() -> void:
+	found(20000)
+	check_eq(host.autosave(), OK)
+	host.session.prompt_rename()
+	host.notice_dialog.line_edit.text = "New Name"
+	host.notice_dialog.dismiss(&"submit")
+	check_eq(host.recall_flow.latest_save(), CityFileFlow.autosave_path())
+	# Even an otherwise identical new tenure cannot inherit the previous names.
+	var unrelated := flat_city(20000)
+	unrelated.name = "Unrelated Mesa"
+	host.begin_city(unrelated, {}, 7, null)
+	check_eq(host.recall_flow.latest_save(), "")
