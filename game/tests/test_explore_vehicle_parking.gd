@@ -76,11 +76,10 @@ func test_helicopter_keeps_and_another_car_returns_the_parked_borrowed_car() -> 
 	check(session.request_interaction())
 	var parked := borrowed.global_transform
 	# Flying the session helicopter leaves the car where it was parked.
-	session.helicopter.global_position = session.pedestrian.global_position+Vector3(-.5,0,0)
+	session.helicopter.global_position = session.pedestrian.global_position+Vector3(-.19,0,0)
 	var support := session.traversal.support_near(session.helicopter.global_position,.1,.2,[session.helicopter.get_rid()])
 	if not support.is_empty(): session.helicopter.global_position = support.position+Vector3.UP*.002
-	session.suspend()
-	check(session.select_vehicle(&"helicopter"),"helicopter is still selectable")
+	check(session.request_interaction(),"Interact boards the nearby helicopter")
 	check_eq(session.occupied,session.helicopter)
 	check(is_instance_valid(borrowed) and borrowed.global_transform == parked,"the borrowed car stays parked in place")
 	check(view.traffic._claims.has(record.id),"and stays held from traffic")
@@ -89,10 +88,10 @@ func test_helicopter_keeps_and_another_car_returns_the_parked_borrowed_car() -> 
 	check(session.request_interaction(),"landed helicopter exits")
 	check(is_instance_valid(borrowed) and borrowed.global_transform == parked,"leaving the helicopter does not move the car")
 	check(view.traffic._claims.has(record.id))
-	# Choosing another car hands the borrowed one back instead of duplicating it.
-	session.pedestrian.global_position = parked.origin+Vector3(0,0,.2)
-	session.suspend()
-	check(session.select_vehicle(&"bus"),"another road vehicle is selectable")
+	# Boarding another traffic car hands the borrowed one back.
+	var other := _ambient_car(24,.3)
+	session.pedestrian.global_position = view.traffic.actor_pose(other).origin+Vector3(0,0,.2)
+	check(session.request_interaction(),"Interact boards a second traffic car")
 	check(not is_instance_valid(borrowed),"the parked borrowed car is not duplicated")
 	check(not view.traffic._claims.has(record.id),"its ambient record rejoins traffic")
 	session.leave()

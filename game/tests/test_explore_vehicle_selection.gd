@@ -29,27 +29,24 @@ func test_empty_network_rejects_vehicle_and_plane_without_city_changes() -> void
 	var city := flat_city()
 	if not await _setup(city): return
 	var saved := SaveFormat.encode_city(city)
-	session.suspend()
 	for kind: StringName in [&"bus",&"train",&"subway",&"ship",&"sailboat",&"plane"]:
-		check(not session.select_vehicle(kind),"no compatible route "+String(kind))
+		check(not _take_traffic_vehicle(kind),"no compatible route "+String(kind))
 		check_eq(session.occupied,session.pedestrian)
 	check_eq(SaveFormat.encode_city(city),saved)
 	check(session._message.contains("driven"),"plane exclusion explains why")
 
-func test_each_road_kind_selection_exit_and_suspension_release() -> void:
+func test_each_road_kind_boards_and_exits_with_supported_poses() -> void:
 	var city := flat_city()
 	for x in range(18,34): city.building.put(x,20,NetworkShapes.shape_id(NetworkShapes.Family.ROAD,10))
 	if not await _setup(city): return
 	var saved := SaveFormat.encode_city(city)
 	for kind: StringName in CityTrafficCatalog.vehicle_kinds():
 		if CityTrafficCatalog.domain(kind)!=&"road": continue
-		session.suspend()
-		check(session.select_vehicle(kind),"selection "+String(kind))
+		check(_take_traffic_vehicle(kind),"take over "+String(kind))
 		if session.occupied == session.pedestrian: continue
 		check(not session.pedestrian.visible)
 		check_eq(session.occupied.kind,kind)
 		check(session._held.is_empty() and session._edges.is_empty())
-		session.resume()
 		await physics_frame
 		var frame := ExploreInputFrame.idle()
 		session.occupied.step(frame,0,.016)
@@ -57,30 +54,26 @@ func test_each_road_kind_selection_exit_and_suspension_release() -> void:
 		check_eq(session.occupied,session.pedestrian)
 		check(session.pedestrian.visible)
 	check_eq(SaveFormat.encode_city(city),saved,"possession leaves city bytes untouched")
-	session.suspend()
-	# The walker has driven off along the road; the helicopter is chosen from
-	# beside its parking spot (a distant one is refused, tested separately).
-	session.pedestrian.global_position = session.helicopter.global_position+Vector3(1,0,0)
-	check(session.select_vehicle(&"helicopter"),"helicopter remains selectable")
+	session.pedestrian.global_position = session.helicopter.global_position+Vector3(-.19,0,0)
+	check(session.request_interaction(),"Interact boards the parked helicopter")
+	check_eq(session.occupied,session.helicopter)
 	session._held[KEY_Q] = true
 	session._edges[KEY_F] = true
 	session.suspend()
 	check(session._held.is_empty() and session._edges.is_empty(),"modal suspension releases all held/edge input")
 	check_eq(session.occupied.velocity,Vector3.ZERO)
 	session.leave()
-	check(session.selected_vehicle==null and session.transit_service==null,"leave disposes selection and transit service")
+	check(session.selected_vehicle==null and session.transit_service==null,"leaving disposes the borrowed actor and transit service")
 
-func test_subway_selection_uses_real_underground_route_and_platform_exit() -> void:
+func test_driven_subway_uses_real_underground_route_and_platform_exit() -> void:
 	var city := TransitFixtures.subway_city()
 	if not await _setup(city,Vector3(20.5,.5,21.5)): return
 	var saved := SaveFormat.encode_city(city)
-	session.suspend()
-	check(session.select_vehicle(&"subway"),"subway route can be driven")
+	check(_take_traffic_vehicle(&"subway"),"subway route can be driven")
 	if session.occupied == session.pedestrian: return
 	var actor: ExploreRouteVehicle = session.occupied
 	check(actor.global_position.y<CityGeometry3D.ground_height(city,Vector2i(20,20))-.3,"subway is physically below terrain")
 	check(session._valid_actor(actor),"underground support bypasses dry-ground recovery")
-	session.resume()
 	await physics_frame
 	check(session.request_interaction(),"stopped subway exits onto real underground platform")
 	check(session.transit_service.contains(session.pedestrian.global_position))
@@ -148,13 +141,11 @@ func test_stopped_boat_exits_only_on_supported_dry_shore() -> void:
 			city.terrain.put(x,y,Terrain.SUBMERGED)
 			city.set_heights(x,y,2,4)
 	if not await _setup(city,Vector3(24.5,2.5,21.5)): return
-	session.suspend()
-	check(session.select_vehicle(&"ship"))
+	check(_take_traffic_vehicle(&"ship"))
 	if session.occupied == session.pedestrian: return
 	var boat: ExploreRouteVehicle = session.occupied
 	boat.rotation = Vector3.ZERO
 	boat.global_position = Vector3(21.5,boat.global_position.y,21.5)
-	session.resume()
 	await physics_frame
 	check(not session.request_interaction(),"open water has no safe pedestrian exit")
 	check_eq(session.occupied,boat)
@@ -177,8 +168,7 @@ func test_removed_occupied_road_is_revalidated_before_next_actor_step() -> void:
 	var city := flat_city()
 	for x in range(18,34): city.building.put(x,20,NetworkShapes.shape_id(NetworkShapes.Family.ROAD,10))
 	if not await _setup(city): return
-	session.suspend()
-	check(session.select_vehicle(&"bus"))
+	check(_take_traffic_vehicle(&"bus"))
 	if session.occupied == session.pedestrian: return
 	var position := session.occupied.global_position
 	for x in range(18,34): city.building.put(x,20,Buildings.NONE)
@@ -199,13 +189,11 @@ func test_surface_train_possession_exclusively_reserves_route_then_resumes_servi
 	var service := session.transit_service
 	var station: Dictionary = service.network.stations[0]
 	session.pedestrian.global_position = station.platform+Vector3.UP*.003
-	session.suspend()
-	check(session.select_vehicle(&"train"))
+	check(_take_traffic_vehicle(&"train"))
 	if session.occupied == session.pedestrian: return
 	check_eq(service.state,"driving")
 	check(service.train==null,"automatic train retires during manual control")
 	check(not view.traffic._reserved_rail.is_empty(),"manual surface rail route reserves ambient cells")
-	session.resume()
 	await physics_frame
 	check(session.request_interaction(),"stopped surface train has supported platform exit")
 	check_eq(service.state,"idle")
@@ -220,8 +208,7 @@ func test_recover_from_driven_train_releases_route_and_stands_on_outdoor_road() 
 	var service := session.transit_service
 	var station: Dictionary = service.network.stations[0]
 	session.pedestrian.global_position = station.platform+Vector3.UP*.003
-	session.suspend()
-	check(session.select_vehicle(&"train"))
+	check(_take_traffic_vehicle(&"train"))
 	if session.occupied == session.pedestrian: return
 	check(session.recover(),"Recover from a driven train succeeds")
 	check_eq(session.occupied,session.pedestrian,"rail vehicles cannot stand on roads; the player walks")
@@ -236,8 +223,7 @@ func test_recover_from_driven_train_releases_route_and_stands_on_outdoor_road() 
 func test_manual_subway_survives_unrelated_geometry_then_stops_on_deleted_route() -> void:
 	var city := TransitFixtures.subway_city()
 	if not await _setup(city,Vector3(20.5,.5,21.5)): return
-	session.suspend()
-	check(session.select_vehicle(&"subway"))
+	check(_take_traffic_vehicle(&"subway"))
 	if session.occupied == session.pedestrian: return
 	var actor: ExploreRouteVehicle = session.occupied
 	actor._distance = 1.0
@@ -261,8 +247,7 @@ func test_manual_subway_survives_unrelated_geometry_then_stops_on_deleted_route(
 func test_transit_route_support_rejects_changed_links_and_points() -> void:
 	var city := TransitFixtures.subway_city()
 	if not await _setup(city,Vector3(20.5,.5,21.5)): return
-	session.suspend()
-	check(session.select_vehicle(&"subway"))
+	check(_take_traffic_vehicle(&"subway"))
 	if session.occupied == session.pedestrian: return
 	var actor: ExploreRouteVehicle = session.occupied
 	var first: Vector3i = actor._transit_route.nodes[0]
@@ -296,7 +281,7 @@ func test_elevator_hint_and_f_control_take_priority_over_nearby_vehicle() -> voi
 	session.camera_rig.update_follow(1.0/60.0)
 	check_lt(session.camera_rig.camera.global_position.distance_to(feet+Vector3.UP*.105),.001,"station status selects a stable eye camera")
 
-func test_passenger_cannot_choose_a_vehicle_and_keeps_riding() -> void:
+func test_nearby_road_vehicles_are_out_of_reach_to_passengers() -> void:
 	var city := TransitFixtures.rail_city()
 	if not await _setup(city,Vector3(20.5,2.5,20.8)): return
 	var service := session.transit_service
@@ -306,46 +291,24 @@ func test_passenger_cannot_choose_a_vehicle_and_keeps_riding() -> void:
 	# Stand inside the carriage as a passenger.
 	session.pedestrian.global_position = service.train.global_transform*Vector3(0,ExploreTransitTrain.FLOOR_Y+.002,0)
 	check(service.train.contains(session.pedestrian.global_position),"fixture: the walker is in the cabin")
-	session.suspend()
-	for kind: StringName in [&"bus",&"helicopter",&"train"]:
-		check(not session.select_vehicle(kind),"a passenger cannot take a "+String(kind))
-		check_eq(session.occupied,session.pedestrian)
-		check(session.pedestrian.visible,"the passenger stays in the cabin, visible")
-	check_eq(session._message,"Leave the train first.")
+	session.car.global_position = session.pedestrian.global_position+Vector3(.19,0,0)
+	check(session._vehicle_in_reach().is_empty(),"road vehicle is out of reach from the cabin")
+	check_eq(session.occupied,session.pedestrian)
+	check(session.pedestrian.visible,"the passenger stays in the cabin, visible")
 	session._publish_status()
 	check(hud._actor_label.text.begins_with("Riding"),"the HUD still shows the ride")
 
-func test_resort_floor_and_station_interior_refuse_road_vehicles() -> void:
-	var city := TransitFixtures.subway_city()
-	if not await _setup(city,Vector3(20.5,.5,21.5)): return
-	var service := session.transit_service
-	var platform: Vector3 = service.network.stations[0].platform
-	session.pedestrian.global_position = platform+Vector3.UP*.002
-	check(service.indoors(session.pedestrian.global_position),"fixture: the walker is on the underground platform")
-	session.suspend()
-	check(not session.select_vehicle(&"bus"),"no surface bus from underground")
-	check_eq(session._message,"Step outside the station first.")
-	check(not session.select_vehicle(&"helicopter"),"no helicopter from underground")
-	check_eq(session.occupied,session.pedestrian)
-	check_eq(session._selection_refusal(&"subway"),"","the station's own rail vehicle stays available")
-
-func test_helicopter_is_chosen_only_near_where_it_is_parked() -> void:
+func test_helicopter_can_only_be_boarded_within_reach() -> void:
 	if not await _setup(flat_city()): return
 	var parked := session.helicopter.global_position
 	session.helicopter.global_position = parked+Vector3(10,0,0)
-	session.suspend()
-	check(not session.select_vehicle(&"helicopter"),"a distant parked helicopter is not summoned")
-	check(session._message.contains("Walk back"),"the refusal says what to do")
+	session.car.global_position += Vector3(5,0,0)
+	check(not session.request_interaction(),"a distant parked helicopter cannot be boarded")
+	check_eq(session._message,"Walk closer to a vehicle to get in.")
 	check_eq(session.occupied,session.pedestrian)
-	# Reach is measured across the ground, as the message reports it: a pad
-	# high on a roof but six tiles over is within reach.
-	var feet := session.pedestrian.global_position
-	session.helicopter.global_position = feet+Vector3(6,7,0)
-	check_eq(session._selection_refusal(&"helicopter"),"","a raised pad within reach across the ground is not refused")
-	session.helicopter.global_position = feet+Vector3(9,0,0)
-	check(session._selection_refusal(&"helicopter").contains("parked 9 tiles away"),"the message reports the distance the check uses")
 	session.helicopter.global_position = parked
-	check(session.select_vehicle(&"helicopter"),"the nearby helicopter is chosen")
+	session.pedestrian.global_position = parked+Vector3(-.19,0,0)
+	check(session.request_interaction(),"Interact boards the nearby helicopter")
 	check_eq(session.occupied,session.helicopter)
 
 func test_minimap_marker_follows_the_occupied_actor() -> void:
@@ -361,8 +324,8 @@ func test_minimap_marker_follows_the_occupied_actor() -> void:
 		check_lt((marker.point as Vector2).distance_to(Vector2(feet.x,feet.z)*scale),.01,"unrotated marker sits on the walker")
 		var forward := session.pedestrian.global_basis*Vector3.FORWARD
 		check_lt((marker.heading as Vector2).distance_to(Vector2(forward.x,forward.z).normalized()),.01,"heading follows the walker")
-	session.suspend()
-	check(session.select_vehicle(&"helicopter"))
+	session.pedestrian.global_position = session.helicopter.global_position+Vector3(-.19,0,0)
+	check(session.request_interaction())
 	var flying := minimap.explore_marker()
 	var at := session.helicopter.global_position
 	if not flying.is_empty():

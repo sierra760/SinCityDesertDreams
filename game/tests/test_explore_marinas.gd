@@ -72,7 +72,7 @@ func test_marina_with_no_connected_outlet_does_not_use_distant_water() -> void:
 		for y: int in range(20,23):
 			city.terrain.put(x,y,Terrain.SUBMERGED)
 			city.set_heights(x,y,2,4)
-	# A separate lake is within the generic vehicle picker's eight-tile radius.
+	# A separate lake must never be treated as a berth for this marina.
 	for x: int in range(26,30):
 		for y: int in range(20,24):
 			city.terrain.put(x,y,Terrain.SUBMERGED)
@@ -85,18 +85,6 @@ func test_marina_with_no_connected_outlet_does_not_use_distant_water() -> void:
 	check_eq(session.occupied,session.pedestrian)
 	check(session._message.contains("marina"),"blocked launch explains the marina problem")
 	check_eq(SaveFormat.encode_city(city),before)
-
-func test_water_picker_at_marina_uses_its_berth_for_each_boat_kind() -> void:
-	if not await _marina_setup(): return
-	for kind: StringName in [&"ship",&"sailboat"]:
-		session.suspend()
-		check(session.select_vehicle(kind),"marina selection "+str(kind))
-		if not session.occupied is ExploreRouteVehicle: return
-		check_eq(session.occupied.kind,kind)
-		check(session.occupied.has_support())
-		session.resume()
-		await physics_frame
-		check(session.request_interaction(),"picker launch retains safe marina return")
 
 func test_touch_interaction_launches_and_brake_stops_the_marina_boat() -> void:
 	if not await _marina_setup(): return

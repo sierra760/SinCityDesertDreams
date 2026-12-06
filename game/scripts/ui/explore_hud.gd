@@ -2,14 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## The Explore heads-up display: status, controls hint, vehicle and transit
-## choices and the pause panel, laid out in logical UI coordinates. Pointer
+## The Explore heads-up display: status, controls hint, transit destination
+## choice and the pause panel, laid out in logical UI coordinates. Pointer
 ## motion for looking around is handled by the Explore session.
 class_name ExploreHUD
 extends CanvasLayer
 
 signal suspension_changed
-signal vehicle_requested(kind: StringName)
 signal destination_selected(station_id: int, destination_id: int)
 signal resume_requested
 signal menu_requested
@@ -397,27 +396,6 @@ func _build() -> void:
 	_journal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_journal_label)
 	column.move_child(_journal_label,2)
-	column.add_child(UIFactory.make_section_header("Choose a vehicle"))
-	var picker := OptionButton.new()
-	picker.name = "VehicleChoice"
-	picker.custom_minimum_size.y = 44
-	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	picker.fit_to_longest_item = false
-	picker.theme = UITheme.control_theme()
-	var choices := CityTrafficCatalog.vehicle_kinds()
-	choices.push_front(&"mayormobile")
-	for kind: StringName in choices:
-		if not CityTrafficCatalog.is_drivable(kind): continue
-		picker.add_item(CityTrafficCatalog.display_name(kind))
-		picker.set_item_metadata(picker.item_count-1,kind)
-	column.add_child(picker)
-	var use_vehicle := UIFactory.make_button("Drive selected vehicle")
-	use_vehicle.name = "DriveSelectedVehicle"
-	use_vehicle.pressed.connect(func() -> void: vehicle_requested.emit(StringName(picker.get_item_metadata(picker.selected))))
-	column.add_child(use_vehicle)
-	var vehicle_help := UIFactory.make_label("Choose while walking outdoors with a connected route and clear space nearby. The helicopter flies from where it is parked. At a marina, use Interact to board a boat; stop beside the marina or a clear shoreline to exit.",UITheme.FONT_SMALL)
-	vehicle_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(vehicle_help)
 	_transit_label = UIFactory.make_label("",UITheme.FONT_SMALL)
 	_transit_label.name = "TransitStatus"
 	_transit_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
