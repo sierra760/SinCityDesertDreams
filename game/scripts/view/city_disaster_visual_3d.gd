@@ -17,6 +17,8 @@ static var _model_scenes: Dictionary = {}
 static var _matte_materials: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
 static var _placard_materials: Array[StandardMaterial3D] = []
 static var _fire_mesh: ArrayMesh
+static var _building_fire_mesh: QuadMesh
+static var _building_fire_material: ShaderMaterial
 const MODELS := {
 	&"tornado": MODEL_ROOT + "tornado.glb",
 	&"monster": MODEL_ROOT + "monster.glb",
@@ -35,6 +37,9 @@ var kind: StringName
 var _animation_player: AnimationPlayer
 var _animation_name: StringName
 var _phase := 0.0
+var _fire_pockets: MultiMeshInstance3D
+var _fire_sites := PackedVector3Array()
+var _fire_site_height := 0.0
 ## Once the city drives the walk, the clip advances with ground covered rather
 ## than wall-clock time, so a paused or standing giant stops mid-stride.
 var _stride_locked := false
@@ -57,6 +62,8 @@ static func fire_playback() -> Animation:
 func build(value: StringName, placard_seed: int = 0) -> void:
 	for child: Node in get_children(): child.free()
 	_animation_player = null
+	_fire_pockets = null
+	_fire_sites = PackedVector3Array()
 	_animation_name = &""
 	_phase = 0.0
 	_stride_locked = false
@@ -107,6 +114,46 @@ func set_animation_phase(value: float) -> void:
 	if _animation_player == null or not is_inside_tree() or _animation_name == &"": return
 	var animation := _animation_player.get_animation(_animation_name)
 	_animation_player.seek(_phase * animation.length, true)
+
+
+## Place several small plumes against separate parts of the structure. The
+## shader supplies their motion and draws all the pockets in one batch.
+func set_fire_sites(sites: PackedVector3Array, span: Vector2i, height: float, seed_value: int) -> void:
+	if _fire_pockets != null and sites == _fire_sites and height == _fire_site_height: return
+	_fire_sites = sites
+	_fire_site_height = height
+	if _fire_pockets == null:
+		kind = &"fire"
+		name = "BuildingFire"
+		set_process(false)
+		if _building_fire_mesh == null:
+			_building_fire_mesh = QuadMesh.new()
+			_building_fire_mesh.size = Vector2(1.8, 2.15)
+			_building_fire_mesh.center_offset.y = 1.075
+			_building_fire_material = ShaderMaterial.new()
+			_building_fire_material.shader = load("res://shaders/building_fire.gdshader") as Shader
+		_fire_pockets = MultiMeshInstance3D.new()
+		_fire_pockets.material_override = _building_fire_material
+		_fire_pockets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_fire_pockets)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
+	batch.mesh = _building_fire_mesh
+	batch.instance_count = sites.size()
+	var bounds := AABB()
+	var plume_size := clampf(0.32 + height * 0.15 + (span.x + span.y - 2) * 0.035, 0.34, 1.0)
+	for i: int in sites.size():
+		var phase := float(posmod(seed_value + (i + 1) * 337, 997)) / 997.0
+		var size := plume_size * lerpf(0.74, 1.26, phase)
+		var pose := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), sites[i])
+		batch.set_instance_transform(i, pose)
+		batch.set_instance_custom_data(i, Color(phase, 0.0, 0.0, 0.0))
+		# The billboards face both camera modes, and their smoke bends downwind.
+		var plume_bounds := AABB(sites[i] + Vector3(-2.7, -0.10, -2.7) * size, Vector3(5.4, 2.15, 5.4) * size)
+		bounds = plume_bounds if i == 0 else bounds.merge(plume_bounds)
+	batch.custom_aabb = bounds
+	_fire_pockets.multimesh = batch
 
 
 func _process(delta: float) -> void:
