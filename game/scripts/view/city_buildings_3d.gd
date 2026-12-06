@@ -37,6 +37,8 @@ var _missing_lots := 0
 ## Zoo lots by instance id. zoo_revision changes whenever one is added or
 ## removed, so the zoo's animals can follow without walking every lot.
 var zoo_lots: Dictionary = {}
+## Stadium projections, used by the night lighting without scanning other lots.
+var stadium_lots: Dictionary = {}
 var zoo_revision := 0
 ## Lots carry their model's occluder boxes (CityModelCatalog.add_occluders)
 ## while this is on; a headset turns it on with occlusion culling.
@@ -142,6 +144,7 @@ func clear() -> void:
 	_parking_cells.clear()
 	_lot_count = 0
 	_missing_lots = 0
+	stadium_lots.clear()
 	if not zoo_lots.is_empty():
 		zoo_lots.clear()
 		zoo_revision += 1
@@ -249,6 +252,12 @@ func projected_lot_at(anchor: Vector2i, code: int) -> Node3D:
 	return null
 
 
+## Return the authored stadium projection at this anchor, if available.
+func stadium_lot_at(anchor: Vector2i) -> Node3D:
+	var lot := projected_lot_at(anchor, Buildings.STADIUM)
+	return lot if lot != null and lot.has_meta("authored_transform") else null
+
+
 func _lot_buckets_of(rect: Rect2i) -> Array[Vector2i]:
 	var reach := rect.grow(2)
 	var buckets: Array[Vector2i] = []
@@ -269,6 +278,8 @@ func _register_lot(model: Node3D) -> void:
 	elif int(model.get_meta("code",-1)) == Buildings.ZOO:
 		zoo_lots[id] = model
 		zoo_revision += 1
+	elif int(model.get_meta("code", -1)) == Buildings.STADIUM:
+		stadium_lots[id] = model
 
 
 func _unregister_lot(model: Node) -> void:
@@ -281,6 +292,7 @@ func _unregister_lot(model: Node) -> void:
 		if members.is_empty(): _lot_buckets.erase(bucket)
 	if not listed: return
 	if zoo_lots.erase(id): zoo_revision += 1
+	stadium_lots.erase(id)
 	_lot_count -= 1
 	if model.get_meta("missing_model", false): _missing_lots -= 1
 
@@ -431,7 +443,7 @@ func _add_record(city: City, catalog: CityModelCatalog, record: Dictionary) -> v
 		ExploreTransitWorld3D.add_rail_platforms(model,city,rect)
 	if occluders and not missing_model: catalog.add_occluders(code, model)
 	# Retain the authored metre transform before the compiler removes meshes.
-	if (Buildings.is_agricultural(code) or code == Buildings.ZOO) and not missing_model:
+	if (Buildings.is_agricultural(code) or code in [Buildings.ZOO, Buildings.STADIUM]) and not missing_model:
 		model.set_meta("authored_transform", model.transform * (model.get_child(0) as Node3D).transform)
 	model.set_meta("batch_region", rect)
 	model.set_meta("missing_model", missing_model)

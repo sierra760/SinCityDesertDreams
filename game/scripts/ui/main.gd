@@ -56,7 +56,18 @@ var explore_switch: ExploreModeSwitch
 var companion_link: CompanionLinkHost
 var companion_marker: CompanionExplorerMarker
 
+const BanklineOverlay := preload("res://scripts/ui/stadium/bankline_overlay.gd")
+const BanklineCourt := preload("res://scripts/exploration/stadium/bankline_court.gd")
+const StadiumAudience := preload("res://scripts/exploration/stadium/stadium_audience.gd")
+const StadiumAccess := preload("res://scripts/exploration/stadium/stadium_access.gd")
+
 var modal_layer: CanvasLayer
+var _bankline: BanklineOverlay
+var _bankline_court: BanklineCourt
+var _bankline_lot: Node3D
+var _bankline_chrome_visible := true
+var _bankline_walker_visual: Node3D
+var _bankline_anchor := Vector2i(-1, -1)
 var loading_screen: GameLoadingScreen
 var city_view_3d: CityView3D
 var mod_progress := ExploreModProgress.new()
@@ -260,6 +271,9 @@ func _ready() -> void:
 	exploration.release_ui_focus = display_layout.release_city_focus
 	exploration.return_requested.connect(explore_switch.leave)
 	exploration.casino_table_requested.connect(_on_casino_table_requested)
+	exploration.stadium_available = func() -> bool: return not is_companion_session()
+	exploration.stadium_requested = _open_bankline
+	exploration.active_changed.connect(_on_bankline_explore_changed)
 	audio = GameAudio.new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -587,6 +601,7 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 	var round_in_play := is_casino_open() and casino_overlay.round_in_progress()
 	if _application_suspended and not (resolve_round and round_in_play): return _background_save_error
 	_application_suspended = true
+	if is_instance_valid(_bankline): _bankline.set_held(true)
 	# A round in play is played out as it stands (not refunded, so leaving
 	# the app never undoes a bad hand) and the table closes; the recovery
 	# copy written on the way to the background never holds a stake.
@@ -630,6 +645,7 @@ func resume_from_background() -> void:
 	if is_instance_valid(new_city_dialog) and new_city_dialog.is_open(): new_city_dialog.resume_online_work()
 	if not _application_suspended: return
 	_application_suspended = false
+	if is_instance_valid(_bankline): _bankline.set_held(false)
 	if is_instance_valid(casino_overlay): casino_overlay.set_round_held(false)
 	release_sim_process_hold(&"background")
 	cancel_map_gesture()
@@ -930,6 +946,15 @@ func _input(event: InputEvent) -> void:
 		escape()
 		get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(_bankline):
+		# A finger can enter the stadium before it lifts. Retire that contact
+		# in Explore so its touch controls are ready as soon as the match ends.
+		if event is InputEventScreenTouch and (not event.pressed or event.canceled):
+			_note_navigation_input(event)
+			exploration.handle_event(event, true)
+		elif event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION and not event.pressed:
+			_note_navigation_input(event)
+		return
 	_note_navigation_input(event)
 	if is_instance_valid(exploration): exploration.note_pointer_event(event)
 	if is_exploring() and event is InputEventKey and not is_input_blocked() and window_manager.front() == null and _navigation_shortcut_available() and exploration.handle_navigation_key(event):
@@ -1054,6 +1079,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key.echo:
 		return
+	if is_instance_valid(_bankline):
+		if key.pressed and key.keycode == KEY_ESCAPE:
+			escape()
+			get_viewport().set_input_as_handled()
+		return
 	if is_exploring():
 		# Text and modal owners must suspend before a shortcut can queue input.
 		if is_explore_input_blocked(): exploration.suspend()
@@ -1113,6 +1143,9 @@ func escape(from_back: bool = false) -> void:
 		share_dialog.close()
 		return
 	if loading_screen.visible: return
+	if is_instance_valid(_bankline) and not notice_dialog.is_open():
+		_bankline.close()
+		return
 	if is_casino_open() and not notice_dialog.is_open():
 		casino_overlay.request_leave()
 		return
@@ -1399,6 +1432,68 @@ func _refresh_after_casino() -> void:
 
 
 # ── Modal state ──────────────────────────────────────────────────────────
+
+func _open_bankline(anchor: Vector2i) -> bool:
+	if not is_exploring() or is_companion_session() or is_input_blocked() or WindowDrag.is_dragging(): return false
+	if not StadiumAccess.exists(sim.city, anchor): return false
+	_bankline_lot = city_view_3d.buildings.stadium_lot_at(anchor)
+	if not is_instance_valid(_bankline_lot): return false
+	_bankline = BanklineOverlay.new()
+	_bankline.name = "Bankline"
+	_bankline_anchor = anchor
+	var gamepad := exploration.using_walking_gamepad()
+	push_modal()
+	exploration.suspend()
+	explore_hud.hide()
+	_bankline_chrome_visible = ui_layer.visible
+	ui_layer.hide()
+	modal_layer.add_child(_bankline)
+	_bankline.closed.connect(_on_bankline_closed)
+	_bankline_court = BanklineCourt.new()
+	_bankline_court.name = "BanklineCourt"
+	city_view_3d.world.add_child(_bankline_court)
+	var field: Transform3D = _bankline_lot.get_meta("authored_transform")
+	var stadium_pose := city_view_3d.buildings.global_transform * field
+	field.basis *= Basis(Vector3.UP, BanklineCourt.skyline_yaw(sim.city, anchor, city_view_3d.catalog))
+	_bankline_court.global_transform = city_view_3d.buildings.global_transform * field
+	# The camera is inside the stadium's own occluder shell. Keep that shell
+	# from hiding either the stands or the active playing surface.
+	city_view_3d.set_explore_indoors(true)
+	_bankline_court.build(exploration.pedestrian_character, city_view_3d.exploration_camera())
+	var audience := StadiumAudience.new()
+	audience.name = "Spectators"
+	_bankline_court.add_child(audience)
+	audience.build(stadium_pose, anchor)
+	var avatar := (exploration.pedestrian as ExplorePedestrian).visual_node()
+	if is_instance_valid(avatar) and avatar.visible:
+		_bankline_walker_visual = avatar
+		avatar.hide()
+	_bankline.open(display_layout, _bankline_court, exploration.touch_controls_enabled(), gamepad, audio)
+	return true
+
+
+func _on_bankline_closed() -> void:
+	_bankline = null
+	_bankline_anchor = Vector2i(-1, -1)
+	_bankline_lot = null
+	if is_instance_valid(_bankline_walker_visual): _bankline_walker_visual.show()
+	_bankline_walker_visual = null
+	if is_instance_valid(_bankline_court):
+		city_view_3d.world.remove_child(_bankline_court)
+		_bankline_court.queue_free()
+		_bankline_court = null
+	city_view_3d.set_explore_indoors(false)
+	ui_layer.visible = _bankline_chrome_visible
+	pop_modal()
+	if is_exploring():
+		city_view_3d.exploration_camera().make_current()
+		explore_hud.show()
+		exploration.resume()
+
+
+func _on_bankline_explore_changed(on: bool) -> void:
+	if not on and is_instance_valid(_bankline): _bankline.close()
+
 
 ## True while Help's full-screen terrain sources view is open. Ordinary Help
 ## stays nonmodal; only this view blocks input and holds the simulation.
@@ -1697,6 +1792,9 @@ func sync_3d_cursor() -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_bankline) and (not StadiumAccess.exists(sim.city, _bankline_anchor)
+			or not is_instance_valid(_bankline_lot) or _bankline_lot.get_parent() != city_view_3d.buildings):
+		_bankline.close()
 	recall_flow.sync()
 	if loading_screen != null and loading_screen.visible:
 		# Revocation must advance during presented-frame waits; periodic
