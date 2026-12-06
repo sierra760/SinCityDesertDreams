@@ -114,7 +114,7 @@ The VR headset reads QR codes with the upstream quirc 1.2 library, Copyright
 `game/addons/scdd_qr/QUIRC-LICENSE.txt`.
 
 Third-party material retains its existing licenses and notices. In particular,
-the bundled BioRhyme, BioRhyme Expanded, Atomic Age and Overpass fonts retain their SIL
+the bundled BioRhyme, BioRhyme Expanded, Barlow Semi Condensed, Atomic Age and Overpass fonts retain their SIL
 Open Font License notices, and Fontdiner Swanky its Apache License 2.0 notice,
 under `game/assets/fonts/`. Godot and its exported
 iOS template code are not relicensed by this project; retain their notices and

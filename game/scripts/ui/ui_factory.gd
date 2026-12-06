@@ -19,10 +19,13 @@ static func make_label(text: String, size := UITheme.FONT_BODY,
 	l.add_theme_color_override("font_color", color)
 	return l
 
-static func make_section_header(text: String) -> Label:
-	var label := make_label(text, UITheme.FONT_HEADER, UITheme.HEADER)
+static func make_heading(text: String, size := UITheme.FONT_HEADER, color := UITheme.HEADER) -> Label:
+	var label := make_label(text, size, color)
 	label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
 	return label
+
+static func make_section_header(text: String) -> Label:
+	return make_heading(text)
 
 static func make_primary_button(text: String, tooltip := "") -> Button:
 	var button := make_button(text, tooltip)
@@ -110,8 +113,7 @@ static func make_window_chrome(title: String) -> Dictionary:
 	root.add_child(vbox)
 
 	var title_bar := HBoxContainer.new()
-	var title_label := make_label(title, UITheme.FONT_TITLE, UITheme.TITLE_TEXT)
-	title_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	var title_label := make_heading(title, UITheme.FONT_TITLE, UITheme.TITLE_TEXT)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close_button := make_title_close_button()

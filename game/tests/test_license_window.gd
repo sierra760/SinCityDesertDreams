@@ -15,6 +15,8 @@ func test_engine_licenses_come_from_the_running_engine() -> void:
 	check(text.contains("LICENSE: FTL"), "the FreeType license text is included")
 	check(text.contains("LICENSE: Apache-2.0"), "Mbed TLS's license text is included")
 	check(text.contains("FONT: BioRhyme"), "font license notices are listed")
+	check(text.contains("FONT: Barlow Semi Condensed") and text.contains("The Barlow Project Authors"),
+		"the bundled Barlow license text is included")
 	check(text.contains("SIL OPEN FONT LICENSE"), "the OFL text itself is included")
 	check(text.contains("GODOT-CPP"), "native extensions' godot-cpp license is listed where bundled")
 	check(text.contains("QUIRC 1.2") and text.contains("Daniel Beer") and text.contains("ISC License"), "the QR reader's license is listed")

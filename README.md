@@ -85,7 +85,9 @@ The score, interface sounds and effects are made for this game; see `docs/design
   lobbies and elevators.
 - A full-moon night mode with lit windows, neon, searchlights, street lamps
   and vehicle lights, and a public domain Western at every drive-in.
-- A warm ivory, teal and brass interface with BioRhyme lettering.
+- A warm ivory, teal and brass interface with BioRhyme headings and compact
+  Barlow Semi Condensed controls. Browse Build and Explore views of bundled
+  cities from the main menu.
 - **View → Street Names…** names road segments. The names appear on street
   blades and highway exit signs in Explore, and nearby train and subway
   stations are named after them.
@@ -256,8 +258,9 @@ and comes with no warranty. See [LICENSE](LICENSE) and the
 cities are licensed under **Creative Commons Attribution-NonCommercial-ShareAlike
 4.0** (CC BY-NC-SA 4.0): share and adapt them non-commercially, with credit, under
 the same license. See [LICENSE-ASSETS](LICENSE-ASSETS).
-The bundled BioRhyme, Atomic Age and Overpass fonts are under the SIL Open Font License,
-and Fontdiner Swanky is under the Apache License 2.0. The main menu's **License** button shows the full GPL
+The bundled BioRhyme, BioRhyme Expanded, Barlow Semi Condensed, Atomic Age and
+Overpass fonts are under the SIL Open Font License. Fontdiner Swanky is under
+the Apache License 2.0. The main menu's **License** button shows the full GPL
 offline.
 
 Real-world terrain uses elevation from the Mapzen/Joerd terrain tiles (USGS,

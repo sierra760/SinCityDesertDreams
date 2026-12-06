@@ -109,7 +109,7 @@ func refresh() -> void:
 		for i in stories.size():
 			var story: Dictionary = stories[i]
 			var lead := i == 0
-			var headline := UIFactory.make_label(String(story.get("headline", "")),
+			var headline := UIFactory.make_heading(String(story.get("headline", "")),
 				UITheme.FONT_TITLE if lead else UITheme.FONT_HEADER,
 				UITheme.TEXT_PRIMARY if lead else UITheme.HEADER)
 			headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -185,7 +185,7 @@ func story_count() -> int:
 func _build() -> void:
 	var masthead := VBoxContainer.new()
 	masthead.add_theme_constant_override("separation", 0)
-	_masthead_label = UIFactory.make_label(MASTHEAD, UITheme.FONT_TITLE + 6, UITheme.TITLE_BAR_DARK)
+	_masthead_label = UIFactory.make_heading(MASTHEAD, UITheme.FONT_TITLE + 6, UITheme.TITLE_BAR_DARK)
 	_masthead_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_masthead_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	masthead.add_child(_masthead_label)

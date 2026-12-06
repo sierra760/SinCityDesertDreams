@@ -7,7 +7,6 @@
 class_name GameLoadingScreen
 extends Control
 
-const ARTWORK := preload("res://assets/ui/oro-canyon-splash.png")
 const INK := Color("101f20")
 const SECONDARY := Color("ded7c8")
 const GOLD := Color("f0c67b")
@@ -20,11 +19,15 @@ var _column: VBoxContainer
 var _layout: DisplayLayout
 var _brand: Label
 var _phase: Label
+var _artwork: TextureRect
+var _artwork_rng := RandomNumberGenerator.new()
+var _last_view: Dictionary[int, int] = {}
 
 
 func _init() -> void:
 	name = "LoadingScreen"
 	theme = UITheme.control_theme()
+	_artwork_rng.randomize()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
@@ -32,12 +35,12 @@ func _init() -> void:
 	var backdrop := ColorRect.new()
 	backdrop.color = INK
 	_fill_screen(backdrop)
-	var artwork := TextureRect.new()
-	artwork.texture = ARTWORK
-	artwork.texture_filter = Control.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_fill_screen(artwork)
+	_artwork = TextureRect.new()
+	_artwork.name = "LoadingArtwork"
+	_artwork.texture_filter = Control.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_fill_screen(_artwork)
 	var shade := TextureRect.new()
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
@@ -74,7 +77,7 @@ func _init() -> void:
 	_column.name = "Column"
 	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(_column)
-	_brand = UIFactory.make_label("SIN CITY  /  DESERT DREAMS", 14, GOLD)
+	_brand = UIFactory.make_label("SIN CITY · DESERT DREAMS", UITheme.FONT_SMALL, GOLD)
 	_brand.add_theme_font_override("font", UITheme.FALLBACK_FONT)
 	_brand.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_column.add_child(_brand)
@@ -144,7 +147,10 @@ func _fit() -> void:
 	_content.size = usable.size
 
 
-func open(title: String, message: String) -> void:
+func open(title: String, message: String, mode := CityPreviewArt.Mode.BUILD) -> void:
+	var index := CityPreviewArt.pick_loading_view(mode, _last_view.get(mode, -1), _artwork_rng)
+	_artwork.texture = CityPreviewArt.texture(index)
+	_last_view[mode] = index
 	heading.text = title
 	detail.text = message
 	detail.visible = not message.is_empty()
@@ -162,6 +168,7 @@ func set_phase(phase: String) -> void:
 
 func close() -> void:
 	hide()
+	_artwork.texture = null
 
 
 ## Leave a full frame to draw the overlay. A minimized, headless or suspended

@@ -1,0 +1,34 @@
+{
+  "title": "Foothills Ranch, Build \u00b7 Day",
+  "created_date": "2026-12-05",
+  "city": "assets/cities/Foothills Ranch.sc2d",
+  "city_sha256": "b5f4aeb023ecee96f2d199b9f2749fb91128d2fc86e29265ed820faa7ae244a1",
+  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "capture": {
+    "ambient_traffic": false,
+    "engine": "Godot 4.8 RC 2",
+    "renderer": "Mobile / Metal",
+    "width": 1800,
+    "height": 1200,
+    "mode": "Build",
+    "lighting": "Day",
+    "tile_grid": false,
+    "camera_size": 15.0,
+    "center": [
+      17.5,
+      2.44949,
+      73.5
+    ],
+    "rotation": 2
+  },
+  "files": [
+    {
+      "file": "foothills-ranch.webp",
+      "bytes": 550574,
+      "sha256": "667ab73ef961a7f10184b6a27810b09a5b0b28730919fb5f9922f78299caff92",
+      "width": 1440,
+      "height": 960
+    }
+  ],
+  "encoding": "Lanczos downscale and WebP encoding"
+}

@@ -7,13 +7,24 @@ extends "res://tests/exploration/async_test_case.gd"
 func settle() -> void:
 	for frame in 8: await process_frame
 
-func test_body_controls_use_biorhyme() -> void:
+func test_shared_controls_pair_compact_text_with_biorhyme_headings() -> void:
 	var panel := UIFactory.make_panel()
 	root.add_child(panel)
-	for widget: Control in [UIFactory.make_label("City treasury"),UIFactory.make_button("Save City"),LineEdit.new(),RichTextLabel.new(),TabBar.new()]:
+	for widget: Control in [UIFactory.make_label("City treasury"),LineEdit.new(),RichTextLabel.new(),TabBar.new()]:
 		panel.add_child(widget)
 		var key := "normal_font" if widget is RichTextLabel else "font"
-		check_eq(widget.get_theme_font(key),UITheme.DISPLAY_FONT,"BioRhyme on "+widget.get_class())
+		check_eq(widget.get_theme_font(key), UITheme.BODY_FONT, widget.get_class())
+	var button := UIFactory.make_button("Import Classic City")
+	panel.add_child(button)
+	var size := button.get_theme_font_size("font_size")
+	var display_width := UITheme.DISPLAY_FONT.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var button_font := button.get_theme_font("font")
+	check_eq(button_font, UITheme.EMPHASIS_FONT)
+	check(button_font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x < display_width * 0.8,
+		"compact lettering saves width at the same point size")
+	var heading := UIFactory.make_section_header("City treasury")
+	panel.add_child(heading)
+	check_eq(heading.get_theme_font("font"), UITheme.DISPLAY_FONT, "headings keep BioRhyme")
 	panel.free()
 
 func test_menu_targets_fit_the_reserved_bar_height() -> void:
@@ -90,7 +101,7 @@ func test_small_phone_reports_fit_their_visible_body_width() -> void:
 		await settle()
 		var panel: Control = window.get("panel") if name=="options" else window.get("_root")
 		var scroll: ScrollContainer = panel.get_meta("window_chrome").body_scroll
-		check(scroll.get_h_scroll_bar().max_value<=scroll.get_h_scroll_bar().page+1.0,"BioRhyme report has no sideways reading: "+name)
+		check(scroll.get_h_scroll_bar().max_value<=scroll.get_h_scroll_bar().page+1.0,"report has no sideways reading: "+name)
 		if scroll.get_h_scroll_bar().max_value>scroll.get_h_scroll_bar().page+1.0:
 			for control: Control in (scroll.get_child(0) as Control).find_children("*","Control",true,false):
 				if control.get_combined_minimum_size().x > scroll.size.x: print("OVERFLOW ",control.get_path()," min ",control.get_combined_minimum_size()," available ",scroll.size)

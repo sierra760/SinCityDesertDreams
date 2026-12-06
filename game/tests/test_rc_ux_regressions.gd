@@ -112,7 +112,7 @@ func test_loading_card_fits_phone_safe_bounds_and_reflows_on_rotation() -> void:
 		host.display_layout.refresh_with_mobile_metrics(dimensions, 1, safe)
 		host.loading_screen.open("Preparing Explore…", "Preparing walking paths, vehicles and station interiors. " + "M".repeat(40) + ".sc2d")
 		await settle()
-		var panel := host.loading_screen.get_node("Center/Panel") as Control
+		var panel := host.loading_screen._panel
 		check(host.display_layout.logical_rect().grow(0.5).encloses(panel.get_global_rect()), "loading fits safe bounds at %s" % dimensions)
 		check(panel.get_global_rect().encloses(host.loading_screen.detail.get_global_rect()), "loading detail stays inside its card")
 	host.loading_screen.close()
@@ -233,6 +233,6 @@ func test_loading_card_bounds_long_filenames_and_keyboard_reduced_space() -> voi
 		host.display_layout.refresh_with_mobile_metrics(root.size, 1, Rect2i(Vector2i.ZERO, root.size), spec[1])
 		host.loading_screen.open("Loading city…", "W".repeat(250) + ".sc2d")
 		await settle()
-		var panel := host.loading_screen.get_node("Center/Panel") as Control
+		var panel := host.loading_screen._panel
 		check(host.display_layout.logical_rect().grow(0.5).encloses(panel.get_global_rect()), "long filename card fits the usable height at %s, keyboard %s" % spec)
 	host.loading_screen.close()

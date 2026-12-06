@@ -1,0 +1,34 @@
+{
+  "title": "Oro Canyon, Build \u00b7 Day",
+  "created_date": "2026-12-05",
+  "city": "assets/cities/Oro Canyon.sc2d",
+  "city_sha256": "c58cf6c423654eaf45435febb50c1dd57274dc23a6a45c16d511b3373cbd3daa",
+  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "capture": {
+    "ambient_traffic": false,
+    "engine": "Godot 4.8 RC 2",
+    "renderer": "Mobile / Metal",
+    "width": 1800,
+    "height": 1200,
+    "mode": "Build",
+    "lighting": "Day",
+    "tile_grid": false,
+    "camera_size": 22.0,
+    "center": [
+      77.5,
+      2.87449,
+      37.5
+    ],
+    "rotation": 0
+  },
+  "files": [
+    {
+      "file": "oro-canyon-bridge.webp",
+      "bytes": 375068,
+      "sha256": "4ecac51d6945426194517b3732c28fb17773f323989b55cca1b00cb99ce2a4aa",
+      "width": 1440,
+      "height": 960
+    }
+  ],
+  "encoding": "Lanczos downscale and WebP encoding"
+}

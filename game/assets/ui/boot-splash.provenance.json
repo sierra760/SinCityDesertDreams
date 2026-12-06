@@ -1,15 +1,40 @@
 {
-  "title": "Boot splash — reduced copy of the Oro Canyon main-menu still",
-  "created_date": "2026-10-06",
-  "source": "oro-canyon-splash.png",
-  "provenance": "Derived from oro-canyon-splash.png (sha256 4400948e5fa3ba69d17e52b63970daa09f04303d78d4c0a6c755e8f09ae29989) by Lanczos downscale to 1536x1024 and a 256-color median-cut palette with Floyd-Steinberg dithering (Pillow). No other edits; terms follow the source still.",
+  "title": "Boot splash \u00b7 Silver Ridge",
+  "created_date": "2026-12-05",
+  "city": "assets/cities/Silver Ridge.sc2d",
+  "city_sha256": "89c32055656c5d36c81b9d47e138aa1b89c7b3f05cb08ea90f54a1d5b3efe7be",
+  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "capture": {
+    "ambient_traffic": false,
+    "engine": "Godot 4.8 RC 2",
+    "renderer": "Mobile / Metal",
+    "width": 1800,
+    "height": 1200,
+    "mode": "Explore",
+    "lighting": "Day",
+    "tile_grid": false,
+    "eye": [
+      68.4,
+      15.0,
+      73.5
+    ],
+    "fov": 53.0,
+    "target": [
+      55.0,
+      12.0,
+      61.6
+    ]
+  },
   "files": [
     {
       "file": "boot-splash.png",
-      "bytes": 710671,
-      "sha256": "4acf1758c1ff65b85761ce1b473cb867f09e3ddabe94b23914258236b6f79c17",
+      "bytes": 1977254,
+      "sha256": "0a40693dfa4b8c0c15834f0064e13413b0c3aac4364d95d214507bd85c7d9ea2",
       "width": 1536,
       "height": 1024
     }
-  ]
+  ],
+  "source": "Native Silver Ridge overlook capture",
+  "related_preview": "city-previews/silver-ridge.webp",
+  "derivation": "From the same 1800 x 1200 native capture as the Silver Ridge preview. Lanczos resize to 1536 x 1024 and lossless PNG encoding."
 }

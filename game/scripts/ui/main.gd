@@ -528,7 +528,7 @@ func return_to_build() -> void:
 
 ## Run `work` behind the loading screen, including operations that yield
 ## between slices. Hold simulation processing without changing saved speed.
-func run_loading(title: String, detail: String, work: Callable) -> Variant:
+func run_loading(title: String, detail: String, work: Callable, mode := CityPreviewArt.Mode.BUILD) -> Variant:
 	if loading_screen.visible or not work.is_valid(): return null
 	sim.finish_pending_day()
 	city_view_3d.finish_live_refresh()
@@ -539,7 +539,7 @@ func run_loading(title: String, detail: String, work: Callable) -> Variant:
 	var was_exploring := is_exploring()
 	interrupt_map_input()
 	if is_instance_valid(exploration): exploration.set_physics_process(false)
-	loading_screen.open(title,detail)
+	loading_screen.open(title, detail, mode)
 	city_view_3d.set_loading_cover(true)
 	await loading_screen.presented_frame()
 	var result: Variant = await work.call()

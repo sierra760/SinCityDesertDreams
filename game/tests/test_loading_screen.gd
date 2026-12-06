@@ -24,6 +24,27 @@ func after_each() -> void:
 func _screen() -> Control:
 	return host.get("loading_screen") as Control
 
+func test_loading_art_varies_between_sessions_and_matches_the_mode() -> void:
+	var screen := host.loading_screen
+	var artwork := screen.get_node_or_null("LoadingArtwork") as TextureRect
+	check(artwork != null, "the loading screen has a selectable artwork layer")
+	if artwork == null: return
+	var seen_by_mode: Array[Dictionary] = [{}, {}]
+	for mode: CityPreviewArt.Mode in [CityPreviewArt.Mode.BUILD, CityPreviewArt.Mode.EXPLORE]:
+		var previous := ""
+		for attempt in 7:
+			screen.open("Preparing…", "", mode)
+			check(artwork.texture != null, "loading artwork is available")
+			if artwork.texture == null: return
+			var path := artwork.texture.resource_path
+			check(path != previous, "loading twice in one mode gives a different image")
+			seen_by_mode[mode][path] = true
+			previous = path
+			screen.close()
+		check(seen_by_mode[mode].size() >= 2, "each mode provides alternate views")
+	for path: String in seen_by_mode[0]:
+		check(not seen_by_mode[1].has(path), "Build and Explore draw from their own image pools")
+
 func _settle() -> void:
 	var deadline := Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < deadline:
@@ -143,6 +164,10 @@ func test_explore_menu_defers_entry_and_preserves_build_return() -> void:
 	var sim_before := host.sim.snapshot().duplicate(true)
 	host._on_menu_action(&"explore",null)
 	check(_screen().visible)
+	var artwork := _screen().get_node("LoadingArtwork") as TextureRect
+	var preview_paths := CityPreviewArt.VIEWS.filter(func(view: Dictionary) -> bool:
+		return view.mode == CityPreviewArt.Mode.EXPLORE).map(func(view: Dictionary) -> String: return view.path)
+	check(preview_paths.has(artwork.texture.resource_path), "entering Explore uses the Explore image pool")
 	check(not host.exploration.is_active(),"physical world waits for loading frame")
 	host._on_menu_action(&"explore",null)
 	await _settle()

@@ -452,7 +452,8 @@ func _build() -> void:
 	var range_row := UIFactory.WrappingActions.new()
 	var span := UIFactory.make_label("Span")
 	# Before entering the tree, inherited theme lookup still uses the engine font.
-	span.custom_minimum_size.x = ceilf(UITheme.DISPLAY_FONT.get_string_size(span.text,HORIZONTAL_ALIGNMENT_LEFT,-1,UITheme.FONT_BODY).x)
+	span.custom_minimum_size.x = ceilf(span.get_theme_font("font").get_string_size(span.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, span.get_theme_font_size("font_size")).x)
 	range_row.add_child(span)
 	for years in RANGES:
 		var button := UIFactory.make_button("%d yr" % years)

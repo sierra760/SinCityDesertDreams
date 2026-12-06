@@ -83,7 +83,8 @@ func _start(at_house: bool, loading: bool) -> bool:
 	var city := _host.sim.city
 	var token := _choice_token
 	if loading:
-		_host.run_loading("Preparing Explore…","Preparing walking paths, vehicles and station interiors.",_enter_during_loading.bind(city,token,at_house))
+		_host.run_loading("Preparing Explore…", "Preparing walking paths, vehicles and station interiors.",
+			_enter_during_loading.bind(city, token, at_house), CityPreviewArt.Mode.EXPLORE)
 		return true
 	var enter_current := _enter_current
 	return enter_current.call(city, token, at_house, null)

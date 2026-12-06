@@ -73,14 +73,18 @@ opens beside the city; information windows are draggable. There is no playable
 
 ## Layout and display
 
-The interface uses a mid-century desert palette: warm ivory surfaces, deep teal
-headers and selected actions, brass rules, and BioRhyme display headings. The
-title uses a full-width BioRhyme “SIN CITY” heading, a quieter tracked “DESERT
-DREAMS” edition line, and a desert-modern city illustration below.
-The uncropped artwork and grouped actions share one grid; portrait windows stack
-the artwork above the actions. Narrow safe areas or a keyboard reserve the whole
-column for scrolling actions. Reflow keeps the focused action inside the scroll
-viewport.
+Warm ivory surfaces, deep teal headers and brass rules give the interface its
+mid-century desert palette. BioRhyme sets display headings and Barlow Semi
+Condensed sets body copy, controls and readouts.
+The title sign sits above a showcase of real Build and Explore views, with
+one image per featured city. Each view identifies the city, mode and time of day. Views hold
+for ten seconds and then crossfade. The arrows change views immediately and
+restart the hold. Portrait windows with room stack the showcase above
+the city actions. Restricted space reserves the panel for scrollable actions,
+and reflow keeps the focused action visible.
+City loading draws a random Build view, and entering Explore draws a random
+Explore view. Each avoids repeating its last image. The boot splash uses a
+daytime overlook of Silver Ridge.
 Supporting copy gives the menu a welcome: a two-line frontier saying beside the
 logo, picked at random each launch from `scripts/ui/title_sayings.gd` (lines
 stay within 22 characters so the logo never shrinks), and “Welcome, Mayor.”

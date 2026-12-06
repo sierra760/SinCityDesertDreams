@@ -60,18 +60,19 @@ const MARGIN_COMPACT := 8
 const VSEP           := 8
 const DISPLAY_FONT := preload("res://assets/fonts/biorhyme/BioRhyme-Medium.ttf")
 const LOGO_FONT := DISPLAY_FONT
-## Browsers give no system font fallback; Overpass draws the arrows and shapes
-## BioRhyme lacks (→ ← ▶ ▼ ■ △ ◇ ○), which otherwise show as empty boxes on Web.
+const BODY_FONT := preload("res://assets/fonts/barlow-semi-condensed/BarlowSemiCondensed-Medium.ttf")
+const EMPHASIS_FONT := preload("res://assets/fonts/barlow-semi-condensed/BarlowSemiCondensed-SemiBold.ttf")
+## Overpass supplies arrows and shapes for builds without system fonts.
 const FALLBACK_FONT := preload("res://assets/fonts/overpass/Overpass-wght.ttf")
 
 
-## Give the shared BioRhyme resource its bundled fallback, once.
+## Give shared fonts their bundled fallback once.
 static func ensure_font_fallbacks() -> void:
-	var font: Font = DISPLAY_FONT
-	if font.fallbacks.has(FALLBACK_FONT): return
-	var fallbacks := font.fallbacks.duplicate()
-	fallbacks.append(FALLBACK_FONT)
-	font.fallbacks = fallbacks
+	for font: Font in [DISPLAY_FONT, BODY_FONT, EMPHASIS_FONT]:
+		if not font.fallbacks.has(FALLBACK_FONT):
+			var fallbacks := font.fallbacks.duplicate()
+			fallbacks.append(FALLBACK_FONT)
+			font.fallbacks = fallbacks
 
 static func window_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -116,15 +117,17 @@ static var _controls: Theme
 
 ## Shared read-only theme. Per-widget adjustments use Control overrides.
 static func control_theme() -> Theme:
-	ensure_font_fallbacks()
 	if _controls != null: return _controls
+	ensure_font_fallbacks()
 	var theme := Theme.new()
-	theme.default_font = DISPLAY_FONT
+	theme.default_font = BODY_FONT
 	theme.default_font_size = FONT_BODY
+	theme.set_font("bold_font", "RichTextLabel", EMPHASIS_FONT)
 	for type in ["Button", "OptionButton", "CheckBox", "LineEdit", "SpinBox", "PopupMenu", "ItemList", "Label", "TooltipLabel", "MenuBar"]:
 		theme.set_font_size("font_size", type, FONT_BODY)
 		theme.set_color("font_color", type, TEXT_PRIMARY)
 	for type in ["Button", "OptionButton", "CheckBox", "MenuBar"]:
+		theme.set_font("font", type, EMPHASIS_FONT)
 		theme.set_stylebox("normal",type,button_stylebox())
 		var hover := button_stylebox()
 		hover.bg_color = BEVEL_LIGHT
@@ -159,6 +162,13 @@ static func control_theme() -> Theme:
 	theme.set_stylebox("hover", "PrimaryButton", primary_hover)
 	for state in ["font_color", "font_hover_color", "font_focus_color"]:
 		theme.set_color(state, "PrimaryButton", TITLE_TEXT)
+	theme.set_type_variation("QuietButton", "Button")
+	var quiet := button_stylebox()
+	quiet.bg_color = Color.TRANSPARENT
+	quiet.border_color = Color.TRANSPARENT
+	theme.set_stylebox("normal", "QuietButton", quiet)
+	for state in ["font_color", "font_hover_color", "font_focus_color"]:
+		theme.set_color(state, "QuietButton", TITLE_BAR_DARK)
 	theme.set_type_variation("TitleCloseButton", "Button")
 	var close_normal := button_stylebox(true)
 	close_normal.border_color = TITLE_BAR
@@ -173,7 +183,7 @@ static func control_theme() -> Theme:
 		menu.set_corner_radius_all(0)
 		menu.content_margin_left = 10
 		menu.content_margin_right = 10
-		var vertical_padding := maxf(0.0, 44.0 - DISPLAY_FONT.get_height(FONT_BODY))
+		var vertical_padding := maxf(0.0, 44.0 - EMPHASIS_FONT.get_height(FONT_BODY))
 		menu.content_margin_top = floorf(vertical_padding * 0.5)
 		menu.content_margin_bottom = vertical_padding - menu.content_margin_top
 		theme.set_stylebox(state, "MenuBar", menu)
@@ -208,6 +218,7 @@ static func control_theme() -> Theme:
 	theme.set_constant("buttons_min_width","AcceptDialog",44)
 	theme.set_constant("buttons_min_height","AcceptDialog",44)
 	theme.set_color("title_color","Window",TITLE_TEXT)
+	theme.set_font("title_font","Window",DISPLAY_FONT)
 	theme.set_font_size("title_font_size","Window",FONT_BODY)
 	var embedded_border := title_bar_stylebox()
 	embedded_border.expand_margin_top = 36.0
@@ -216,6 +227,8 @@ static func control_theme() -> Theme:
 		var field := window_stylebox()
 		field.bg_color = FIELD_FACE
 		field.set_content_margin_all(8.0)
+		if type in ["LineEdit", "ItemList"]:
+			field.shadow_size = 0
 		theme.set_stylebox("normal" if type == "LineEdit" else "panel",type,field)
 		var focus := StyleBoxFlat.new()
 		focus.bg_color = Color.TRANSPARENT
@@ -240,7 +253,7 @@ static func control_theme() -> Theme:
 		theme.set_stylebox("hovered",type,button_stylebox())
 		theme.set_stylebox("hovered_selected",type,button_stylebox(true))
 		theme.set_stylebox("hovered_selected_focus",type,button_stylebox(true))
-	var read_only := window_stylebox()
+	var read_only := theme.get_stylebox("normal", "LineEdit").duplicate() as StyleBoxFlat
 	read_only.bg_color = ROW_ALT
 	theme.set_stylebox("read_only","LineEdit",read_only)
 	theme.set_color("font_uneditable_color","LineEdit",TEXT_MUTED)
@@ -248,7 +261,7 @@ static func control_theme() -> Theme:
 	theme.set_color("caret_color","LineEdit",TEXT_PRIMARY)
 	for type in ["HSlider","VSlider","HScrollBar","VScrollBar"]:
 		var rail := StyleBoxFlat.new()
-		rail.bg_color = BEVEL_DARK
+		rail.bg_color = BEVEL_DARK if type.ends_with("Slider") else ROW_ALT
 		rail.set_corner_radius_all(3)
 		rail.set_content_margin_all(3 if type.ends_with("Slider") else 7)
 		var fill := rail.duplicate() as StyleBoxFlat

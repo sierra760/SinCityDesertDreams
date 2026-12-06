@@ -26,7 +26,7 @@ signal regenerate_requested
 
 enum Stage { EDITING, PLAY }
 
-const WIDTH := 224
+const WIDTH := 204
 const COMPACT_WIDTH := 196
 const COLUMNS := 2
 const BUTTON_SIZE := 82
@@ -745,8 +745,7 @@ func apply_layout(compact: bool) -> void:
 		(_headers[group] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for group in _action_grids:
 		(_action_grids[group] as GridContainer).columns = COLUMNS
-	# Keep both columns inside the sidebar, including the visible scrollbar.
-	# BioRhyme's long captions need a small size adjustment on compact panels.
+	# Keep both caption columns inside the sidebar, including the scrollbar.
 	var scroll := get_node("Shell/Scroll") as ScrollContainer
 	var scrollbar_width := scroll.get_v_scroll_bar().get_combined_minimum_size().x
 	var panel_width := get_theme_stylebox("panel").get_minimum_size().x

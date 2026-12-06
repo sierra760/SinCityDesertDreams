@@ -1,0 +1,34 @@
+{
+  "title": "Juniper Basin, Build \u00b7 Day",
+  "created_date": "2026-12-05",
+  "city": "assets/cities/Juniper Basin.sc2d",
+  "city_sha256": "616699ebff7dfec9bc3eda49b2922574c532a2d13bb0a2b9fe79773c16123453",
+  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "capture": {
+    "ambient_traffic": false,
+    "engine": "Godot 4.8 RC 2",
+    "renderer": "Mobile / Metal",
+    "width": 1800,
+    "height": 1200,
+    "mode": "Build",
+    "lighting": "Day",
+    "tile_grid": false,
+    "camera_size": 19.0,
+    "center": [
+      95.5,
+      1.837117,
+      45.5
+    ],
+    "rotation": 3
+  },
+  "files": [
+    {
+      "file": "juniper-basin.webp",
+      "bytes": 578776,
+      "sha256": "6187c0f73c05b54e2226a8398cee3e748224a0b1262f557b8927b21685068891",
+      "width": 1440,
+      "height": 960
+    }
+  ],
+  "encoding": "Lanczos downscale and WebP encoding"
+}
