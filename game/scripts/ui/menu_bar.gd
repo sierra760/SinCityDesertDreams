@@ -283,6 +283,8 @@ func _build() -> void:
 	var disasters := _menu("Disasters")
 	_item(disasters, "Go to Emergency", &"go_to_emergency")
 	set_enabled(&"go_to_emergency", false)
+	_item(disasters, DisasterDamageReview.NEXT, DisasterDamageReview.ACTION)
+	set_enabled(DisasterDamageReview.ACTION, false)
 	disasters.add_separator()
 	_check(disasters, "Disasters Enabled", &"disasters_enabled")
 	var trigger := _submenu(disasters, "Start a Disaster")

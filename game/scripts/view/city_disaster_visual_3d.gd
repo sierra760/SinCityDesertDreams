@@ -6,7 +6,7 @@
 class_name CityDisasterVisual3D
 extends Node3D
 
-const KINDS: Array[StringName] = [&"tornado", &"monster", &"beam", &"riot"]
+const KINDS: Array[StringName] = [&"tornado", &"monster", &"hurricane", &"beam", &"riot"]
 const METRES_PER_TILE := 16.0
 const MODEL_ROOT := "res://assets/desert-dreams-disasters/"
 ## City presentation loads before an incident exists. Retain each authored
@@ -21,6 +21,7 @@ static var _building_fire_mesh: QuadMesh
 const MODELS := {
 	&"tornado": MODEL_ROOT + "tornado.glb",
 	&"monster": MODEL_ROOT + "monster.glb",
+	&"hurricane": MODEL_ROOT + "hurricane.glb",
 	&"beam": MODEL_ROOT + "beam.glb",
 	&"riot": MODEL_ROOT + "riot.glb",
 	&"fire": MODEL_ROOT + "fire.glb",
@@ -32,6 +33,9 @@ const MONSTER_WALK_SPEED := 0.3024
 ## Faster game speeds play the stride faster; beyond this many times the
 ## authored cadence (only at the fastest speed) the feet are allowed to slide.
 const MONSTER_MAX_CADENCE := 12.0
+## Authored five tiles across, the storm is drawn this much larger so its
+## cloud covers the heavy part of the wind's track.
+const HURRICANE_SCALE := 2.0
 ## Preserve normal low frame rates. After a longer gap, don't put all the
 ## motion that would have filled the missing frames into the next drawn pose.
 const LONG_FRAME_SECONDS := 0.08
@@ -82,6 +86,7 @@ func build(value: StringName, placard_seed: int = 0) -> void:
 	if not MODELS.has(kind): return
 	var model: Node3D = _build_fire() if kind == &"fire" else _model_scene(kind).instantiate()
 	model.scale = Vector3.ONE / METRES_PER_TILE
+	if kind == &"hurricane": model.scale *= HURRICANE_SCALE
 	if kind == &"riot":
 		_use_matte(model, "white")
 		_dress_placards(model, placard_seed)

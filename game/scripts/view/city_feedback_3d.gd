@@ -31,7 +31,7 @@ var _disaster_motion: Dictionary = {}
 ## jumping a whole day's distance at once.
 var day_seconds := 0.8
 ## Incidents that travel across the city, which the camera can follow.
-const MOVING_INCIDENTS: Array[StringName] = [&"tornado", &"monster", &"beam", &"plane"]
+const MOVING_INCIDENTS: Array[StringName] = [&"tornado", &"monster", &"hurricane", &"beam", &"plane"]
 ## Turning to a new heading takes about this share of a day.
 const TURN_DAYS := 0.35
 ## Learn the waypoint cadence over at most two normal day lengths. Past the
@@ -261,7 +261,7 @@ func sync_records(records: Array, refresh_power: bool = true) -> void:
 	var has_crash_plane := false
 	for raw: Variant in records:
 		var record := CityEntityRecords.normalize(raw, &"car")
-		if record.is_empty() or record.kind == &"hurricane":
+		if record.is_empty():
 			continue
 		var position: Vector2 = record.pos
 		if not position.is_finite() or city == null or not city.in_bounds(int(position.x), int(position.y)):
@@ -421,8 +421,8 @@ func advance_disasters(delta: float) -> void:
 			visual.walk(travelled.length() / delta, delta)
 
 
-## Where the first moving incident (the tornado, Tsawhawbitts, a falling plane
-## or a stray beam) is drawn now, or INF when there is none.
+## Where the first moving incident (the tornado, Tsawhawbitts, the hurricane's
+## eye, a falling plane or a stray beam) is drawn now, or INF when there is none.
 func moving_incident_point() -> Vector3:
 	if _crash_plane != null: return _crash_plane.position
 	for key: String in _disaster_nodes:

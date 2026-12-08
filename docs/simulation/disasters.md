@@ -55,7 +55,7 @@ request(ctx, kind: StringName, at: Vector2i = (-1,-1)) -> bool
 dispatch(kind: StringName, at: Vector2i) -> bool     # &"fire", &"police", &"military"
 crews() -> Array[Dictionary]                          # {kind, x, y, pos}
 crews_available(kind: StringName) -> int
-entities() -> Array[Dictionary]                       # {kind, x, y, pos, heading, frame}; kinds tornado, monster, plane, beam
+entities() -> Array[Dictionary]                       # {kind, x, y, pos, heading, frame}; kinds tornado, monster, hurricane, plane, beam
 fires() -> Array[Vector2i]
 flooded() -> Array[Vector2i]
 advice() -> Array[StringName]
@@ -63,6 +63,11 @@ is_emergency() -> bool
 emergency_target() -> Vector2i                         # current hazard or (-1,-1); read-only
 riots() -> Array[Vector2i]
 active() -> Dictionary                                # copy of the running major disaster, or {}
+damage_report() -> Dictionary                         # {kind, sites, left, told, buildings, roads, rail, lines, farms, trees}, or {}
+damage_sites_left() -> int
+next_damage_site() -> Vector2i                        # middle of the next damaged place, stepping past it; (-1,-1) at the end
+mark_damage_report_told()
+dismiss_damage_report()
 ```
 
 ## Timing
@@ -191,9 +196,20 @@ An earthquake draws a mild, moderate, or severe intensity from the city's
 seeded random stream. At Slow, the Build view shakes for 1.4, 2.1, or 3.15 seconds,
 with the city calendar held during the shock. The shock speeds up with the
 city and holds while paused. Every 0.35 seconds of shake time, a pulse
-strikes a wider band around the epicenter. Stronger quakes reach farther
-and are more likely to strike each built tile. A struck tile usually
-becomes rubble, with a one-in-four chance of igniting instead.
+strikes a wider ring around the epicenter.
+
+The shaking dies out `EARTHQUAKE_RADII` tiles from the epicenter (by
+severity). A built tile at the epicenter is struck with a chance of
+`EARTHQUAKE_PEAK_PERCENT` in 100; farther out the chance falls with the cube
+of the distance still to go to the radius, so most of the damage lies in the
+inner third and the far part of the radius is barely touched. A severe quake
+centered in a city reaches across much of the map, lightly; mild and moderate
+ones do not. A struck tile usually becomes rubble, with a one-in-four chance
+of igniting instead.
+
+An earthquake that is not placed by hand centers within
+`EARTHQUAKE_EPICENTER_SCATTER` tiles of a random developed tile: near the
+city, not always beneath it.
 
 The view settles after the final pulse. Fires continue on the city's
 calendar, and the earthquake remains an emergency for three simulated days.
@@ -238,12 +254,34 @@ final day. The disaster ends when the overlay is empty. Durations are
 
 ### 10. Hurricane
 
-The hurricane affects the whole city for `HURRICANE_DAYS`. Each day, buildings,
-infrastructure and trees anywhere on the map have a 1 in `HURRICANE_WRECK_ODDS`
-chance of wind damage. Storm surge floods up to `HURRICANE_FLOOD_SEEDS` dry tiles
-along the city's shorelines each day. Floodwater spreads and drains as in Rule 9
-on the `HURRICANE_FLOOD_DAYS` schedule. The camera stays in place when the storm
-starts, and Go to Emergency can locate flooded tiles as they appear.
+The hurricane lasts `HURRICANE_DAYS` and has an eye that crosses the map in a
+straight line. The track enters at the map edge nearest the landfall tile,
+passes over the landfall and leaves over the far edge; it leans to one side
+by a random amount, up to `HURRICANE_LEAN` tiles for every
+`HURRICANE_LEAN_RUN` tiles traveled. A lean that would take the track off the
+map early, as happens toward a nearby corner, is turned to the other side, so
+every track is at least `HURRICANE_MIN_TRACK` tiles from end to end. The eye
+paces itself to reach the end of the track on the storm's last day.
+
+Each day the wind tries, once, every building, road, line and tree within
+reach of the stretch of track the eye covers that day. The chance of being
+wrecked is `HURRICANE_WRECK_PERCENT[distance]` in 100, where the distance is
+measured in tiles from the track: highest on the track itself and nothing
+beyond the last entry. A building of several tiles gets one try. The result
+is a band of damage along the track, worst down the middle; roads and power
+lines are cut where the band crosses them and nowhere else.
+
+Storm surge floods up to `HURRICANE_FLOOD_SEEDS` dry shoreline tiles a day,
+chosen among those within `HURRICANE_SURGE_REACH` tiles of that day's stretch
+of track. Floodwater spreads and drains as in Rule 9 on the
+`HURRICANE_FLOOD_DAYS` schedule. The camera opens on the eye and follows it
+until the player pans away; Go to Emergency leads to the eye and, once it has
+left, to flooded tiles.
+
+A hurricane loaded from an older save keeps whatever it was saved with. One
+with an eye heading for the middle of the city carries on to that point and
+ends there. One saved without an eye has no wind left and its surge may come
+ashore anywhere on the map, as it did when it was saved.
 
 ### 11. Meltdown, chemical spill, hazard, contamination
 
@@ -353,9 +391,11 @@ All values live in `DisasterParams` (`game/scripts/sim/data/disaster_params.gd`)
 | `FIRE_CREW_REACH`, `CREW_RADIUS`, `CREW_POLICE_ODDS`, `CREW_MILITARY_ODDS` | crew reach and effect |
 | `MAX_CREWS`, `MILITARY_CREWS` | crew limits |
 | `RIOT_*`, `MASS_RIOT_*` | riot behavior |
-| `EARTHQUAKE_*` | earthquake area, hit odds, damage pulses and aftermath |
+| `EARTHQUAKE_RADII`, `EARTHQUAKE_PEAK_PERCENT`, `EARTHQUAKE_EPICENTER_SCATTER` | how far a quake reaches, how hard it hits its epicenter, how far from the city it may center |
+| `EARTHQUAKE_PULSES`, `EARTHQUAKE_PULSE_SECONDS`, `EARTHQUAKE_FIRE_ODDS`, `EARTHQUAKE_AFTERMATH_DAYS` | damage pulses, fires and aftermath |
 | `TORNADO_*`, `MONSTER_*`, `PLANE_STEP`, `BEAM_*` | moving disasters |
-| `HURRICANE_DAYS`, `HURRICANE_WRECK_ODDS` | citywide wind duration and damage chance |
+| `HURRICANE_DAYS`, `HURRICANE_LEAN`, `HURRICANE_LEAN_RUN`, `HURRICANE_MIN_TRACK` | how long the storm lasts, how far its track may lean and the shortest track allowed |
+| `HURRICANE_WRECK_PERCENT`, `HURRICANE_SURGE_REACH` | width and strength of the wind band; how far from the eye the sea comes ashore |
 | `FLOOD_*`, `MAJOR_FLOOD_*`, `HURRICANE_FLOOD_*` | flood extent and timing |
 | `MELTDOWN_*`, `SPILL_*`, `CONTAMINATION_*` | contamination |
 | `VOLCANO_*` | cone size and ember rain |
@@ -372,12 +412,50 @@ per-kind fields), `fire_recap` (kind, x, y and wrecked for a standalone fire
 still burning), `entities` (list of kind/x/y/frame/heading/target),
 `crews` (list of kind/x/y/day), `advice` (list of strings), `reported_need`
 and `need_months` (the advisor need last given to the newspaper and the months
-since) and `outbreak_reported`. `load()` restores all of it and rebuilds
-`city.flood_overlay` from `flood`.
+since), `outbreak_reported` and, only while there is one, `losses` (the damage
+report below). `load()` restores all of it and rebuilds `city.flood_overlay`
+from `flood`; a save without `losses` loads with no report, and a report
+saved without its `earlier` list loads with none.
 
 Native JSON preserves dictionary insertion order. Daily hazard workers use that
 order to assign draws from the shared random stream; sorting tile keys would
 change fire, flood and contamination progression after reload.
+
+## Damage report
+
+Everything a disaster destroys passes through one place, which also keeps the
+damage report: one count each for buildings (a building of several tiles is
+one), road tiles, rail tiles, power line tiles, farm tiles and tree tiles, and
+a list of damaged sites. A destroyed tile joins the first site that began
+within `DAMAGE_SITE_REACH` tiles of it, or starts a new one, so a
+neighborhood or a stretch of road is one site. Buried pipes and subway tubes
+are not destroyed by disasters and are not counted.
+
+A report opens when a disaster starts or with the first loss of a fire that
+had no report, gathers losses while the emergency runs, and closes when no
+major disaster, fire or riot is left. Only a closed report is given out by
+`damage_report()`.
+
+A new report takes the place of the last one but keeps the last one's sites
+that were never shown, as earlier damage: its counts and its own sites are the
+new emergency's, and the earlier sites follow them in the list. Earlier sites
+that began within `DAMAGE_SITE_REACH` tiles of one another become one, so the
+list stays short however many emergencies pass unseen. If the last report was
+never announced and none of it shown, the new emergency is added to it instead
+and both are announced as one. A report that closes with no losses is dropped; when it
+holds earlier sites it is kept for them and not announced.
+`next_damage_site()` returns the middle of each site: the report's own in the
+order they were first damaged, then the earlier ones.
+
+In the game the closed report is announced once in a **Damage Report** notice
+that lists the losses in words and says how many earlier places are still on
+the list. **Next Damaged Site**, on that notice and in **Disasters**, centers
+Build on each site in turn and says how far through the list the player is.
+The menu entry is disabled once every site has been shown, while a new
+emergency runs and outside play; used from a notice when there is nothing to
+show, the action says so in the status line. **Clear List** on the notice
+drops the report and the earlier sites with it; while a new emergency runs it
+drops the earlier sites only.
 
 ## Emergency pacing
 
@@ -398,8 +476,9 @@ and underground/data overlays clear so the incident is visible. The action
 preserves simulation speed, the selected construction tool, city data and RNG.
 
 The 3D feedback layer uses editable Blender models made for this game for
-tornadoes, monsters, microwave beams, riot crowds, crash aircraft
-and fires. The stylized geometry shares imported mesh/material resources. Authored
+tornadoes, monsters, hurricanes, microwave beams, riot crowds, crash aircraft
+and fires. The hurricane's cloud is drawn at `HURRICANE_SCALE` so that it
+covers the heavy part of the wind band around the eye. The stylized geometry shares imported mesh/material resources. Authored
 eight-second Blender clips animate skeletons, morphs and local transforms with
 independent playback; the monster is an original interpretation of Tsawhawbitts.
 Ground fire uses the shared Blender-baked vertex timeline. Burning buildings

@@ -7,7 +7,7 @@ Every model includes an authored eight-second `Incident_loop` animation.
 | Model | Geometry and animation |
 | --- | --- |
 | Tornado | Sculpted twisting funnel and fused cloud canopy, deforming dust, rising and tumbling debris |
-| Hurricane (archived) | Irregular rotating cloud banks, deep open eye, changing cloud shapes and rain curtains |
+| Hurricane | Irregular rotating cloud banks, deep open eye, changing cloud shapes and rain curtains |
 | Tsawhawbitts | Hulking canyon giant with shaggy hair, large hands and woven carrying basket; articulated stride, searching head, grasp and basket motion |
 | Microwave beam | Hot core, braided energy strands, changing jagged arcs, moving packets and impact flare |
 | Riot | Seven distinct skinned characters with independent marching phases, smoothly skinned shoulders, elbows and knees, and hand-bound placards |

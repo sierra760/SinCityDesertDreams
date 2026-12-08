@@ -726,63 +726,69 @@ func test_hurricane_brings_wind_then_flood() -> void:
 	var h := _make(c, 71)
 	var sys: DisasterSystem = h["sys"]
 	check(_request(h, &"hurricane", Vector2i(69, 45)))
-	check(sys.entities().is_empty(), "the storm has no moving eye")
+	check_eq(sys.entities().size(), 1, "the storm has an eye")
+	var start: Vector2i = sys.entities()[0].pos
 	_advance(h, 10)
-	check(sys.entities().is_empty(), "the storm stays map-wide as days advance")
+	check_eq(sys.entities().size(), 1, "the eye is still crossing the map")
+	check_ne(sys.entities()[0].pos, start, "the eye moves as days advance")
 	check_gt(c.flood_overlay.size(), 0, "storm surge floods the shore")
 	check_gt(_count_in(c, 40, 30, 30, 30, _is_rubble), 0, "wind damage")
 	_advance(h, 80)
 	check(sys.active().is_empty(), "storm over")
+	check(sys.entities().is_empty(), "the eye is gone")
 	check_eq(c.flood_overlay.size(), 0)
 
 
-func test_hurricane_damages_inland_neighborhoods_across_the_map() -> void:
+func test_hurricane_spares_neighborhoods_far_from_its_track() -> void:
 	var c := flat_city()
 	_water_columns(c, 63, 64)
 	var neighborhoods := [Vector2i(8, 8), Vector2i(108, 8), Vector2i(8, 108), Vector2i(108, 108)]
 	for at: Vector2i in neighborhoods:
 		_fill_houses(c, at.x, at.y, 10, 10)
+	_fill_houses(c, 50, 59, 10, 10)
 	var h := _make(c, 71)
 	check(_request(h, &"hurricane", Vector2i(62, 64)))
 	_advance(h, 20)
 	for at: Vector2i in neighborhoods:
-		var damage := _count_in(c, at.x, at.y, 10, 10, _is_rubble)
-		check_gt(damage, 0, "wind reaches the inland neighborhood at %s" % at)
-		check_lt(damage, 100, "homes survive at %s" % at)
+		check_eq(_count_in(c, at.x, at.y, 10, 10, _is_rubble), 0, "the storm passes the neighborhood at %s by" % at)
+	var damage := _count_in(c, 50, 59, 10, 10, _is_rubble)
+	check_gt(damage, 0, "wind wrecks the neighborhood under the storm's path")
+	check_lt(damage, 100, "some homes survive even there")
 
 
-func test_hurricane_surge_reaches_shoreline_far_from_landfall() -> void:
+func test_hurricane_surge_stays_with_the_storm() -> void:
 	var c := flat_city()
 	_water_columns(c, 63, 64)
 	var h := _make(c, 71)
 	check(_request(h, &"hurricane", Vector2i(62, 64)))
 	_advance(h, 10)
+	check_gt(c.flood_overlay.size(), 0, "the shore floods where the storm crosses it")
 	var north := false
 	var south := false
 	for tile: Vector2i in c.flood_overlay:
 		north = north or tile.y < 24
 		south = south or tile.y >= 104
-	check(north, "the northern shore floods far from landfall")
-	check(south, "the southern shore floods far from landfall")
+	check(not north, "the northern shore stays dry far from the storm")
+	check(not south, "the southern shore stays dry far from the storm")
 
 
-func test_hurricane_damage_is_independent_of_landfall() -> void:
+func test_hurricane_damage_depends_on_where_it_lands() -> void:
 	var c := flat_city()
 	_water_columns(c, 63, 64)
 	_fill_houses(c, 20, 5, 40, 35)
 	_fill_houses(c, 20, 85, 40, 35)
 	var other := c.duplicate_city()
 	var north := _make(c, 71)
-	var south := _make(other, 71)
+	var middle := _make(other, 71)
 	check(_request(north, &"hurricane", Vector2i(62, 8)))
-	check(_request(south, &"hurricane", Vector2i(62, 119)))
+	check(_request(middle, &"hurricane", Vector2i(62, 64)))
 	_advance(north, 10)
-	_advance(south, 10)
-	check(c.building.data == other.building.data, "wind damage has no moving center")
-	check(c.flood_overlay == other.flood_overlay, "the surge is independent of landfall")
+	_advance(middle, 10)
+	check(c.building.data != other.building.data, "wind damage follows the storm")
+	check(c.flood_overlay != other.flood_overlay, "the surge follows the storm")
 
 
-func test_saved_hurricane_discards_the_legacy_eye_and_keeps_flooding() -> void:
+func test_saved_hurricane_keeps_its_older_eye_and_keeps_flooding() -> void:
 	var c := flat_city()
 	_water_columns(c, 63, 64)
 	var h := _make(c, 71)
@@ -792,10 +798,14 @@ func test_saved_hurricane_discards_the_legacy_eye_and_keeps_flooding() -> void:
 	legacy.entities = [{"kind": "hurricane", "x": 59, "y": 64, "frame": 3,
 		"heading": 6, "tx": 50, "ty": 64}]
 	sys.load(legacy)
-	check(sys.entities().is_empty(), "loading an older storm cannot restore its eye")
+	check_eq(sys.entities().size(), 1, "loading an older storm restores its eye")
+	check_eq(sys.entities()[0].pos, Vector2i(59, 64))
 	_advance(h, 10)
 	check(sys.is_emergency(), "the loaded storm continues")
 	check_gt(c.flood_overlay.size(), 0, "the storm produces surge after reloading")
+	_advance(h, 100)
+	check(not sys.is_emergency(), "the loaded storm ends")
+	check(sys.entities().is_empty(), "its eye is gone")
 
 
 func test_advisor_reports_needs() -> void:

@@ -5,7 +5,7 @@
 ## Imported Blender timelines must really animate their independent instances.
 extends "res://tests/exploration/async_test_case.gd"
 
-const KINDS := [&"tornado", &"monster", &"beam", &"riot", &"fire"]
+const KINDS := [&"tornado", &"hurricane", &"monster", &"beam", &"riot", &"fire"]
 
 func player_of(visual: Node) -> AnimationPlayer:
 	var players := visual.find_children("*", "AnimationPlayer", true, false)
@@ -63,7 +63,7 @@ func test_creatures_have_independent_articulated_skeletons() -> void:
 	await process_frame
 
 func test_weather_deforms_its_sculpted_meshes() -> void:
-	for kind: StringName in [&"tornado", &"beam"]:
+	for kind: StringName in [&"tornado", &"hurricane", &"beam"]:
 		var visual := CityDisasterVisual3D.new()
 		visual.build(kind)
 		root.add_child(visual)

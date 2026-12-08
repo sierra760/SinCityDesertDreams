@@ -131,17 +131,23 @@ func test_moving_incident_target_tracks_entity_and_skips_invalid_records() -> vo
 	_system().load(saved)
 	check_eq(_target(), live, "out-of-city entities cannot become navigation targets")
 
-func test_hurricane_leaves_camera_in_place_and_navigation_finds_flooding() -> void:
+func test_hurricane_camera_follows_the_eye_and_navigation_finds_flooding() -> void:
 	var city := host.sim.city
 	city.terrain.put(110, 95, Terrain.make(Terrain.FLAT, Terrain.SURFACE))
 	city.set_heights(110, 95, 2, 4)
 	host.city_view_3d.set_center_cell(Vector2i(32, 40))
-	var center := host.city_view_3d.center
 	check(host.sim.request_disaster(&"hurricane", Vector2i(109, 95)))
-	check_eq(host.city_view_3d.center, center, "the storm leaves the camera in place")
-	check(not host.follow_disaster, "there is no storm to follow")
-	check_eq(_target(), Vector2i(-1, -1), "a citywide storm has no point to jump to before flooding")
+	check_eq(_system().entities().size(), 1, "the storm has an eye")
+	var eye: Vector2i = _system().entities()[0].pos
+	check_eq(Vector2i(host.city_view_3d.center.x, host.city_view_3d.center.z), eye, "the view opens on the storm")
+	check(host.follow_disaster, "and follows it")
+	check_eq(_target(), eye, "the emergency action leads to the eye")
 	_system().daily(host.sim._ctx)
+	check_ne(_system().entities()[0].pos, eye, "the eye has moved")
+	check_eq(_target(), _system().entities()[0].pos, "the emergency action keeps up with it")
+	for day in DisasterParams.HURRICANE_DAYS:
+		_system().daily(host.sim._ctx)
+	check(_system().entities().is_empty(), "the eye has left the map")
 	check(city.flood_overlay.has(_target()), "the emergency action can locate actual flooding")
 
 func test_riot_flood_and_aftermath_targets_survive_json_restore() -> void:

@@ -106,7 +106,7 @@ func test_moving_disasters_have_owned_models_and_leave_no_generic_cars() -> void
 	check(layer != null, "dedicated incident geometry exists")
 	check(feedback.traffic.multimesh == null, "hazards never turn into generic vehicle boxes")
 	if layer != null:
-		check_eq(layer.get_child_count(), 5, "live incidents draw without the legacy hurricane model")
+		check_eq(layer.get_child_count(), 6, "every live incident draws its own model")
 		for visual: Node3D in layer.get_children():
 			check(not visual.find_children("*", "MeshInstance3D", true, false).is_empty(), "incident has visible original geometry")
 			check(visual.find_children("*", "CollisionObject3D", true, false).is_empty(), "presentation adds no physical obstacles")
@@ -155,7 +155,7 @@ func test_plane_and_monster_face_their_clockwise_simulation_heading() -> void:
 	await process_frame
 
 func test_disaster_assets_are_imported_editable_model_exports() -> void:
-	for kind: StringName in [&"tornado", &"monster", &"beam", &"riot", &"fire"]:
+	for kind: StringName in [&"tornado", &"monster", &"hurricane", &"beam", &"riot", &"fire"]:
 		var path := "res://assets/desert-dreams-disasters/%s.glb" % kind
 		check(ResourceLoader.exists(path), "authored Blender export exists: " + String(kind))
 		var visual := CityDisasterVisual3D.new()
