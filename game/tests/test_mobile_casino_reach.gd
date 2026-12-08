@@ -177,3 +177,48 @@ func test_each_new_confirmation_starts_at_the_stake_question() -> void:
 		check_gt(scroll_bar.max_value,scroll_bar.page,"stake question also overflows")
 		check_eq(overlay._patter_scroll.scroll_vertical,0,"a new confirmation starts with its amount")
 		overlay.force_close()
+
+## Every table on a phone keeps the line saying the chips are play money on
+## screen, on one line, without costing the game its room; and the
+## large-stake question's two answers are full-size targets inside the phone.
+func test_phone_tables_show_the_play_money_line_and_the_stake_answers() -> void:
+	for size: Vector2i in [Vector2i(390,844),Vector2i(375,667)]:
+		await display(size)
+		var bounds := layout.logical_rect().grow(.5)
+		for venue: StringName in ResortThemes.venues():
+			for kind: StringName in ResortThemes.games(venue):
+				overlay.open(sim,venue,kind,CasinoRng.new(11))
+				for frame in 8: await process_frame
+				var label := "%s/%s at %s" % [venue,kind,size]
+				var line := overlay.chrome.find_child("PlayMoney",true,false) as Label
+				check(line!=null and line.is_visible_in_tree(),"the play-money line is on screen: %s" % label)
+				if line!=null:
+					check(line.text.begins_with("Play money only"),"it says so plainly: %s" % line.text)
+					check(bounds.encloses(line.get_global_rect()),"the play-money line is inside the phone: %s" % label)
+					check_eq(line.get_line_count(),1,"the play-money line takes one line: %s" % label)
+					var wide := line.get_theme_font("font").get_string_size(line.text,HORIZONTAL_ALIGNMENT_LEFT,-1,line.get_theme_font_size("font_size")).x
+					check(wide<=line.size.x+.5,"the play-money line is not cut off: %s" % label)
+				check(overlay.chrome.size.y<=64,"the phone header stays compact: %s (%s)" % [label,overlay.chrome.size.y])
+				check_ge(overlay.stage.size.y,size.y*.5,"the game keeps most of the phone's height: %s" % label)
+				check(bounds.encloses(overlay._root.get_global_rect()),"the whole table fits: %s" % label)
+				overlay.force_close()
+		sim.city.funds=8000
+		overlay.open(sim,&"arcology_comstock",&"blackjack",CasinoRng.new(11))
+		overlay.press_chip(4)
+		overlay.perform_action(&"deal")
+		for frame in 8: await process_frame
+		check_eq(sim.city.funds,8000,"the whole treasury is only asked about at %s" % size)
+		for id: StringName in [&"confirm_stake",&"cancel_stake"]:
+			var answer: Button = overlay.bet_bar.action_buttons.get(id,null)
+			check(answer!=null and answer.is_visible_in_tree(),"%s is offered at %s" % [id,size])
+			if answer==null: continue
+			check(bounds.encloses(answer.get_global_rect()),"%s is inside the phone at %s" % [id,size])
+			check_ge(answer.size.x,44)
+			check_ge(answer.size.y,44)
+		check(overlay.patter_label.text.contains("recall election"),"the question says what a heavy loss costs")
+		check(bounds.encloses(overlay._root.get_global_rect()),"the question keeps the whole table in the phone at %s" % size)
+		check_ge(overlay.stage.size.y,size.y*.5,"and the game keeps most of the height at %s" % size)
+		overlay.perform_action(&"cancel_stake")
+		check_eq(sim.city.funds,8000)
+		overlay.force_close()
+		sim.city.funds=1000000

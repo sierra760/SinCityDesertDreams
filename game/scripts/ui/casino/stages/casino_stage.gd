@@ -12,6 +12,11 @@
 ## (scaled by `CasinoTableOverlay.animation_scale`; zero applies it at once)
 ## and is reported through `event_finished`. A stage never changes the game:
 ## it asks the overlay through `spot_pressed` and `stage_action`.
+##
+## While the table has spots or cards to choose from it takes keyboard and
+## controller focus (the overlay switches `focus_mode`): the D-pad or arrows
+## move the choice, the accept button places a chip or holds a card, and a
+## step past the table's edge moves focus on to the controls around it.
 class_name CasinoStage
 extends Control
 
@@ -23,6 +28,8 @@ const SUIT_ART: Array[Texture2D] = [
 
 ## The player pressed a bet spot on the table.
 signal spot_pressed(spot: StringName)
+## The selected spot changed from the table itself (a D-pad or arrow step).
+signal selection_changed
 ## The table asks the overlay to perform a game action (a poker hold, a
 ## climbing multiplier).
 signal stage_action(action: StringName, payload: Dictionary)
@@ -55,6 +62,20 @@ var _banner: Dictionary = {}
 var _banner_t := 1.0
 var _banner_tween: Tween
 var _clock := 0.0
+## The direction of the straight run of focus steps being taken, and the
+## spot that was chosen when it began.
+var _run_direction := Vector2.ZERO
+var _run_from: StringName = &""
+## The directions a stick is pushed in now (action -> true), followed
+## whether or not the table has focus.
+var _stick_out: Dictionary = {}
+## The direction the stick event being handled has just been pushed in.
+var _stick_pushed: StringName = &""
+## The direction held down on the table with the D-pad or a stick, whether
+## a stick holds it, and the seconds until it repeats.
+var _hold_action: StringName = &""
+var _hold_stick := false
+var _hold_wait := 0.0
 
 
 func _init() -> void:
@@ -62,6 +83,12 @@ func _init() -> void:
 	focus_mode = Control.FOCUS_NONE
 	clip_contents = true
 	custom_minimum_size = Vector2(160, 120)
+	focus_entered.connect(func() -> void:
+		_run_direction = Vector2.ZERO
+		queue_redraw())
+	focus_exited.connect(func() -> void:
+		_hold_action = &""
+		queue_redraw())
 
 
 ## Bind the stage to a game and its resort.
@@ -177,6 +204,53 @@ func move_selection_toward(direction: Vector2) -> void:
 	if best != &"":
 		selected_spot = best
 		queue_redraw()
+
+
+## True while the table has something to choose with the D-pad or the
+## arrows: one bet spot among several.
+func wants_focus() -> bool:
+	return _spots_to_choose()
+
+
+func _spots_to_choose() -> bool:
+	return game != null and game.state != CasinoGame.PLAYING and spot_order().size() > 1
+
+
+## Take one D-pad or arrow step while the table has focus. False when
+## nothing lies that way, so focus moves on beyond the table. A straight run
+## of steps that ends by leaving the table was a way out, not a choice: the
+## spot goes back to where the run began, so the chips and buttons reached
+## next still act on the spot the player chose.
+func _focus_step(direction: Vector2) -> bool:
+	if not _spots_to_choose():
+		return false
+	var before := selected_spot
+	move_selection_toward(direction)
+	if selected_spot != before:
+		if direction != _run_direction:
+			_run_direction = direction
+			_run_from = before
+		return true
+	if direction == _run_direction and _run_from != &"" and find_valid_focus_neighbor(FOCUS_SIDES[direction]) != null:
+		selected_spot = _run_from
+		queue_redraw()
+	_run_direction = Vector2.ZERO
+	return false
+
+
+## The accept button while the table has focus: a chip on the selected spot.
+## False when there is nothing to accept.
+func _focus_accept() -> bool:
+	if game == null or game.state == CasinoGame.PLAYING or selected_spot == &"":
+		return false
+	_run_direction = Vector2.ZERO
+	spot_pressed.emit(selected_spot)
+	return true
+
+
+## The design-unit rectangle the focus ring goes round; none when empty.
+func _focus_rect() -> Rect2:
+	return spot_rect(selected_spot)
 
 
 ## Spot label and odds for readouts.
@@ -346,11 +420,113 @@ func _end_current() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	_advance_clock(delta)
+	advance_hold(delta)
 
 
 # ── Input ────────────────────────────────────────────────────────────────
 
+const FOCUS_STEPS := {&"ui_left": Vector2.LEFT, &"ui_right": Vector2.RIGHT, &"ui_up": Vector2.UP, &"ui_down": Vector2.DOWN}
+const FOCUS_SIDES := {Vector2.LEFT: SIDE_LEFT, Vector2.RIGHT: SIDE_RIGHT, Vector2.UP: SIDE_TOP, Vector2.DOWN: SIDE_BOTTOM}
+## Seconds a direction is held on the D-pad or a stick before its step
+## repeats, and between repeats after that.
+const HOLD_DELAY := 0.4
+const HOLD_RATE := 0.12
+## A stick that has been pushed counts as let go once it falls back to this
+## share of the push threshold. The gap keeps a stick resting at the
+## threshold from counting as one push after another.
+const STICK_LET_GO := 0.5
+
+
+## Sticks are followed here, ahead of focus: a push counts once, when it
+## crosses the threshold, however many readings the stick sends on its way
+## out and back and wherever focus was when it began.
+func _input(event: InputEvent) -> void:
+	var motion := event as InputEventJoypadMotion
+	if motion == null:
+		return
+	_stick_pushed = &""
+	for action: StringName in FOCUS_STEPS:
+		var push := _stick_push(motion, action)
+		if push < 0.0:
+			continue
+		var threshold := InputMap.action_get_deadzone(action)
+		if not _stick_out.has(action):
+			if push >= threshold:
+				_stick_out[action] = true
+				_stick_pushed = action
+			continue
+		if push < threshold * STICK_LET_GO:
+			_stick_out.erase(action)
+		if push < threshold and _hold_stick and action == _hold_action:
+			_hold_action = &""
+
+
+## How far `motion` pushes its stick toward `action`, from 0 to 1, or -1
+## when the action is not on that axis.
+static func _stick_push(motion: InputEventJoypadMotion, action: StringName) -> float:
+	for bound: InputEvent in InputMap.action_get_events(action):
+		var axis := bound as InputEventJoypadMotion
+		if axis != null and axis.axis == motion.axis:
+			return maxf(motion.axis_value * signf(axis.axis_value), 0.0)
+	return -1.0
+
+
+## Repeat the direction held down on the table: after HOLD_DELAY, one step
+## every HOLD_RATE. The repeat stops at the table's edge instead of moving
+## on, and each spot it reaches counts as chosen there.
+func advance_hold(delta: float) -> void:
+	if _hold_action == &"":
+		return
+	if not has_focus() or not wants_focus():
+		_hold_action = &""
+		return
+	_hold_wait -= delta
+	if _hold_wait > 0.0:
+		return
+	_hold_wait = HOLD_RATE
+	_run_direction = Vector2.ZERO
+	var stepped := _focus_step(FOCUS_STEPS[_hold_action])
+	_run_direction = Vector2.ZERO
+	if not stepped:
+		_hold_action = &""
+		return
+	selection_changed.emit()
+	queue_redraw()
+
+
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if event.is_action_pressed(&"ui_accept"):
+			if _focus_accept():
+				accept_event()
+			return
+		if event is InputEventJoypadButton and not event.is_pressed():
+			if _hold_action != &"" and not _hold_stick and event.is_action(_hold_action):
+				_hold_action = &""
+			return
+		for action: StringName in FOCUS_STEPS:
+			if not event.is_action_pressed(action, true):
+				continue
+			if event is InputEventJoypadMotion:
+				if action != _stick_pushed:
+					# A reading from a push that has already counted.
+					accept_event()
+					return
+				_stick_pushed = &""
+			var chosen := selected_spot
+			var stepped := _focus_step(FOCUS_STEPS[action])
+			if stepped:
+				accept_event()
+			if stepped or selected_spot != chosen:
+				selection_changed.emit()
+				queue_redraw()
+			# Keys repeat by themselves; the D-pad and the sticks do not.
+			if not (event is InputEventKey):
+				_hold_action = action if stepped else &""
+				_hold_stick = event is InputEventJoypadMotion
+				_hold_wait = HOLD_DELAY
+			return
+		return
 	# Native touches own table presses. Godot also sends an emulated mouse
 	# press for the first finger, before the touch: handling both toggles a
 	# poker hold back off, doubles chips and can repeat signature decisions.
@@ -399,6 +575,11 @@ func _draw() -> void:
 	_round_rect(felt, palette.felt, 18.0, palette.metal, 3.0)
 	_spot_rects.clear()
 	_draw_stage()
+	# Focus reached with the keyboard or a controller shows what the accept
+	# button will act on.
+	var ring := _focus_rect()
+	if has_focus(true) and ring.has_area():
+		_round_rect(ring.grow(4.0), Color(0, 0, 0, 0), 9.0, CasinoPalette.GOLD, 3.0)
 	_draw_banner(design)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 

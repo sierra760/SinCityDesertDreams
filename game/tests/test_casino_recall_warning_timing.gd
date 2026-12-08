@@ -54,7 +54,7 @@ func _lose_at_roulette() -> CasinoTableOverlay:
 func test_warning_waits_for_the_wheel_to_stop() -> void:
 	var overlay := _lose_at_roulette()
 	CasinoTableOverlay.animation_scale = 40.0
-	overlay.perform_action(&"spin")
+	overlay.perform_action(&"confirm_stake")
 	check_eq(overlay.game.state, CasinoGame.SETTLED, "the round is decided at once")
 	check_eq(host.sim.city.funds, START_FUNDS - 6000, "and the treasury settled at once")
 	check_eq(warnings, 1, "the simulation raised the warning at settlement")
@@ -83,7 +83,7 @@ func test_warning_waits_for_the_dealer_to_turn_the_cards() -> void:
 		overlay.press_chip(0)
 	check_eq(overlay.game.total_staked(), 6000)
 	overlay.perform_action(&"deal")
-	overlay.perform_action(&"deal")
+	overlay.perform_action(&"confirm_stake")
 	check_eq(overlay.game.state, CasinoGame.PLAYING)
 	CasinoTableOverlay.animation_scale = 40.0
 	overlay.perform_action(&"stand")
@@ -101,7 +101,7 @@ func test_warning_waits_for_the_dealer_to_turn_the_cards() -> void:
 
 func test_warning_is_immediate_when_nothing_is_left_to_show() -> void:
 	var overlay := _lose_at_roulette()
-	overlay.perform_action(&"spin")
+	overlay.perform_action(&"confirm_stake")
 	check(not overlay.stage.is_busy())
 	check(_warning_open(), "with the result already shown the warning opens at once")
 	host.notice_dialog.dismiss()
@@ -112,7 +112,7 @@ func test_warning_is_immediate_when_nothing_is_left_to_show() -> void:
 func test_warning_is_not_lost_when_the_table_closes_during_the_reveal() -> void:
 	var overlay := _lose_at_roulette()
 	CasinoTableOverlay.animation_scale = 40.0
-	overlay.perform_action(&"spin")
+	overlay.perform_action(&"confirm_stake")
 	check(not _warning_open())
 	host.force_close_casino()
 	check(not host.is_casino_open())

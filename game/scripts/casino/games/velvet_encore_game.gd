@@ -31,8 +31,21 @@ func _on_round_start() -> void:
 func background_action() -> StringName:
 	return &"bow"
 
+## Bowing is the offered choice once the bank beats the stake. Until then a
+## bow can only lose, so the lead the crowd most often rewards is offered.
 func _playing_actions() -> Array[Dictionary]:
-	return [_action(&"bow", "Bow", true, true), _action(&"rose", "Rose", true, false), _action(&"fan", "Fan", true, false), _action(&"spotlight", "Spotlight", true, false)]
+	var offered: StringName = &"bow"
+	if _bank <= total_staked():
+		var weights: Array = WEIGHTS[_round % 3]
+		var crowd := 0
+		for i in 3:
+			if int(weights[i]) > int(weights[crowd]):
+				crowd = i
+		offered = TOKENS[(crowd + 2) % 3]
+	var out: Array[Dictionary] = [_action(&"bow", "Bow", true, offered == &"bow")]
+	for token: StringName in TOKENS:
+		out.append(_action(token, String(token).capitalize(), true, offered == token))
+	return out
 
 func _act(action: StringName, _payload: Dictionary) -> Dictionary:
 	if action == &"take_stage":

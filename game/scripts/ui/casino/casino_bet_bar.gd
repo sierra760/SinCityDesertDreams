@@ -129,7 +129,8 @@ func _init() -> void:
 
 
 ## Chip labels and colors for a table minimum; `max_value` is the Max chip.
-func set_chips(values: Array[int], max_value: int, minimum: int) -> void:
+## The tooltips name the digit keys when `keys` is true.
+func set_chips(values: Array[int], max_value: int, minimum: int, keys: bool = true) -> void:
 	if chip_picker.item_count==0:
 		for i in MAX_CHIP+1: chip_picker.add_item("")
 	for i in chip_buttons.size():
@@ -138,7 +139,9 @@ func set_chips(values: Array[int], max_value: int, minimum: int) -> void:
 		chip.text = "Max" if i == MAX_CHIP else CasinoPalette.chip_label(amount)
 		chip.visible = not _phone
 		chip_picker.set_item_text(i,"Chip: Max " + CasinoLines.money(amount) if i==MAX_CHIP else "Chip: " + CasinoLines.money(amount))
-		chip.tooltip_text = ("Bet up to the maximum, %s (5)" % CasinoLines.money(amount)) if i == MAX_CHIP else ("%s chip (%d)" % [CasinoLines.money(amount), i + 1])
+		chip.tooltip_text = ("Bet up to the maximum, %s" % CasinoLines.money(amount)) if i == MAX_CHIP else ("%s chip" % CasinoLines.money(amount))
+		if keys:
+			chip.tooltip_text += " (%d)" % (i + 1)
 		chip.set_meta("chip_value", amount)
 		chip.set_meta("chip_color", CasinoPalette.CHIP_FACES.size() - 1 if i == MAX_CHIP else CasinoPalette.chip_index(amount, minimum))
 		_style_chip(i)

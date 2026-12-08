@@ -6,7 +6,8 @@
 ##
 ## Each resort has a dealer voice (see ResortThemes). Every voice has at least
 ## four lines for every event kind in EVENTS. Lines carry no placeholders, so
-## the table view can show them as they are.
+## the table view can show them as they are. Several resorts share a voice, so
+## a voice's lines name no venue; each resort's own welcome is in WELCOMES.
 class_name CasinoLines
 extends RefCounted
 
@@ -41,6 +42,17 @@ const PLAY_PROMPT_TOUCH := "Interact to play %s · %s minimum"
 const EXIT_PROMPT := "F to step outside"
 const EXIT_PROMPT_TOUCH := "Interact to step outside"
 const LEAVE_TABLE := "Leave table"
+
+# ── House rules every table states ───────────────────────────────────────
+
+## The line every table keeps on screen.
+const PLAY_MONEY := "Play money only: can't be bought, cashed out or redeemed."
+## The same, in full, for the rules sheet.
+const PLAY_MONEY_RULE := "Casino funds are virtual city money. They cannot be purchased with real money, withdrawn, exchanged or redeemed for prizes."
+## What losing big costs the mayor, for the rules sheet and the large-stake question.
+const RECALL_RULE := "Leave a casino having lost more than half of what the city had when you walked in, and voters get a recall election."
+const CONFIRM_STAKE_LABEL := "Confirm bet"
+const CANCEL_STAKE_LABEL := "Cancel"
 
 ## voice -> event kind -> lines
 const LINES: Dictionary = {
@@ -92,7 +104,7 @@ const LINES: Dictionary = {
 		],
 		&"jackpot": [
 			"Mother lode! Ring the bell on the hoist.",
-			"That's the Comstock itself. Wagons for the silver.",
+			"That's a king's ransom. Wagons for the silver.",
 			"Biggest strike this office has weighed in a year.",
 			"Stop the presses at the Dispatch. Mother lode.",
 		],
@@ -109,7 +121,7 @@ const LINES: Dictionary = {
 			"Pressure was too much for the props.",
 		],
 		&"debut": [
-			"Welcome to the Assay Office, Mayor. Everything gets weighed here.",
+			"Welcome, Mayor. Everything gets weighed here.",
 			"A new face at the scales. Bring your ore.",
 			"Mayor on the floor. Mind the copper rails.",
 			"First claim of the night is the mayor's. Let's assay it.",
@@ -153,7 +165,7 @@ const LINES: Dictionary = {
 			"Ran the signal. That's a bust.",
 		],
 		&"jackpot": [
-			"Golden spike! The whole roundhouse heard that.",
+			"Golden spike! The whole line heard that.",
 			"Jackpot on the departure board.",
 			"The special has arrived, and it's carrying silver.",
 			"Every bell in the station. That's the big one.",
@@ -171,7 +183,7 @@ const LINES: Dictionary = {
 			"Signal failure. The run is lost.",
 		],
 		&"debut": [
-			"Welcome to the Roundhouse, Mayor. Tables run on time here.",
+			"Welcome aboard, Mayor. Tables run on time here.",
 			"The mayor's car has arrived. Find a seat.",
 			"First passenger of the evening. Tickets, please.",
 			"All aboard, Mayor. The cage is to your left.",
@@ -233,7 +245,7 @@ const LINES: Dictionary = {
 			"Spillway took it all.",
 		],
 		&"debut": [
-			"Welcome to the Powerhouse, Mayor. Hard hats are optional.",
+			"Welcome to the crew, Mayor. Hard hats are optional.",
 			"New hand on the crew. Glad to have you.",
 			"The mayor's inspecting the floor. Look sharp.",
 			"First shift for the mayor. Pick a table.",
@@ -295,13 +307,41 @@ const LINES: Dictionary = {
 			"Static fire ends early. Stake lost.",
 		],
 		&"debut": [
-			"Welcome to Mission Control, Mayor. You're go for play.",
+			"Welcome to the console, Mayor. You're go for play.",
 			"New flight crew on the floor. Strap in.",
 			"The mayor's in the building. All consoles, look sharp.",
 			"First mission for the mayor. Pick a station.",
 		],
 	},
 }
+
+
+## venue -> the dealer's welcome to a mayor new to the tables; it names that
+## venue or its own floor.
+const WELCOMES: Dictionary = {
+	&"arcology_comstock": "Welcome to the Assay Office, Mayor. Everything gets weighed here.",
+	&"arcology_junction": "Welcome to the Roundhouse, Mayor. Tables run on time here.",
+	&"arcology_boulder": "Welcome to the Powerhouse, Mayor. Hard hats are optional.",
+	&"arcology_orbit": "Welcome to Mission Control, Mayor. You're go for play.",
+	&"arcology_fix": "Welcome to the Back Room, Mayor. Officially, you were never here.",
+	&"arcology_alibi": "Welcome to Six-Week Alibi, Mayor. Everyone here gets a fresh start.",
+	&"arcology_velvet": "Welcome to Velvet Wardrobe, Mayor. The Scarlet Salon is yours tonight.",
+	&"arcology_afterglow": "Welcome to The Afterglow, Mayor. The best view is from the tables.",
+	&"arcology_last": "Welcome to Last Resort, Mayor. The Last Bank is still open.",
+	&"arcology_dust": "Welcome to Dust Republic, Mayor. The Common Ground is everyone's.",
+	&"arcology_boddy": "Welcome to Boddy's, Mayor. Regulars sit wherever they like.",
+	&"arcology_woolier": "Welcome to Woolier Days, Mayor. There's always room at the Family Table.",
+	&"arcology_stockgrowers": "Welcome to Stockgrowers, Mayor. The Auction Hall is taking bids.",
+	&"arcology_fremont": "Welcome to Fremont Palace, Mayor. Mind the chandeliers; they're secondhand.",
+}
+
+
+## The dealer's first words to a mayor new to the tables: the venue's own
+## welcome, or one of its voice's debut lines when it has none.
+static func welcome(venue: StringName, voice: StringName, rng: CasinoRng = null) -> String:
+	if WELCOMES.has(venue):
+		return String(WELCOMES[venue])
+	return line(voice, &"debut", rng)
 
 
 ## Every line a voice has for an event kind; [] for unknown pairs.
@@ -346,13 +386,27 @@ static func no_credit(minimum: int, funds: int) -> String:
 	return "%s Tables here start at %s; the treasury has %s." % [NO_CREDIT, money(minimum), money(funds)]
 
 
-## The dealer's question before a round that stakes more than half of the
-## treasury; `commit_label` names the button that confirms (Deal, Spin...).
-## Without a keyboard (iPhone, iPad) the question names only the button.
-static func confirm_stake(stake: int, funds: int, commit_label: String, keyboard: bool = true) -> String:
-	if not keyboard:
-		return "Bet %s of the city's %s? Tap %s again to confirm." % [money(stake), money(funds), commit_label]
-	return "Bet %s of the city's %s? Press Enter or %s again to confirm." % [money(stake), money(funds), commit_label]
+## The dealer's question before more than half of the treasury goes at risk
+## in one round: `stake` is the round's whole stake and `funds` the treasury
+## the round began with. `raising` words it for a double or a split. The
+## table answers it with its own Confirm bet and Cancel buttons. With a
+## keyboard the question also names their keys; with a controller in use
+## (`gamepad`) it names the controller's way to answer instead. On a touch
+## screen the two buttons say it all.
+static func confirm_stake(stake: int, funds: int, keyboard: bool = true, raising: bool = false, gamepad: bool = false) -> String:
+	var question := ("Raise this hand to %s of the city's %s?" if raising else "Bet %s of the city's %s?") % [money(stake), money(funds)]
+	var answer := ""
+	if gamepad:
+		answer = " Choose %s or %s; the %s also cancels." % [CONFIRM_STAKE_LABEL, CANCEL_STAKE_LABEL, InputDevice.pad_label(&"back").to_lower()]
+	elif keyboard:
+		answer = " Y confirms, N cancels."
+	return "%s %s%s" % [question, RECALL_RULE, answer]
+
+
+## The table's word to a mayor who is down more than half of the treasury
+## held on entry and can no longer cover the smallest bet in the house.
+static func recall_stranded(minimum: int, funds: int) -> String:
+	return "The treasury's %s can't cover the %s minimum, so there is no winning it back here. Leave this casino and voters get a recall election." % [money(funds), money(minimum)]
 
 
 ## What became of a round played out while the app was in the background.
