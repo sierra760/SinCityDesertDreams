@@ -22,6 +22,8 @@ var _banker: Array = []
 var _winner := ""
 ## Video poker: the five cards and the paying hand.
 var _cards: Array = []
+## The poker card the D-pad or arrows are on.
+var _cursor := 0
 var _rank := ""
 
 
@@ -138,6 +140,38 @@ func _finish_event(event: Dictionary) -> void:
 			_rank = String(event.get("label", ""))
 			if int(event.get("returns", 0)) > 0:
 				_winners[&"hand"] = true
+
+
+func _holding() -> bool:
+	return game != null and game.kind == &"video_poker" and game.state == CasinoGame.PLAYING and not _cards.is_empty()
+
+
+## During a poker hand the table's focus chooses a card to hold.
+func wants_focus() -> bool:
+	return _holding() or super.wants_focus()
+
+
+func _focus_step(direction: Vector2) -> bool:
+	if not _holding():
+		return super._focus_step(direction)
+	var next := _cursor + int(direction.x)
+	if direction.x == 0.0 or next < 0 or next >= _cards.size():
+		return false
+	_cursor = next
+	return true
+
+
+func _focus_accept() -> bool:
+	if not _holding():
+		return super._focus_accept()
+	stage_action.emit(&"hold", {"index": clampi(_cursor, 0, _cards.size() - 1)})
+	return true
+
+
+func _focus_rect() -> Rect2:
+	if not _holding():
+		return super._focus_rect()
+	return _poker_card_rect(clampi(_cursor, 0, _cards.size() - 1))
 
 
 ## Hold a poker card when it is pressed during a hand.

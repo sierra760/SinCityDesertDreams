@@ -51,6 +51,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	InputDevice.last = InputDevice.Kind.KEYBOARD_MOUSE
 	overlay.free()
 	layout.free()
 	sim.free()
@@ -621,14 +622,32 @@ func test_staking_over_half_the_treasury_asks_first() -> void:
 	_key(KEY_ENTER)
 	check_eq(overlay.game.state, CasinoGame.BETTING, "the first Enter only asks")
 	check_eq(sim.city.funds, 8000, "nothing is debited before the answer")
-	check_eq(overlay.patter_label.text, CasinoLines.confirm_stake(8000, 8000, "Deal"))
 	check(overlay.patter_label.text.begins_with("Bet $8,000 of the city's $8,000?"), overlay.patter_label.text)
+	check(overlay.patter_label.text.contains("recall election"), "the question says what leaving that far down costs")
+	check(overlay.patter_label.text.ends_with("Y confirms, N cancels."), overlay.patter_label.text)
+	var confirm: Button = overlay.bet_bar.action_buttons.get(&"confirm_stake", null)
+	var cancel: Button = overlay.bet_bar.action_buttons.get(&"cancel_stake", null)
+	check(confirm != null and confirm.is_visible_in_tree() and cancel != null and cancel.is_visible_in_tree(), "the question has its own Confirm bet and Cancel")
+	check(not (overlay.bet_bar.action_buttons[&"deal"] as Button).is_visible_in_tree(), "Deal is put away while the question waits")
+	check(cancel != null and cancel.has_focus(), "focus waits on Cancel")
+	_key(KEY_ENTER)
+	check_eq(overlay.game.state, CasinoGame.BETTING, "a second Enter never confirms")
+	check_eq(sim.city.funds, 8000)
+	check((overlay.bet_bar.action_buttons[&"deal"] as Button).is_visible_in_tree(), "it answered Cancel, and Deal is back")
 	_key(KEY_BACKSPACE)
 	_key(KEY_5)
 	_key(KEY_ENTER)
 	check_eq(overlay.game.state, CasinoGame.BETTING, "changing the bets asks again")
 	overlay.perform_action(&"deal")
-	check_eq(overlay.game.state, CasinoGame.PLAYING, "a second press (here the Deal button) confirms")
+	check_eq(overlay.game.state, CasinoGame.BETTING, "pressing Deal again only repeats the question")
+	check_eq(sim.city.funds, 8000)
+	_key(KEY_Y)
+	check_eq(overlay.game.state, CasinoGame.BETTING, "a Y at once after the question is ignored")
+	_key(KEY_N)
+	check((overlay.bet_bar.action_buttons[&"deal"] as Button).is_visible_in_tree(), "N cancels")
+	overlay.perform_action(&"deal")
+	overlay.perform_action(&"confirm_stake")
+	check_eq(overlay.game.state, CasinoGame.PLAYING, "Confirm bet deals")
 	check_eq(sim.city.funds, 0)
 	overlay.perform_action(&"stand")
 	check_eq(sim.city.funds, 8000, "17 against 17 pushes")
@@ -650,7 +669,7 @@ func test_a_treasury_below_the_minimum_says_both_amounts() -> void:
 	overlay.press_chip(4)
 	check_eq(overlay.game.total_staked(), 350)
 	overlay.perform_action(&"deal")
-	overlay.perform_action(&"deal")
+	overlay.perform_action(&"confirm_stake")
 	overlay.perform_action(&"stand")
 	check_eq(sim.city.funds, 0, "fixture: 15 loses to 17")
 	overlay.perform_action(&"next")
@@ -684,3 +703,116 @@ func test_digit_chips_follow_the_key_position() -> void:
 	event.pressed = true
 	root.push_input(event)
 	check_eq(overlay.game.total_staked(), 100, "the first digit key bets the smallest chip")
+
+
+## The recall warning never promises a win that cannot happen: with too
+## little left for this casino's minimum bet it says so, and the table says
+## what leaving will bring.
+func test_recall_warning_tells_the_truth_when_no_bet_is_left() -> void:
+	var general := NoticeLines.render(&"recall_warning", {"entry_funds": 10000, "loss": 6000}, "Mirage", "Mayor", 1950)
+	check(not String(general["body"]).contains("You can still win it back"), "no unconditional promise: %s" % general["body"])
+	check(String(general["body"]).contains("Win enough back before you leave"), String(general["body"]))
+	var able := NoticeLines.render(&"recall_warning", {"entry_funds": 10000, "loss": 6000, "funds": 4000, "minimum": 100}, "Mirage", "Mayor", 1950)
+	check_eq(String(able["body"]), String(general["body"]), "a treasury that covers the minimum gets the same warning")
+	var stranded := NoticeLines.render(&"recall_warning", {"entry_funds": 10000, "loss": 9950, "funds": 50, "minimum": 100}, "Mirage", "Mayor", 1950)
+	check_eq(String(stranded["title"]), "Recall Warning")
+	check(String(stranded["body"]).contains("cannot cover this casino's minimum bet"), String(stranded["body"]))
+	check(String(stranded["body"]).contains("There is no winning it back here"), String(stranded["body"]))
+	check(not String(stranded["body"]).contains("Win enough back"), String(stranded["body"]))
+	# At the table: the whole treasury lost on one hand.
+	sim.city.funds = 10000
+	sim.casino_begin_visit(COMSTOCK)
+	overlay.open(sim, COMSTOCK, &"blackjack", CasinoRng.new(3))
+	overlay.game.rig([_card(10, 0), _card(9, 1), _card(5, 2), _card(8, 3)])
+	overlay.press_chip(4)
+	check_eq(overlay.game.total_staked(), 10000, "fixture: Max is the whole treasury")
+	overlay.perform_action(&"deal")
+	overlay.perform_action(&"confirm_stake")
+	overlay.perform_action(&"stand")
+	await _settle_frames()
+	check_eq(sim.city.funds, 0, "fixture: 15 loses to 17")
+	var told := overlay.patter_label.text
+	check(told.contains("can't cover the $100 minimum"), "the table says no bet is left: %s" % told)
+	check(told.contains("Leave this casino and voters get a recall election"), "and what leaving brings: %s" % told)
+	overlay.perform_action(&"next")
+	check_eq(overlay.patter_label.text, told, "Next round says the same")
+	overlay.force_close()
+	sim.casino_end_visit()
+	# A loss past half that still leaves a bet says nothing of the kind.
+	var other := make_simulation(flat_city(10000), 7)
+	other.set_speed(GameClock.Speed.PAUSED)
+	other.casino_begin_visit(COMSTOCK)
+	overlay.open(other, COMSTOCK, &"blackjack", CasinoRng.new(3))
+	overlay.game.rig([_card(10, 0), _card(9, 1), _card(5, 2), _card(8, 3)])
+	for chip in 6:
+		overlay.press_chip(3)
+	check_eq(overlay.game.total_staked(), 6000, "fixture: more than half, not all")
+	overlay.perform_action(&"deal")
+	overlay.perform_action(&"confirm_stake")
+	overlay.perform_action(&"stand")
+	await _settle_frames()
+	check_eq(other.city.funds, 4000)
+	check(not overlay.patter_label.text.contains("recall election"), "a treasury that can still bet is not told it cannot: %s" % overlay.patter_label.text)
+	overlay.force_close()
+	other.free()
+
+
+func _tooltip(id: StringName) -> String:
+	var found: Button = overlay.bet_bar.action_buttons.get(id, null)
+	return found.tooltip_text if found != null and found.is_visible_in_tree() else "(not shown)"
+
+
+## The question, the rules sheet and the tooltips name the controls of the
+## device used last: keys, a controller's buttons, or neither for touch.
+func test_table_hints_name_the_device_in_use() -> void:
+	var expected := {
+		InputDevice.Kind.KEYBOARD_MOUSE: [" Y confirms, N cancels.", "Cancel (N or Escape)", "Deal (Enter)", "Leave the table (Esc)", "$100 chip (1)"],
+		InputDevice.Kind.GAMEPAD: [" Choose Confirm bet or Cancel; the right button also cancels.", "Cancel (Right button)", "Deal", "Leave the table (Right button)", "$100 chip"],
+		InputDevice.Kind.TOUCH: [" voters get a recall election.", "Cancel", "Deal", "Leave the table", "$100 chip"],
+	}
+	for device: InputDevice.Kind in expected:
+		var want: Array = expected[device]
+		var label := String(InputDevice.Kind.find_key(device))
+		InputDevice.last = device
+		sim.city.funds = 8000
+		overlay.open(sim, COMSTOCK, &"blackjack", CasinoRng.new(3))
+		await _settle_frames()
+		var rules := overlay.rules_label.text
+		check_eq(rules.contains("Keys:"), device == InputDevice.Kind.KEYBOARD_MOUSE, "%s: the rules name keys only for a keyboard" % label)
+		check_eq(rules.contains("Controller:"), device == InputDevice.Kind.GAMEPAD, "%s: and the controller only for a controller" % label)
+		check_eq(_tooltip(&"deal"), String(want[2]), "%s: Deal's tooltip" % label)
+		check_eq(overlay.chrome.leave_button.tooltip_text, String(want[3]), "%s: Leave's tooltip" % label)
+		check_eq(overlay.bet_bar.chip_buttons[0].tooltip_text, String(want[4]), "%s: a chip's tooltip" % label)
+		overlay.press_chip(4)
+		overlay.perform_action(&"deal")
+		check(overlay.awaiting_confirmation(), "%s: fixture: the whole treasury asks first" % label)
+		check(overlay.patter_label.text.ends_with(String(want[0])), "%s: the question ends: %s" % [label, overlay.patter_label.text])
+		check_eq(overlay.patter_label.text.contains("Y confirms"), device == InputDevice.Kind.KEYBOARD_MOUSE, "%s: Y and N are named only for a keyboard" % label)
+		check_eq(_tooltip(&"cancel_stake"), String(want[1]), "%s: Cancel's tooltip" % label)
+		overlay.perform_action(&"cancel_stake")
+		overlay.force_close()
+		await _settle_frames()
+
+
+## A player who puts the controller down and takes the mouse sees the
+## hints change while the table is open.
+func test_table_hints_follow_a_change_of_device() -> void:
+	InputDevice.last = InputDevice.Kind.GAMEPAD
+	overlay.open(sim, COMSTOCK, &"blackjack", CasinoRng.new(3))
+	await _settle_frames()
+	overlay.chrome.rules_button.button_pressed = true
+	check(overlay.rules_label.text.contains("Controller:") and not overlay.rules_label.text.contains("Keys:"), "fixture: the sheet opens for the controller")
+	check_eq(overlay.chrome.leave_button.tooltip_text, "Leave the table (Right button)")
+	InputDevice.last = InputDevice.Kind.KEYBOARD_MOUSE
+	root.push_input(InputEventMouseMotion.new())
+	check(overlay.rules_label.text.contains("Keys:") and not overlay.rules_label.text.contains("Controller:"), "the open sheet is written again for the keyboard")
+	check_eq(overlay.chrome.leave_button.tooltip_text, "Leave the table (Esc)")
+	overlay.chrome.rules_button.button_pressed = false
+	check_eq(_tooltip(&"deal"), "Deal (Enter)", "and the tooltips with it")
+	# Keys the table uses itself count as the keyboard, even after a controller.
+	InputDevice.last = InputDevice.Kind.GAMEPAD
+	root.push_input(InputEventMouseMotion.new())
+	check_eq(_tooltip(&"deal"), "Deal", "fixture: back on the controller")
+	_key(KEY_1)
+	check_eq(_tooltip(&"deal"), "Deal (Enter)", "a key pressed at the table brings the key names back")
+	overlay.force_close()

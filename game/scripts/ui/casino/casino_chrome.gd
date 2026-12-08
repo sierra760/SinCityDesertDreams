@@ -4,7 +4,8 @@
 
 ## The table header: the resort's name in its sign lettering, the casino
 ## floor and the game, the live treasury with this sitting's net, the rules
-## sheet toggle and Leave table. Narrow layouts move the money and the two
+## sheet toggle and Leave table, and under them the line saying the chips
+## are play money. Narrow layouts move the money and the two
 ## buttons to a second row so the name keeps the full width; the name and
 ## the floor line wrap rather than cut off.
 class_name CasinoChrome
@@ -15,11 +16,13 @@ signal rules_toggled(shown: bool)
 
 var resort_label: Label
 var place_label: Label
+var play_money_label: Label
 var treasury_label: Label
 var net_label: Label
 var rules_button: Button
 var leave_button: Button
 
+var _column: VBoxContainer
 var _top: HBoxContainer
 var _money: VBoxContainer
 var _bottom: HBoxContainer
@@ -38,6 +41,7 @@ func _init() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 2)
 	add_child(column)
+	_column = column
 	_top = HBoxContainer.new()
 	_top.add_theme_constant_override("separation", 10)
 	column.add_child(_top)
@@ -78,6 +82,11 @@ func _init() -> void:
 	_bottom.add_theme_constant_override("separation", 10)
 	_bottom.visible = false
 	column.add_child(_bottom)
+	# The header's last line says what the chips are, at every table.
+	play_money_label = UIFactory.make_label(CasinoLines.PLAY_MONEY, UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
+	play_money_label.name = "PlayMoney"
+	play_money_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(play_money_label)
 
 
 ## Resort name, floor and game, with the resort's lettering and accent rule.
@@ -121,9 +130,11 @@ func set_treasury(funds: int, session_net: int, in_play: int) -> void:
 		net_label.add_theme_color_override("font_color", UITheme.MONEY_POSITIVE if session_net > 0 else (UITheme.MONEY_NEGATIVE if session_net < 0 else UITheme.MONEY_NEUTRAL))
 
 
-func set_leave_enabled(enabled: bool, reason: String = "") -> void:
+## `shortcut` is the key or controller button that also leaves, named in
+## the tooltip; none for touch.
+func set_leave_enabled(enabled: bool, reason: String = "", shortcut: String = "Esc") -> void:
 	leave_button.disabled = not enabled
-	leave_button.tooltip_text = "Leave the table (Esc)" if enabled else reason
+	leave_button.tooltip_text = ("Leave the table" if shortcut.is_empty() else "Leave the table (%s)" % shortcut) if enabled else reason
 
 
 ## Narrow headers put the money and the buttons on their own row; short
@@ -135,6 +146,8 @@ func apply_layout(narrow: bool, short: bool = false, phone: bool = false) -> voi
 	_fit_resort_name.call_deferred()
 	place_label.add_theme_font_size_override("font_size",12 if phone else UITheme.FONT_SMALL)
 	place_label.text = _phone_game_name if phone else _place_full
+	play_money_label.add_theme_font_size_override("font_size",11 if phone else UITheme.FONT_SMALL)
+	_column.add_theme_constant_override("separation",0 if phone else 2)
 	_money.visible = not phone
 	leave_button.text = "Leave" if phone else CasinoLines.LEAVE_TABLE
 	_top.add_theme_constant_override("separation",6 if phone else 10)

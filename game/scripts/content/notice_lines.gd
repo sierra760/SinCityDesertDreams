@@ -11,11 +11,18 @@
 class_name NoticeLines
 extends RefCounted
 
+## The recall warning when what is left cannot cover the casino's minimum
+## bet, so nothing can be won back.
+const RECALL_WARNING_STRANDED: Dictionary = {
+	"title": "Recall Warning",
+	"body": "You have lost more than 50% of the treasury you walked in with, and what is left cannot cover this casino's minimum bet. There is no winning it back here: when you leave, voters will call a recall election.",
+}
+
 ## kind -> {title, body}
 const NOTICES: Dictionary = {
 	&"recall_warning": {
 		"title": "Recall Warning",
-		"body": "You have lost more than 50% of the treasury you had when you entered. If you leave this casino with less than half of that money, citizens will demand a recall election. You can still win it back before leaving.",
+		"body": "You have lost more than 50% of the treasury you walked in with. Leave this casino that far down and voters will call a recall election. Win enough back before you leave and they will not.",
 	},
 	&"disaster": {
 		"title": "Emergency: {kind}",
@@ -179,6 +186,8 @@ static func render(kind: StringName, payload: Dictionary, city_name: String, may
 		lines = REWARDS.get(key, {"title": "A Gift for {city}", "body": "The council offers {city} a new landmark at no charge. Choose its site when you are ready."})
 	elif NOTICES.has(kind):
 		lines = NOTICES[kind]
+		if kind == &"recall_warning" and payload.has("minimum") and int(payload.get("funds", 0)) < int(payload["minimum"]):
+			lines = RECALL_WARNING_STRANDED
 	elif PROMPTS.has(kind):
 		lines = PROMPTS[kind]
 	else:

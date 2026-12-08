@@ -101,6 +101,12 @@ func button(id: StringName) -> Button:
 	return overlay.bet_bar.action_buttons.get(id, null)
 
 
+## True while action `id` has a button on screen.
+func shown(id: StringName) -> bool:
+	var found := button(id)
+	return found != null and found.is_visible_in_tree()
+
+
 func center_of(id: StringName) -> Vector2:
 	var found := button(id)
 	return found.get_global_rect().get_center() if found != null and found.is_visible_in_tree() else Vector2(-1, -1)
@@ -311,3 +317,171 @@ func test_enter_during_an_animation_only_finishes_it() -> void:
 	check(not bool(((overlay.game.view_state()["hands"] as Array)[0] as Dictionary)["done"]), "Enter does not also stand")
 	CasinoTableOverlay.animation_scale = 0.0
 	overlay.resolve_round_now()
+
+
+## The large-stake question is answered with its own Confirm bet and Cancel:
+## however fast and however often the place Deal was at is pressed, the
+## whole treasury is never dealt.
+func test_rapid_presses_never_confirm_a_large_stake() -> void:
+	for config: Array in DISPLAYS:
+		await display(config)
+		var label := String(config[0])
+		var touch := bool(config[2])
+		sim.city.funds = 8000
+		overlay.open(sim, COMSTOCK, &"blackjack", CasinoRng.new(5))
+		overlay.press_chip(4)
+		overlay.game.rig([_card(10, 0), _card(9, 1), _card(7, 2), _card(8, 3)])
+		await frames()
+		check_eq(overlay.game.total_staked(), 8000, "%s: fixture: Max is the whole treasury" % label)
+		var at := center_of(&"deal")
+		check(at.x >= 0.0, "%s: Deal is on screen" % label)
+		for count in 9:
+			press(at, touch)
+			await frames(2)
+			check_eq(overlay.game.state, CasinoGame.BETTING, "%s: press %d in place deals nothing" % [label, count + 1])
+			check_eq(sim.city.funds, 8000, "%s: press %d in place debits nothing" % [label, count + 1])
+		if not shown(&"confirm_stake"):
+			await deliberate_press(&"deal", touch, label)
+		var bounds := layout.logical_rect().grow(0.5)
+		for id: StringName in [&"confirm_stake", &"cancel_stake"]:
+			check(shown(id), "%s: %s is offered" % [label, id])
+			if not shown(id):
+				continue
+			var answer := button(id)
+			check(bounds.encloses(answer.get_global_rect()), "%s: %s is inside the display" % [label, id])
+			check_ge(answer.size.x, 44.0, "%s: %s is wide enough to tap" % [label, id])
+			check_ge(answer.size.y, 44.0, "%s: %s is tall enough to tap" % [label, id])
+		check(not shown(&"deal"), "%s: Deal is put away while the question waits" % label)
+		if shown(&"cancel_stake"):
+			await deliberate_press(&"cancel_stake", touch, label)
+		check(shown(&"deal") and not shown(&"confirm_stake"), "%s: Cancel brings Deal back" % label)
+		check_eq(overlay.game.total_staked(), 8000, "%s: with the bets as they were" % label)
+		check_eq(sim.city.funds, 8000, "%s: and nothing debited" % label)
+		if shown(&"deal"):
+			await deliberate_press(&"deal", touch, label)
+		if shown(&"confirm_stake"):
+			await deliberate_press(&"confirm_stake", touch, label)
+		check_eq(overlay.game.state, CasinoGame.PLAYING, "%s: Confirm bet, pressed on purpose, deals" % label)
+		check_eq(sim.city.funds, 0, "%s: and the stake is debited once" % label)
+		overlay.resolve_round_now()
+		await frames(2)
+
+
+## Sit down with the whole treasury on the table and press Deal, so the
+## large-stake question is waiting. False when the fixture did not get there.
+func ask_about_the_treasury(config: Array) -> bool:
+	await display(config)
+	sim.city.funds = 8000
+	overlay.open(sim, COMSTOCK, &"blackjack", CasinoRng.new(5))
+	overlay.press_chip(4)
+	overlay.game.rig([_card(10, 0), _card(9, 1), _card(7, 2), _card(8, 3)])
+	await frames()
+	await deliberate_press(&"deal", bool(config[2]), String(config[0]))
+	check(shown(&"confirm_stake") and overlay.game.state == CasinoGame.BETTING, "%s: fixture: Deal asks about the whole treasury" % config[0])
+	return shown(&"confirm_stake")
+
+
+## Confirm bet takes the first press that arrives once the question has
+## waited out the guard. Presses before that are ignored, and they do not
+## make the wait any longer.
+func test_confirm_bet_pressed_over_and_over_gets_through() -> void:
+	for config: Array in DISPLAYS:
+		var label := String(config[0])
+		if not await ask_about_the_treasury(config):
+			continue
+		var at := center_of(&"confirm_stake")
+		var dealt_on := 0
+		for count in 6:
+			press(at, bool(config[2]))
+			await frames(2)
+			if overlay.game.state == CasinoGame.PLAYING:
+				dealt_on = count + 1
+				break
+			check_eq(sim.city.funds, 8000, "%s: press %d on Confirm bet, %d ms after the question, debits nothing" % [label, count + 1, (count + 1) * DOUBLE_PRESS_MS])
+		check_eq(dealt_on, 3, "%s: the first press %d ms after the question deals" % [label, CasinoTableOverlay.PRESS_GUARD_MS])
+		check_eq(sim.city.funds, 0, "%s: and the stake is debited once" % label)
+		overlay.resolve_round_now()
+		await frames(2)
+
+
+## Until Confirm bet will take a press it is drawn unavailable; Cancel
+## answers from the start.
+func test_confirm_bet_is_drawn_ready_when_it_will_answer() -> void:
+	for config: Array in [DISPLAYS[0], DISPLAYS[3]]:
+		var label := String(config[0])
+		if not await ask_about_the_treasury(config):
+			continue
+		check(button(&"confirm_stake").disabled, "%s: Confirm bet is drawn unavailable as the question appears" % label)
+		check(not button(&"cancel_stake").disabled, "%s: Cancel is ready at once" % label)
+		now_ms += CasinoTableOverlay.PRESS_GUARD_MS - 1
+		await frames(2)
+		check(button(&"confirm_stake").disabled, "%s: and stays so for the whole wait" % label)
+		now_ms += 1
+		await frames(2)
+		check(not button(&"confirm_stake").disabled, "%s: then it is drawn ready, with nothing pressed" % label)
+		await deliberate_press(&"cancel_stake", bool(config[2]), label)
+		check(shown(&"deal"), "%s: Cancel still answers no" % label)
+
+
+## The Y key follows the same rule as Confirm bet, and asking the same
+## question again does not start the wait over.
+func test_y_pressed_over_and_over_gets_through() -> void:
+	if not await ask_about_the_treasury(DISPLAYS[0]):
+		return
+	var key := InputEventKey.new()
+	key.keycode = KEY_Y
+	key.pressed = true
+	for count in 2:
+		now_ms += DOUBLE_PRESS_MS
+		check(overlay.handle_key(key), "Y is used")
+		check_eq(overlay.game.state, CasinoGame.BETTING, "Y %d ms after the question is ignored" % ((count + 1) * DOUBLE_PRESS_MS))
+	overlay.perform_action(&"deal")
+	check(overlay.awaiting_confirmation(), "Deal asked again only repeats the question")
+	now_ms += DOUBLE_PRESS_MS
+	overlay.handle_key(key)
+	check_eq(overlay.game.state, CasinoGame.PLAYING, "the first Y after the wait deals")
+	check_eq(sim.city.funds, 0)
+	overlay.resolve_round_now()
+
+
+## A double or a split that takes the round past half of the treasury asks
+## the same question before a dollar more is debited.
+func test_double_and_split_past_half_the_treasury_ask_first() -> void:
+	await display(DISPLAYS[0])
+	for spec: Array in [
+			[&"double", [_card(5, 0), _card(9, 1), _card(6, 2), _card(8, 3), _card(10, 0)]],
+			[&"split", [_card(8, 0), _card(9, 1), _card(8, 2), _card(10, 3), _card(3, 0), _card(2, 1), _card(10, 0)]]]:
+		var raise: StringName = spec[0]
+		sim.city.funds = 300
+		overlay.open(sim, COMSTOCK, &"blackjack", CasinoRng.new(5))
+		overlay.press_chip(0)
+		overlay.game.rig(spec[1])
+		overlay.perform_action(&"deal")
+		await frames(2)
+		check_eq(overlay.game.state, CasinoGame.PLAYING, "%s fixture: a third of the treasury deals at once" % raise)
+		check_eq(sim.city.funds, 200)
+		var asked := overlay.perform_action(raise)
+		await frames(2)
+		check(bool(asked.get("confirm", false)), "%s to $200 of a $300 treasury asks first" % raise)
+		check_eq(sim.city.funds, 200, "%s: nothing more is debited before the answer" % raise)
+		check_eq(overlay.committed(), 100)
+		check_eq((overlay.game.view_state()["hands"] as Array).size(), 1, "%s: the hand is untouched" % raise)
+		check(overlay.patter_label.text.begins_with("Raise this hand to $200 of the city's $300?"), overlay.patter_label.text)
+		check(shown(&"confirm_stake") and shown(&"cancel_stake"), "%s: the question has its own two answers" % raise)
+		check(not shown(&"hit") and not shown(&"stand"), "%s: the hand's buttons are put away meanwhile" % raise)
+		overlay.perform_action(&"cancel_stake")
+		await frames(2)
+		check(shown(&"hit") and shown(&"stand"), "%s: Cancel brings the hand's buttons back" % raise)
+		check_eq(sim.city.funds, 200)
+		overlay.perform_action(raise)
+		overlay.perform_action(&"confirm_stake")
+		await frames(2)
+		if overlay.game.state == CasinoGame.SETTLED:
+			# The double drew its one card and the hand was settled.
+			check_eq(int(overlay.game.outcome()["staked"]), 200, "%s: Confirm bet raises the hand" % raise)
+			check_eq(sim.city.funds, 500, "%s: and the doubled 21 is paid once" % raise)
+		else:
+			check_eq(overlay.committed(), 200, "%s: Confirm bet raises the hand" % raise)
+			check_eq(sim.city.funds, 100, "%s: and debits the raise once" % raise)
+		overlay.resolve_round_now()
+		await frames(2)

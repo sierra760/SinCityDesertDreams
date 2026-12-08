@@ -639,3 +639,55 @@ func test_trajectory_draws_failures_and_long_flights() -> void:
 	# One launch in 33 fails outright, and draws whose curve value is below 1.01
 	# also burn out at 1.00x: about 7% in all.
 	check_between(failures, 20, 75, "launches that end on the pad")
+
+
+## The choice a signature game offers first (the highlighted button, the one
+## Enter and a controller's first press take) is a real bet: played through,
+## it can come out ahead of the stake.
+func test_signature_games_offer_a_choice_that_can_win() -> void:
+	for kind: StringName in [&"vault_circuit", &"alibi_route", &"velvet_encore", &"afterglow_forecast", &"last_bank", &"dust_pool"]:
+		var best := 0
+		var first: StringName = &""
+		for seed_value in 300:
+			var game := start(kind, seed_value + 1)
+			game.place_bet(StringName(game.spots()[0]["id"]), 1000)
+			game.act(game.commit_action())
+			for step in 12:
+				if game.state != CasinoGame.PLAYING:
+					break
+				var offered: StringName = &""
+				for action: Dictionary in game.actions():
+					if bool(action["primary"]) and bool(action["enabled"]):
+						offered = action["id"]
+				check(offered != &"", "%s offers a choice at step %d" % [kind, step])
+				if offered == &"":
+					break
+				if step == 0:
+					first = offered
+				game.act(offered)
+			check_eq(game.state, CasinoGame.SETTLED, "%s: the offered choices play the round out" % kind)
+			best = maxi(best, int(game.outcome().get("returned", 0)))
+		check_gt(best, 1000, "%s: offered choices from %s on can return more than the $1,000 stake" % [kind, first])
+
+
+## What is offered by default changes nothing about what a choice pays or
+## what a round left in the background does.
+func test_signature_game_defaults_leave_the_safe_finish_alone() -> void:
+	var route := start(&"alibi_route")
+	route.place_bet(StringName(route.spots()[0]["id"]), 1000)
+	route.act(route.commit_action())
+	check_eq(route.background_action(), &"direct", "a round left behind still takes the surest route")
+	check(enabled(route, &"direct") and enabled(route, &"night") and enabled(route, &"express"), "every route stays on offer")
+	var encore := start(&"velvet_encore")
+	encore.place_bet(StringName(encore.spots()[0]["id"]), 1000)
+	encore.act(encore.commit_action())
+	check_eq(encore.background_action(), &"bow", "a round left behind still bows")
+	check(enabled(encore, &"bow"), "bowing at once stays on offer")
+	encore.rig([0])
+	encore.act(&"spotlight")
+	check_eq(int(encore.view_state()["bank"]), 1248, "fixture: Spotlight beat the crowd's Rose")
+	var offered: StringName = &""
+	for action: Dictionary in encore.actions():
+		if bool(action["primary"]):
+			offered = action["id"]
+	check_eq(offered, &"bow", "with the bank ahead of the stake, bowing is offered")

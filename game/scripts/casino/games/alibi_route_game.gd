@@ -28,9 +28,11 @@ func _on_round_start() -> void:
 func background_action() -> StringName:
 	return &"direct" if _route == &"" else &"bare"
 
+## Night is the offered route: Direct pays the stake back at best, so the
+## highlighted choice is one that can come out ahead.
 func _playing_actions() -> Array[Dictionary]:
 	if _route == &"":
-		return [_action(&"direct", "Direct", true, true), _action(&"night", "Night", true, false), _action(&"express", "Express", true, false)]
+		return [_action(&"direct", "Direct", true, false), _action(&"night", "Night", true, true), _action(&"express", "Express", true, false)]
 	return [_action(&"bare", "Bare", true, true), _action(&"covered", "Covered", true, false)]
 
 func _act(action: StringName, _payload: Dictionary) -> Dictionary:
