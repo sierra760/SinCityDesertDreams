@@ -87,7 +87,7 @@ func test_speed_status_demand_text_and_compact_layout() -> void:
 	for speed: int in GameClock.Speed.values():
 		bar.set_speed(speed)
 		check_eq(bar.speed_label.text,GameClock.SPEED_NAMES[speed],"current menu speed remains visible")
-	check_eq(bar.find_children("*","Button",true,false), [bar.emergency_button], "footer retains emergency navigation without duplicate speed buttons")
+	check_eq(bar.find_children("*","Button",true,false), [bar.speed_label, bar.emergency_button], "footer retains one pause control and emergency navigation without a row of speed buttons")
 	check(bar.demand_meter.tooltip_text.contains("100") and bar.demand_meter.tooltip_text.contains("-50"),"demand has readable numeric meaning")
 	check_ne(bar.demand_meter.mouse_filter,Control.MOUSE_FILTER_IGNORE,"demand explanation can be hovered")
 	await _settle()

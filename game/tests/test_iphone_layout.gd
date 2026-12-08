@@ -53,8 +53,8 @@ func test_phone_status_details_preserve_metrics_and_keyboard_roundtrip() -> void
 	await phone(Vector2i(375,667),Rect2i(0,20,375,647))
 	host.status_bar.set_details_open(true)
 	await HostFixture.settle(self, 6)
-	for label: Label in [host.status_bar.funds_label,host.status_bar.date_label,host.status_bar.population_label,host.status_bar.tool_label,host.status_bar.speed_label]:
-		check(label.is_visible_in_tree(),"expanded detail retains "+label.text)
+	for label: Control in [host.status_bar.funds_label,host.status_bar.date_label,host.status_bar.population_label,host.status_bar.tool_label,host.status_bar.speed_label]:
+		check(label.is_visible_in_tree(),"expanded detail retains "+str(label.get("text")))
 	host.status_bar.set_details_open(false)
 	await phone(Vector2i(375,667),Rect2i(0,20,375,647),260)
 	check(host.display_layout.logical_rect().grow(.1).encloses(host.status_bar.get_global_rect()))

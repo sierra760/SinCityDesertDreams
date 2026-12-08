@@ -62,7 +62,7 @@ func test_large_status_and_refusal_text() -> void:
 	for width in [1280,1000,640]:
 		bar.apply_layout(width)
 		check(bar.speed_label.get_parent() == bar._metrics_row,"speed shares the city metrics row")
-		check_eq(bar.find_children("*","Button",true,false), [bar.emergency_button], "emergency navigation is the only footer action; speed stays in its menu")
+		check_eq(bar.find_children("*","Button",true,false), [bar.speed_label, bar.emergency_button], "the speed readout that pauses and emergency navigation are the only footer actions; speed choices stay in the menu")
 	bar.free()
 func test_fit_three_logical_sizes() -> void:
 	for size in [Vector2(1280,800),Vector2(1000,640),Vector2(640,400)]:

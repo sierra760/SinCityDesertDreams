@@ -14,6 +14,11 @@ var _clicking := false
 var _sent_press := false
 var _pointer_revision := 0
 var _canceled_click_device := -1
+## Triggers held past their press point, as [device, axis] pairs, so one
+## squeeze changes the speed once.
+var _triggers_held: Dictionary = {}
+const TRIGGER_PRESS := 0.5
+const TRIGGER_RELEASE := 0.3
 
 
 func _ready() -> void:
@@ -47,10 +52,18 @@ func _explore_owns_pad() -> bool:
 	return host.is_exploring() and not host.exploration.is_suspended() and not host.is_explore_input_blocked()
 
 
+## The left stick, bumpers and rotate button keep working the Build camera
+## while a tool, footer or menu button has focus: the D-pad moves that focus.
+## A window, dialog, menu or text field takes them instead.
 func _can_pan() -> bool:
+	if not _build_owns_pad() or host.window_manager.front() != null: return false
+	var focus := get_viewport().gui_get_focus_owner()
+	return focus == null or host._is_city_chrome(focus)
+
+
+func _build_owns_pad() -> bool:
 	return host.in_game and not host.is_exploring() and not host.is_touch_camera_input_blocked() \
-		and host.city_view_3d.active and host.city_view_3d.aerial_controls_enabled \
-		and host.window_manager.front() == null and get_viewport().gui_get_focus_owner() == null
+		and host.city_view_3d.active and host.city_view_3d.aerial_controls_enabled
 
 
 func handle_event(event: InputEvent) -> bool:
@@ -59,6 +72,9 @@ func handle_event(event: InputEvent) -> bool:
 		reset()
 		return false
 	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion): return false
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] \
+			and event.axis_value < TRIGGER_RELEASE:
+		_triggers_held.erase([event.device, event.axis])
 	if not _available() or is_instance_valid(host._bankline): return false
 	# A PopupMenu has its own viewport and uses Godot's native focus actions.
 	if host.display_layout.has_popup():
@@ -78,8 +94,21 @@ func handle_event(event: InputEvent) -> bool:
 				return true
 			JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y:
 				if _can_pan(): return _pad.motion(event)
+			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
+				return _handle_trigger(event)
 		return false
 	return _handle_button(event)
+
+
+## In Build the left trigger slows the city one step and the right trigger
+## speeds it up one step.
+func _handle_trigger(event: InputEventJoypadMotion) -> bool:
+	var key := [event.device, event.axis]
+	if event.axis_value < TRIGGER_PRESS or _triggers_held.has(key): return false
+	_triggers_held[key] = true
+	if not _build_owns_pad(): return false
+	host.step_speed(1 if event.axis == JOY_AXIS_TRIGGER_RIGHT else -1)
+	return true
 
 
 func _handle_button(event: InputEventJoypadButton) -> bool:
@@ -93,9 +122,24 @@ func _handle_button(event: InputEventJoypadButton) -> bool:
 				if event.device == _pad.device: reset()
 			else:
 				if host.is_exploring(): host.exploration.note_gamepad_input(event.device)
-				# Run the same close, cancel or pause path as Escape, including
-				# a focused text field, key capture and modal-specific handling.
-				_send_escape()
+				if _typing_street_name():
+					# Escape leaves that field to its typing, and a controller has
+					# no other way out of it: stop the edit, as the system Back does.
+					host.escape(true)
+				else:
+					# Run the same close, cancel or pause path as Escape, including
+					# a focused text field, key capture and modal-specific handling.
+					_send_escape()
+		return true
+	if button == JOY_BUTTON_START:
+		# Start pauses the city or resumes it at its last speed.
+		if event.pressed and host.in_game: host.toggle_pause()
+		return host.in_game
+	if button == JOY_BUTTON_BACK and host.is_exploring():
+		# Select opens and closes the Explore map, as its key does.
+		if event.pressed and not _clicking and not host.is_input_blocked() and host.window_manager.front() == null:
+			host.exploration.note_gamepad_input(event.device)
+			host.exploration.toggle_navigation()
 		return true
 	if _explore_owns_pad(): return false
 	if button in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
@@ -164,7 +208,16 @@ func reset() -> void:
 	hide()
 
 
+func _typing_street_name() -> bool:
+	return host.in_game and host.street_names != null and host.street_names.is_active() \
+		and host.street_names.panel.name_edit.has_focus() and not host.is_input_blocked() \
+		and host.window_manager.front() == null
+
+
 func _connection_changed(device: int, connected: bool) -> void:
+	if not connected:
+		for key: Array in _triggers_held.keys():
+			if key[0] == device: _triggers_held.erase(key)
 	if not connected and device == _pad.device: reset()
 
 

@@ -8,6 +8,8 @@ class_name StatusBar
 extends PanelContainer
 
 signal emergency_requested
+## The player pressed the pause control: pause the city or resume it.
+signal pause_requested
 
 const BAR_HEIGHT := 48
 const DEMAND_LIMIT := 999
@@ -34,7 +36,12 @@ var _tool_reservation := 220.0
 var _tool_name := "None"
 var _full_date := "—"
 var _demand_caption: Label
-var speed_label: Label
+## The speed readout is also the pause control: a press pauses or resumes.
+var speed_label: SpeedButton
+## A phone keeps its own small pause control on the footer's face.
+var _phone_pause: SpeedButton
+## True while the last input came from a controller.
+var _pad_hints := false
 var controls := ControlBindings.new()
 var alert_label: Label
 var message_label: Label
@@ -211,6 +218,57 @@ class DemandMeter:
 			draw_rect(rect, colors[i])
 
 
+## The speed readout and pause control. Pause bars sit beside the speed's
+## name, and the button stays pressed in while the city is paused. A row of
+## the footer is shorter than a finger, so a touch just above or below the
+## face still lands on it, without reaching past the footer onto the map.
+class SpeedButton:
+	extends Button
+	const TOUCH_TARGET := 44.0
+	const BARS := 16.0
+	var footer: Control
+
+	func _init(caption := true) -> void:
+		theme = UITheme.control_theme()
+		toggle_mode = true
+		custom_minimum_size = Vector2(TOUCH_TARGET,0.0 if caption else TOUCH_TARGET)
+		for state: String in ["normal","hover","pressed","hover_pressed"]:
+			var style := theme.get_stylebox(state,"Button").duplicate() as StyleBoxFlat
+			style.content_margin_top = 1.0
+			style.content_margin_bottom = 1.0
+			if caption: style.content_margin_left += BARS
+			add_theme_stylebox_override(state,style)
+		# Before founding there is no clock to pause: plain text, no button.
+		var plain := StyleBoxEmpty.new()
+		plain.set_content_margin_all(1.0)
+		add_theme_stylebox_override("disabled",plain)
+		add_theme_color_override("font_disabled_color",UITheme.TEXT_PRIMARY)
+
+	func set_available(on: bool) -> void:
+		disabled = not on
+		focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if on else Control.CURSOR_ARROW
+		queue_redraw()
+
+	func _has_point(point: Vector2) -> bool:
+		var target := Rect2(Vector2.ZERO,size)
+		var extra := TOUCH_TARGET - size.y
+		if extra > 0.0:
+			target = target.grow_individual(0.0,extra * 0.5,0.0,extra * 0.5)
+			if is_instance_valid(footer):
+				var bounds := get_global_transform().affine_inverse() * footer.get_global_rect()
+				target.position.y = clampf(target.position.y,bounds.position.y,maxf(bounds.position.y,bounds.end.y - target.size.y))
+		return target.has_point(point)
+
+	func _draw() -> void:
+		if disabled: return
+		var color := get_theme_color("font_pressed_color" if button_pressed else "font_color")
+		var height := minf(12.0,size.y - 8.0)
+		var left := (size.x - 10.0) * 0.5 if text.is_empty() else get_theme_stylebox("normal").content_margin_left - BARS + 2.0
+		for bar in 2:
+			draw_rect(Rect2(left + bar * 6.0,(size.y - height) * 0.5,4.0,height),color)
+
+
 func _init() -> void:
 	name = "StatusBar"
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -276,7 +334,12 @@ func _build() -> void:
 	_metrics_row.add_child(_demand_caption)
 	demand_meter = DemandMeter.new()
 	_metrics_row.add_child(demand_meter)
-	speed_label = _cell(_metrics_row,"Paused",0)
+	speed_label = SpeedButton.new()
+	speed_label.footer = self
+	speed_label.name = "SpeedControl"
+	speed_label.text = "Paused"
+	speed_label.pressed.connect(_on_pause_pressed)
+	_metrics_row.add_child(speed_label)
 	emergency_button = UIFactory.make_button("Go to emergency")
 	emergency_button.name = "GoToEmergency"
 	emergency_button.custom_minimum_size.y = 44
@@ -433,7 +496,9 @@ func _counts_width() -> float:
 
 func _details_width() -> float:
 	if _details_button == null: return 0.0
-	return _details_button.get_combined_minimum_size().x + float(_phone_face.get_theme_constant("separation"))
+	var separation := float(_phone_face.get_theme_constant("separation"))
+	var pause_width := _phone_pause.get_combined_minimum_size().x + separation if _phone_pause != null and _phone_pause.visible else 0.0
+	return _details_button.get_combined_minimum_size().x + separation + pause_width
 
 
 ## Natural one-line width of a label's current text, including its style.
@@ -491,12 +556,47 @@ func set_key_hints(on: bool) -> void:
 	_sync_speed_hint()
 
 
+## Hints name a controller's buttons while one is the device in use.
+func set_gamepad_hints(on: bool) -> void:
+	_pad_hints = on
+	_sync_speed_hint()
+
+
+## Bring the pause control up to date: its paused look, whether it can be
+## pressed yet, the phone's copy on the footer face, and how it explains
+## itself on the device in use.
 func _sync_speed_hint() -> void:
 	if speed_label == null: return
+	var paused := not _editing and speed_label.text == String(GameClock.SPEED_NAMES[GameClock.Speed.PAUSED])
+	speed_label.set_available(not _editing)
+	speed_label.set_pressed_no_signal(paused)
+	if _phone and _phone_pause == null and _details_button != null:
+		_phone_pause = SpeedButton.new(false)
+		_phone_pause.name = "PhonePause"
+		_phone_pause.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_phone_pause.pressed.connect(_on_pause_pressed)
+		_phone_face.add_child(_phone_pause)
+		_phone_face.move_child(_phone_pause,_details_button.get_index())
 	if _editing: speed_label.tooltip_text = "Found City to start the simulation clock."
-	elif _phone: speed_label.tooltip_text = "Simulation speed. Change it from Menu → Speed."
-	elif not key_hints: speed_label.tooltip_text = "Simulation speed. Change it from the Speed menu."
-	else: speed_label.tooltip_text = "Simulation speed. Change it from the Speed menu; %s pauses or resumes." % controls.caption(&"pause")
+	elif _pad_hints: speed_label.tooltip_text = "Simulation speed. %s pauses or resumes; the left and right triggers change the speed." % InputDevice.pad_label(&"pause")
+	elif _phone: speed_label.tooltip_text = "Simulation speed. Tap to pause or resume. Change the speed from Menu → Speed."
+	elif not key_hints: speed_label.tooltip_text = "Simulation speed. Tap to pause or resume. Change the speed from the Speed menu."
+	else: speed_label.tooltip_text = "Simulation speed. Click to pause or resume; %s pauses or resumes too. Change the speed from the Speed menu." % controls.caption(&"pause")
+	if _phone_pause != null:
+		var shown := _phone and not _editing
+		if _phone_pause.visible != shown:
+			_phone_pause.visible = shown
+			# The counts share the face's width with it.
+			_fit_metrics()
+		_phone_pause.set_pressed_no_signal(paused)
+		_phone_pause.tooltip_text = "Resume the city" if paused else "Pause the city"
+
+
+## The host answers through set_speed; a request it turns down leaves the
+## control looking as it did.
+func _on_pause_pressed() -> void:
+	pause_requested.emit()
+	_sync_speed_hint()
 
 
 func _sync_details_label() -> void:

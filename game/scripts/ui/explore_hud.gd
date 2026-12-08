@@ -181,11 +181,18 @@ func set_gamepad_active(on: bool) -> void:
 ## bindings so rebinding keeps it correct.
 func controls_hint() -> String:
 	if _gamepad_active:
+		var interact_pad := InputDevice.pad_label(&"interact")
+		var brake_pad := InputDevice.pad_label(&"brake")
+		var tail := "%s camera · %s map · %s menu" % [InputDevice.pad_label(&"explore_camera"),
+			InputDevice.pad_label(&"explore_map"),InputDevice.pad_label(&"menu")]
 		match _hint_context:
-			"fly": return "Left stick move · Right stick look · Triggers climb and descend · Bottom button exit · Start menu"
-			"rail": return "Triggers accelerate and reverse · Left face button brake · Bottom button exit · Start menu"
-			"drive": return "Left stick steer · Triggers accelerate and reverse · Left face button brake · Bottom button exit · Start menu"
-			_: return "Left stick move · Right stick look · Bottom button interact · Top button camera · Start menu"
+			"ride": return "Left stick walk · Right stick look · %s" % tail
+			"fly": return "Left stick move · Right stick look · Triggers climb and descend · %s exit (landed) · %s" % [interact_pad,tail]
+			"rail": return "Triggers accelerate and reverse · %s brake · %s exit · %s" % [brake_pad,interact_pad,tail]
+			"drive": return "Left stick steer · Triggers accelerate and reverse · %s brake · %s exit · %s" % [brake_pad,interact_pad,tail]
+		return "Left stick move · Right stick look · %s sprint · %s jump · %s interact · %s weapon · %s swing · %s" % [
+			InputDevice.pad_label(&"sprint"),InputDevice.pad_label(&"jump"),interact_pad,
+			InputDevice.pad_label(&"next_weapon"),InputDevice.pad_label(&"attack"),tail]
 	var interact := controls.caption(&"interact",0)
 	var esc := "%s map · Esc menu" % controls.caption(&"explore_map",0)
 	if not _companion and not _suspended and is_instance_valid(_camera_view_picker):
@@ -693,7 +700,7 @@ func set_transit_status(status: Dictionary) -> void:
 		# Waiting on a platform: name the chosen service and how to change it.
 		var chosen := _destination_name(status)
 		if not chosen.is_empty():
-			var line := "To: %s — %s to change" % [chosen,"Menu" if _touch_enabled else "Esc"]
+			var line := "To: %s — %s to change" % [chosen,InputDevice.pad_label(&"menu") if _gamepad_active else ("Menu" if _touch_enabled else "Esc")]
 			text = line if text.is_empty() else text+"\n"+line
 	_update_hint()
 	var changed := _set_label_text(_actor_label,actor_text)
