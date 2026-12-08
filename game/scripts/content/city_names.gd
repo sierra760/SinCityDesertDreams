@@ -3,7 +3,8 @@
 # See LICENSE and LICENSING.md in the repository root.
 
 ## Town names for new cities and the four neighbours: our own invented desert
-## names together with every real Nevada place name in NevadaPlaceNames.
+## names together with the real Nevada place names in NevadaPlaceNames, less a
+## short list that is never offered.
 class_name CityNames
 extends RefCounted
 
@@ -42,7 +43,28 @@ const INVENTED: Array[String] = [
 	"Zephyr Wells",
 ]
 
+## Inventory names that are never suggested for a city or given to a
+## neighboring town, so they never reach a headline either: words that read
+## as slurs, terms from segregation and the Confederacy, a brothel, military
+## installations, brand names, the names of tribes, peoples and reservations,
+## and entries that are not town names. They stay in the inventory, which
+## keeps its order.
+const WITHHELD: Array[String] = [
+	"Dyke", "Dike", "Goldyke", "Nordyke", "Jiggs",
+	"Sundown Town", "Shanty Town", "Jungletown", "Flat Nose", "Dixie", "Dixie Valley",
+	"Rebel Creek",
+	"Mustang Ranch",
+	"Nellis Air Force Base", "Fallon Station", "Camp Desert Rock", "Schweer Housing Area",
+	"Kodak", "Heinz", "Tonka", "Del Monte", "Karo", "Lucky Strike",
+	"Shoshone", "Goshute", "Piute", "Tempiute", "Ute", "Bannock", "Hualipi", "Tuscarora",
+	"Acoma", "Pueblo", "Washoe City", "New Washoe City", "Washoe Valley", "Moapa",
+	"Moapa Town", "Moapa Valley", "Duckwater", "Owyhee", "Fort McDermitt", "Reservation",
+	"Indian Cove", "Indian Hills", "Indian Springs", "Gila Crossing",
+	"Original", "Number One Settlement",
+]
+
 static var _all: Array[String] = []
+static var _offered: Array[String] = []
 
 
 ## Every name, invented ones first, without repeats.
@@ -60,16 +82,29 @@ static func count() -> int:
 	return all().size()
 
 
-## One name at random.
+## Every name a city or a neighbor may be given: the inventory in order,
+## without the withheld names.
+static func offered() -> Array[String]:
+	if _offered.is_empty():
+		var withheld := {}
+		for name in WITHHELD:
+			withheld[name] = true
+		for name in all():
+			if not withheld.has(name):
+				_offered.append(name)
+	return _offered
+
+
+## One offered name at random.
 static func random_name(rng: SimRng) -> String:
-	var names := all()
+	var names := offered()
 	return names[rng.below(names.size())]
 
 
-## Every name except those in `exclude`, in a fresh array.
+## Every offered name except those in `exclude`, in a fresh array.
 static func pool(exclude: Array = []) -> Array[String]:
 	var out: Array[String] = []
-	for name in all():
+	for name in offered():
 		if not (name in exclude):
 			out.append(name)
 	return out

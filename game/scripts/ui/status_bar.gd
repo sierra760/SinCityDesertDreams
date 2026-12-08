@@ -606,12 +606,8 @@ func set_emergency_available(available: bool) -> void:
 ## The warnings the bar shows for the simulation's current state.
 static func alerts_for(sim: Simulation) -> PackedStringArray:
 	var out := PackedStringArray()
-	var power := sim.get_system(&"power")
-	if power != null and power.has_method("is_shortage") and bool(power.call("is_shortage")):
-		out.append("Power shortage")
-	var water := sim.get_system(&"water")
-	if water != null and water.has_method("is_shortage") and bool(water.call("is_shortage")):
-		out.append("Water shortage")
+	_append_supply_alert(out, sim.get_system(&"power"), "power", "Power")
+	_append_supply_alert(out, sim.get_system(&"water"), "water", "Water")
 	var disasters := sim.get_system(&"disasters")
 	if disasters != null and disasters.has_method("is_emergency") and bool(disasters.call("is_emergency")):
 		var kind := sim.stats.active_disaster
@@ -619,6 +615,20 @@ static func alerts_for(sim: Simulation) -> PackedStringArray:
 	if sim.stats.bankrupt:
 		out.append("Bankrupt")
 	return out
+
+
+## One warning per utility: nothing produced at all, a network short of
+## supply, or sources that reach no building.
+static func _append_supply_alert(out: PackedStringArray, system: SimSystem, noun: String, title: String) -> void:
+	if system == null:
+		return
+	var cause: StringName = system.call("unserved_cause") if system.has_method("unserved_cause") else &""
+	if cause == &"no_source":
+		out.append("No %s supply" % noun)
+	elif system.has_method("is_shortage") and bool(system.call("is_shortage")):
+		out.append("%s shortage" % title)
+	elif cause == &"unconnected":
+		out.append("%s not connected" % title)
 
 
 ## One line with every field, for tests and logs.

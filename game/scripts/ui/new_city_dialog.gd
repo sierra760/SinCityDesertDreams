@@ -301,6 +301,8 @@ func _slider(parent: Control, label: String, value: int) -> HSlider:
 	parent.add_child(row)
 	row.add_child(_row_caption(label))
 	var s := HSlider.new()
+	# The wheel scrolls the form; it never nudges a value on the way past.
+	s.scrollable = false
 	s.custom_minimum_size.y = 40
 	s.name = label + "Slider"
 	s.min_value = 0
