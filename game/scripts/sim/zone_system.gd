@@ -331,17 +331,21 @@ func _update_demand(ctx: SimContext) -> void:
 
 	var targets: Array[float] = [res_target, com_target, ind_target]
 	# Ordinances such as sales tax or business advertising move the rate each
-	# family feels; property tax still charges the player's rates.
+	# family feels; property tax still charges the player's rates. The budget
+	# keeps the month's days, so a rate held for one day presses for one day.
 	var felt := OrdinanceSystem.effective_rates(stats)
-	var taxes: Array[int] = [felt.x, felt.y, felt.z]
+	var books := BudgetSystem.keeping(ctx)
+	var pressure: Array[int] = [0, 0, 0]
+	for family in FAMILIES:
+		pressure[family] = books.month_tax_pressure(family) if books != null else Params.tax_pressure(felt[family])
 	var tourism_demand := int(_tourism.call("commercial_demand_bonus")) if _tourism != null else 0
 	var nudges: Array[int] = [0, port_bonus.y + trade_bonus + tourism_demand, port_bonus.z + trade_bonus]
-	if stats.ordinances.get(&"pro_reading_campaign", false):
+	if BudgetSystem.ordinance_in_force(ctx, &"pro_reading_campaign"):
 		nudges[Params.FAMILY_RESIDENTIAL] += Params.READING_NUDGE
 
 	for family in FAMILIES:
 		var ratio := targets[family] / float(_units[family] + 1) - 1.0
-		var change := int(Params.DEMAND_GAIN * ratio) + Params.tax_pressure(taxes[family]) \
+		var change := int(Params.DEMAND_GAIN * ratio) + pressure[family] \
 			+ nudges[family]
 		_raw_demand[family] = clampi(_raw_demand[family] + change,
 			-Params.DEMAND_RAW_LIMIT, Params.DEMAND_RAW_LIMIT)

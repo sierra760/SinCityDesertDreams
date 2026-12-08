@@ -3,7 +3,8 @@
 # See LICENSE and LICENSING.md in the repository root.
 
 ## The city's books: yearly accounts accrued monthly, settled at the January
-## review, plus the bond market, the prime rate and the crisis flags.
+## review, plus the bond market, the prime rate and the crisis flags. Each
+## month is booked for the settings in force on every one of its days.
 ## Rules are in docs/simulation/budget.md.
 class_name BudgetSystem
 extends SimSystem
@@ -16,6 +17,21 @@ const OWN_KEYS: Array[StringName] = [&"taxes_residential", &"taxes_commercial",
 
 ## Twelfths of a yearly cent; the ledger shows this divided by 1200.
 const TWELFTH_CENTS_PER_DOLLAR := 1200
+
+## Columns of one day's settings: the four property tax rates, the ordinances
+## in force as `OrdinanceSystem.enabled_mask`, the service budgets in
+## `MONTH_FUNDING` order, then one rate per industry.
+const DAY_RESIDENTIAL := 0
+const DAY_COMMERCIAL := 1
+const DAY_INDUSTRIAL := 2
+const DAY_AGRICULTURAL := 3
+const DAY_ORDINANCES := 4
+const DAY_FUNDING := 5
+const DAY_SECTORS := 10
+const DAY_COLUMNS := DAY_SECTORS + EconomyParams.SECTOR_COUNT
+## Service budgets whose bill and whose effect are read on different days.
+## Transport budgets are billed and felt on the same day and are not kept.
+const MONTH_FUNDING: Array[StringName] = [&"police", &"fire", &"health", &"schools", &"colleges"]
 
 var _ctx: SimContext
 ## Exact year-to-date amount per account, in twelfths of yearly cents.
@@ -40,6 +56,11 @@ var _assessment: PackedInt32Array = PackedInt32Array()
 var _tax_class: PackedByteArray = PackedByteArray()
 var _transport_keys: Array[StringName] = []
 var _service_keys: Array[StringName] = []
+## The settings in force on each of the last `GameClock.DAYS_PER_MONTH` days,
+## oldest first. Empty in a new city until its first day runs; that day's
+## settings then stand for every day before it. A loaded city has them from
+## its save.
+var _days: Array[PackedInt32Array] = []
 ## The last map survey and the exact layers it read. The budget window asks
 ## for several estimates per slider tick; an unchanged map reuses one survey.
 var _survey_city: City
@@ -65,9 +86,19 @@ func setup(ctx: SimContext) -> void:
 
 # ── Schedule ─────────────────────────────────────────────────────────────
 
+func daily(ctx: SimContext) -> void:
+	var today := _settings_row(ctx.stats)
+	if _days.is_empty():
+		for _day in GameClock.DAYS_PER_MONTH:
+			_days.append(today)
+		return
+	_days.remove_at(0)
+	_days.append(today)
+
+
 func monthly(ctx: SimContext, _phase: int = 0) -> void:
 	_report_tax_change(ctx)
-	var yearly := _yearly_cents(ctx)
+	var yearly := _yearly_cents(ctx, true)
 	for k in yearly:
 		_twelfths[k] = int(_twelfths.get(k, 0)) + int(yearly[k])
 	# Fares are collected for the month just gone, not spread over a year.
@@ -264,6 +295,156 @@ func repay_bond(index: int = 0) -> bool:
 	return true
 
 
+# ── The month's settings ─────────────────────────────────────────────────
+#
+# Income and bills are booked once a month, and what a rate or a budget does
+# is worked out on other days. Every reader below takes the month's days
+# together, so a setting changed for a day counts for a day everywhere. A month
+# at unchanged settings gives exactly the setting itself.
+
+## How the tax rates of the month press on demand for one zone family
+## (residential, commercial, industrial): the mean of each day's pressure at
+## the rate that family felt, ordinances included. Pressure steepens as rates
+## rise, so a month of mixed rates never presses less than its average rate.
+func month_tax_pressure(family: int) -> int:
+	var total := 0
+	var days := _month_days()
+	for row in days:
+		total += ZoneParams.tax_pressure(_felt_rates(row)[family])
+	return _floor_div(total, days.size())
+
+
+## The same for farms, at the agricultural rate.
+func month_agricultural_pressure() -> int:
+	var total := 0
+	var days := _month_days()
+	for row in days:
+		total += ZoneParams.tax_pressure(clampi(row[DAY_AGRICULTURAL], AgricultureParams.TAX_MIN, AgricultureParams.TAX_MAX))
+	return _floor_div(total, days.size())
+
+
+## The weight of the tax complaint in the March vote: the month's mean of the
+## residential rate households felt and of parking fines, rounded up.
+func month_vote_tax_weight() -> int:
+	var total := 0
+	var days := _month_days()
+	for row in days:
+		total += _felt_rates(row).x * PopulationParams.VOTE_TAX_WEIGHT
+		if OrdinanceSystem.mask_has(row[DAY_ORDINANCES], PopulationParams.ORDINANCE_PARKING_FINES):
+			total += PopulationParams.VOTE_PARKING_FINES_WEIGHT
+	return _ceil_div(total, days.size())
+
+
+## One industry's tax rate over the month, rounded up.
+func month_sector_rate(sector: int) -> int:
+	if sector < 0 or sector >= EconomyParams.SECTOR_COUNT:
+		return 0
+	return _ceil_div(_month_sum(DAY_SECTORS + sector), _month_days().size())
+
+
+## A service budget's funding over the month, rounded down. Budgets that are
+## not kept by the day (transport) answer with the current setting.
+func month_funding(service: StringName) -> int:
+	var column := MONTH_FUNDING.find(service)
+	if column < 0:
+		return _ctx.stats.funding_of(service) if _ctx != null else 100
+	return _floor_div(_month_sum(DAY_FUNDING + column), _month_days().size())
+
+
+## Whether ordinance `k` is in force this month for what it does: enabled on
+## more than half of the kept days. Its bill follows each day it ran, so one
+## switched on for the day its effect is worked out is paid for and does
+## nothing, and one switched off for that day goes on working. An ordinance
+## newly enacted takes hold once it has run for most of a month.
+func month_ordinance(k: StringName) -> bool:
+	var bit := OrdinanceSystem.enabled_mask_of(k)
+	var days := _month_days()
+	var ran := 0
+	for row in days:
+		if row[DAY_ORDINANCES] & bit != 0:
+			ran += 1
+	return ran * 2 > days.size()
+
+
+## The same from the budget of `ctx`; the current setting where no budget
+## system runs.
+static func ordinance_in_force(ctx: SimContext, k: StringName) -> bool:
+	var books := keeping(ctx)
+	return books.month_ordinance(k) if books != null else bool(ctx.stats.ordinances.get(k, false))
+
+
+## The budget system of `ctx` once it is set up and can answer for the month;
+## null where none runs, and readers then use the current settings.
+static func keeping(ctx: SimContext) -> BudgetSystem:
+	var books := ctx.system(&"budget") as BudgetSystem
+	return books if books != null and books._ctx != null else null
+
+
+## The month's funding for `service` from the budget of `ctx`; the current
+## setting where no budget system runs.
+static func funding_in_force(ctx: SimContext, service: StringName) -> int:
+	var books := keeping(ctx)
+	return books.month_funding(service) if books != null else ctx.stats.funding_of(service)
+
+
+## The economy calls this when shifting industry shares move the published
+## industrial rate. The player changed nothing, so the month's days move with
+## it and a month at steady settings stays steady.
+func industrial_rate_drifted(points: int) -> void:
+	if points == 0:
+		return
+	for i in _days.size():
+		var row := _days[i].duplicate()
+		row[DAY_INDUSTRIAL] = clampi(row[DAY_INDUSTRIAL] + points, 0, EconomyParams.SECTOR_TAX_MAX)
+		_days[i] = row
+
+
+func _settings_row(stats: CityStats) -> PackedInt32Array:
+	var row := PackedInt32Array()
+	row.resize(DAY_COLUMNS)
+	row[DAY_RESIDENTIAL] = stats.tax_residential
+	row[DAY_COMMERCIAL] = stats.tax_commercial
+	row[DAY_INDUSTRIAL] = stats.tax_industrial
+	row[DAY_AGRICULTURAL] = stats.tax_agricultural
+	row[DAY_ORDINANCES] = OrdinanceSystem.enabled_mask(stats)
+	for i in MONTH_FUNDING.size():
+		row[DAY_FUNDING + i] = stats.funding_of(MONTH_FUNDING[i])
+	for i in EconomyParams.SECTOR_COUNT:
+		row[DAY_SECTORS + i] = stats.sector_taxes[i] if i < stats.sector_taxes.size() else stats.tax_industrial
+	return row
+
+
+## The kept days, or today's settings alone before any day is kept.
+func _month_days() -> Array[PackedInt32Array]:
+	if _days.is_empty():
+		var today: Array[PackedInt32Array] = [_settings_row(_ctx.stats)]
+		return today
+	return _days
+
+
+func _month_sum(column: int) -> int:
+	var total := 0
+	for row in _month_days():
+		total += row[column]
+	return total
+
+
+## The rates the three families felt on one kept day.
+static func _felt_rates(row: PackedInt32Array) -> Vector3i:
+	return OrdinanceSystem.felt_rates(Vector3i(row[DAY_RESIDENTIAL], row[DAY_COMMERCIAL], row[DAY_INDUSTRIAL]),
+		row[DAY_ORDINANCES])
+
+
+static func _floor_div(a: int, b: int) -> int:
+	@warning_ignore("integer_division")
+	var q := a / b
+	return q - 1 if a % b != 0 and a < 0 else q
+
+
+static func _ceil_div(a: int, b: int) -> int:
+	return -_floor_div(-a, b)
+
+
 # ── Persistence ──────────────────────────────────────────────────────────
 
 func save() -> Dictionary:
@@ -272,6 +453,21 @@ func save() -> Dictionary:
 		carry[String(k)] = int(_twelfths[k])
 	if _tourism_program_carry > 0:
 		carry["ordinance_cost"] = int(carry.get("ordinance_cost", 0)) + _tourism_program_carry
+	var out := _save_books(carry)
+	# A month at the current settings is what a load assumes; only a month with
+	# a change in it is written.
+	var today := _settings_row(_ctx.stats) if _ctx != null else PackedInt32Array()
+	for row in _days:
+		if row != today:
+			var kept: Array = []
+			for day in _days:
+				kept.append(Array(day))
+			out["month_days"] = kept
+			break
+	return out
+
+
+func _save_books(carry: Dictionary) -> Dictionary:
 	return {
 		"carry": carry,
 		"tourism_program_carry": _tourism_program_carry,
@@ -312,6 +508,14 @@ func load(data: Dictionary) -> void:
 			if field not in ["profile","activity"]: _tourism_booking[field] = int(_tourism_booking[field])
 	_deficit_reported = bool(data.get("deficit_reported", false))
 	_bankruptcy_reported = bool(data.get("bankruptcy_reported", false))
+	_days = _loaded_days(data.get("month_days", []))
+	if _days.is_empty() and _ctx != null:
+		# A save without a kept month was a month at its saved settings, and
+		# the settings are restored before this runs. Fill the days now: a
+		# setting changed after the load then counts from its own day only.
+		var saved_settings := _settings_row(_ctx.stats)
+		for _day in GameClock.DAYS_PER_MONTH:
+			_days.append(saved_settings)
 	var rates: Array = data.get("reported_rates", [])
 	if rates.size() == 3:
 		_reported_rates = Vector3i(int(rates[0]), int(rates[1]), int(rates[2]))
@@ -320,6 +524,26 @@ func load(data: Dictionary) -> void:
 	if _ctx != null:
 		_ensure_ledger_keys(_ctx.stats)
 		_publish_ledger(_ctx.stats)
+
+
+## The kept month from a save, or nothing when it is absent or damaged: the
+## saved settings then stand for the whole month (see `load`).
+static func _loaded_days(saved: Variant) -> Array[PackedInt32Array]:
+	var out: Array[PackedInt32Array] = []
+	if not (saved is Array) or (saved as Array).size() != GameClock.DAYS_PER_MONTH:
+		return out
+	for day: Variant in saved:
+		if not (day is Array) or (day as Array).size() != DAY_COLUMNS:
+			out.clear()
+			return out
+		var row := PackedInt32Array()
+		for value: Variant in day:
+			if not (value is int or value is float):
+				out.clear()
+				return out
+			row.append(int(value))
+		out.append(row)
+	return out
 
 
 # ── Settlement ───────────────────────────────────────────────────────────
@@ -527,15 +751,19 @@ func _estimated_yearly_cents(ctx: SimContext) -> Dictionary:
 
 # ── Yearly amounts at current settings ───────────────────────────────────
 
-## Yearly cents per account at the settings and counts in force now.
-func _yearly_cents(ctx: SimContext) -> Dictionary:
+## Yearly cents per account at today's counts. An estimate uses the settings
+## in force now; a booking (`month` true) uses each setting's mean over the
+## month's days, which for a month at unchanged settings is the same figure.
+@warning_ignore("integer_division")
+func _yearly_cents(ctx: SimContext, month: bool = false) -> Dictionary:
 	var stats := ctx.stats
 	var survey := _survey(ctx.city)
 	var assessed: PackedInt32Array = survey["assessed"]
+	var days := _month_days().size() if month else 1
 	var out := {
-		&"taxes_residential": assessed[1] * stats.tax_residential,
-		&"taxes_commercial": assessed[2] * stats.tax_commercial,
-		&"taxes_industrial": assessed[3] * stats.tax_industrial,
+		&"taxes_residential": assessed[1] * (_month_sum(DAY_RESIDENTIAL) if month else stats.tax_residential) / days,
+		&"taxes_commercial": assessed[2] * (_month_sum(DAY_COMMERCIAL) if month else stats.tax_commercial) / days,
+		&"taxes_industrial": assessed[3] * (_month_sum(DAY_INDUSTRIAL) if month else stats.tax_industrial) / days,
 		&"ordinance_income": 0,
 		&"ordinance_cost": 0,
 		&"police": 0,
@@ -550,8 +778,12 @@ func _yearly_cents(ctx: SimContext) -> Dictionary:
 	var agricultural_value := 0
 	if agriculture != null and agriculture.has_method("assessed_value"):
 		agricultural_value = int(agriculture.call("assessed_value"))
-	out[&"taxes_agricultural"] = agricultural_value * clampi(stats.tax_agricultural,
-		AgricultureParams.TAX_MIN, AgricultureParams.TAX_MAX)
+	var agricultural_rate := clampi(stats.tax_agricultural, AgricultureParams.TAX_MIN, AgricultureParams.TAX_MAX)
+	if month:
+		agricultural_rate = 0
+		for row in _month_days():
+			agricultural_rate += clampi(row[DAY_AGRICULTURAL], AgricultureParams.TAX_MIN, AgricultureParams.TAX_MAX)
+	out[&"taxes_agricultural"] = agricultural_value * agricultural_rate / days
 	var services: Dictionary = survey["services"]
 	for building_key in BudgetParams.SERVICE_UPKEEP:
 		var count := int(services.get(building_key, 0))
@@ -560,7 +792,12 @@ func _yearly_cents(ctx: SimContext) -> Dictionary:
 		var route: Array = BudgetParams.SERVICE_ACCOUNT[building_key]
 		var account: StringName = route[0]
 		var funding := stats.funding_of(route[1])
-		out[account] = int(out[account]) + count * int(BudgetParams.SERVICE_UPKEEP[building_key]) * funding
+		var upkeep := count * int(BudgetParams.SERVICE_UPKEEP[building_key])
+		if month and route[1] in MONTH_FUNDING:
+			# A bill rounds up: a day unfunded saves at most that day's upkeep.
+			out[account] = int(out[account]) + _ceil_div(upkeep * _month_sum(DAY_FUNDING + MONTH_FUNDING.find(route[1])), days)
+		else:
+			out[account] = int(out[account]) + upkeep * funding
 	var wear := ctx.system(&"wear")
 	var tiles: Dictionary = survey["transport"]
 	var transport := 0
@@ -574,9 +811,17 @@ func _yearly_cents(ctx: SimContext) -> Dictionary:
 	out[&"transport"] = transport
 	var ordinances := ctx.system(&"ordinances")
 	if ordinances != null and ordinances.has_method("yearly_totals"):
-		var totals: Dictionary = ordinances.call("yearly_totals", false)
-		out[&"ordinance_income"] = int(totals.get("income", 0)) * 100
-		out[&"ordinance_cost"] = int(totals.get("cost", 0)) * 100
+		if month and ordinances.has_method("month_totals_cents"):
+			var masks := PackedInt32Array()
+			for row in _month_days():
+				masks.append(row[DAY_ORDINANCES])
+			var billed: Dictionary = ordinances.call("month_totals_cents", masks)
+			out[&"ordinance_income"] = int(billed.get("income", 0))
+			out[&"ordinance_cost"] = int(billed.get("cost", 0))
+		else:
+			var totals: Dictionary = ordinances.call("yearly_totals", false)
+			out[&"ordinance_income"] = int(totals.get("income", 0)) * 100
+			out[&"ordinance_cost"] = int(totals.get("cost", 0)) * 100
 	var interest := 0
 	for b in stats.bonds:
 		interest += int(b.get("principal", 0)) * int(b.get("rate", 0))

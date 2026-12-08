@@ -368,7 +368,7 @@ func _distribute_paced(ctx: SimContext, frame_budget: FrameBudget, established: 
 	var rain := Params.weather(ctx, &"precipitation", Params.DEFAULT_RAIN) if scheduled else Params.DEFAULT_RAIN
 	var wind := Params.weather(ctx, &"wind_speed", Params.DEFAULT_WIND) if scheduled else Params.DEFAULT_WIND
 	if scheduled:
-		_conservation = bool(ctx.stats.ordinances.get(Params.CONSERVATION_ORDINANCE, false))
+		_conservation = BudgetSystem.ordinance_in_force(ctx, Params.CONSERVATION_ORDINANCE)
 		_rain = rain
 		_wind = wind
 	var fresh := {}

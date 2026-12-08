@@ -627,7 +627,9 @@ func _update_demand() -> void:
 	# A surplus takes demand just below zero and no further, so only the
 	# surplus closes. Taxes alone can push demand lower.
 	if gap < 0: change = maxi(change, mini(0, -1 - _raw))
-	change += ZoneParams.tax_pressure(clampi(_ctx.stats.tax_agricultural, Params.TAX_MIN, Params.TAX_MAX))
+	var books := BudgetSystem.keeping(_ctx)
+	change += books.month_agricultural_pressure() if books != null \
+		else ZoneParams.tax_pressure(clampi(_ctx.stats.tax_agricultural, Params.TAX_MIN, Params.TAX_MAX))
 	_raw = clampi(_raw + change, -Params.DEMAND_RAW_LIMIT, Params.DEMAND_RAW_LIMIT)
 
 ## Farm jobs the city supports this month: the target while demand is not

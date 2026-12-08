@@ -102,9 +102,41 @@ name (`{place}`).
 6. **Month stories.** On day 22, for each resort in `ResortThemes` order, a
    `month_net` of at least `STORY_NET` reports `casino_windfall` and one of at
    most `−STORY_NET` reports `casino_losses`. Then `month_net` is reset for all.
-7. **Randomness.** Games draw only from their own `CasinoRng`; dealing,
+7. **Randomness.** Games draw only from a `CasinoRng`; dealing,
    spinning and rolling never read or advance the simulation random stream
-   (`sim.rng`). Play is still not invisible to the simulation: settled rounds
+   (`sim.rng`). Every table the player sits at draws from one source that
+   belongs to the city, `luck()`: it is first derived from the city's seed
+   and name, advances with every card, spin and roll, and is saved with the
+   city, so a reload followed by the same bets and the same choices plays
+   out the same way. The source is folded before it is drawn from:
+   - *Sitting down draws nothing.* No shoe is shuffled ahead: a deck on the
+     city's luck picks each card from the undealt cards as it is dealt
+     (every order of the cards is as likely as from a shuffle, and a shoe
+     still runs down across the hands of a sitting). The forecast Afterglow
+     Forecast shows before a bet is read off where the luck stands without
+     moving it.
+   - *Bets.* When a round is committed its bets are folded in before
+     anything is drawn, so a round seen before a reload is not the round a
+     different bet would get, at card tables as at wheels.
+   - *Choices.* Each choice made during a round is folded in before anything
+     follows from it: hit, stand, double or split; the set of cards held
+     when video poker draws (not the order they were marked in); the method
+     tried on a Vault Circuit lock; a route, a coverage, a lead, a draft, a
+     contract, a claim; the automatic cash-out target of a launch and each
+     multiplier a climb reports. What one choice brought says nothing about
+     what another would have.
+   - *Cards not yet shown.* The blackjack dealer's hole card is drawn again
+     as it is turned over, from the cards not yet shown (its first self
+     among them) less any that would make the dealer blackjack already ruled
+     out at the deal; that is exactly as likely as the card first dealt.
+   A round already played, replayed after a reload with the same bets and
+   the same choices up to some point, repeats up to that point; what the
+   player learned on the way (a hit that busts, a lock that trips, a climb
+   that burned out at a multiplier every report of which repeats) is known
+   the second time. A source a caller seeds itself (tests, tools) is never
+   folded, shuffles its shoes ahead and repeats by seed alone. Table talk and
+   patron animation draw elsewhere. Play is still not invisible to the
+   simulation: settled rounds
    change `city.funds`, which the budget and bonds read, and the three casino
    stories enter the newspaper queue, whose formatting draws from `sim.rng`.
    A city with play and the same city without it therefore diverge from the
@@ -166,6 +198,16 @@ baccarat (Boulder Crown) and a launch game called trajectory (Desert Orbit).
   The display stops at the cap, and a reported multiplier at or past the cap
   is a burn-out, so every launch ends by then and the highest cash-out is
   999.99×. The draw and the payout below the cap are unaffected.
+  At a table on the city's luck (rule 7) a launch flown by hand keeps no
+  hidden M once it is off the pad: each stretch of the climb from a reported
+  multiplier a to the next, b, is drawn as it is reported, burning out
+  between them with chance 1 − (a + 0.01) / (b + 0.01), which is the chance
+  the hidden M gives an engine still burning at a. A cashed-out launch
+  therefore never draws the rest of its flight; the burn-out the board shows
+  for it is drawn after the cash-out, from the same curve. A launch with an
+  automatic target is drawn whole at launch, with the target folded in. The
+  chance of reaching any multiplier, and the return of any way of playing,
+  are the same as with one hidden M.
 
 ## Parameters
 
@@ -187,7 +229,7 @@ baccarat (Boulder Crown) and a launch game called trajectory (Desert Orbit).
 
 ## Save state
 
-`save()` returns `ledgers` (resort key → ledger), `debut` (bool), and `recall` (visit accounting, election date, result and independent random state). `load()`
+`save()` returns `ledgers` (resort key → ledger), `debut` (bool), `recall` (visit accounting, election date, result and independent random state) and, once a table has been played, `luck` (the state of the city's casino random source, as text). A save without `luck` derives it from the city's seed and name the first time a table needs it, the same way on every load; once saved it no longer depends on either. `load()`
 fills missing resorts and fields with zeros, so saves made before the casino
 existed load with empty ledgers. A save without the recall's random state
 derives it from the city's restored seed, so every load of that save plays

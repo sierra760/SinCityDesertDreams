@@ -23,7 +23,10 @@ the effects read the flags.
 - `stats.ordinance_income`, `stats.ordinance_cost`: yearly dollars at the
   current population, refreshed every month and whenever a switch changes.
 - `yearly_totals()`: `{income, cost}` in yearly dollars for the enabled
-  ordinances, read by the budget when it books the month.
+  ordinances.
+- `month_totals_cents(masks)`: the same in yearly cents with every ordinance
+  counted for the share of the given days it was enabled, read by the budget
+  when it books the month.
 - `OrdinanceSystem.effective_rates(stats)`: the residential, commercial and
   industrial tax rates the city feels, read by zone demand and the March vote
   (Rule 4).
@@ -50,21 +53,36 @@ the effects read the flags.
    truncated toward zero. The sum of the positive amounts of the enabled
    ordinances is `ordinance_income`; the sum of the negative amounts, made
    positive, is `ordinance_cost`. The budget books one twelfth of each every
-   month, so switching an ordinance mid-year changes only the months that
-   follow.
+   month for the share of the month's days the ordinance was enabled
+   (budget rule 2a), so an ordinance switched off for a day saves one day of
+   its cost and one switched on for a day earns one day of its fee.
 3. **Switching.** `set_enabled(key, on)` flips a switch at once and refreshes
    the yearly totals. Unknown keys are ignored.
 4. **Felt tax rates.** `effective_rates(stats)` starts from the player's
    three rates and adds the one-point shift in `DEMAND_TAX_SHIFT` for every
    enabled ordinance in that table, never going below zero. Zone demand uses
    these felt rates for its tax pressure, and the March vote uses the felt
-   residential rate for the taxes complaint. Property tax always charges the
+   residential rate for the taxes complaint; both take them day by day over
+   the month the budget keeps (budget rule 2a). Property tax always charges the
    player's own rates; no ordinance changes `stats.tax_*`.
-5. **Effects.** The systems that feel an ordinance read its flag in
-   `stats.ordinances` at their own scheduled step. Every effect, with its
-   size, is listed under "Effects by ordinance" below; the sizes are
-   parameters of the reading systems, not of this one. A test scans the
-   simulation sources and fails if any catalog key is read by nothing.
+5. **Effects.** The systems that feel an ordinance ask at their own
+   scheduled step whether it is in force for the month: enabled on more than
+   half of the days the budget keeps (`BudgetSystem.ordinance_in_force`,
+   budget rule 2a). The bill follows every day an ordinance ran (rule 2), so
+   enabling one only for the day its effect is worked out pays for that day
+   and gets nothing, and one newly enabled, by the player or the council,
+   takes hold once it has run for thirteen of the last twenty-five days and
+   lets go the same way after it is disabled. An ordinance a new city starts
+   with counts from its first day. Three things follow the switch itself,
+   not the month: the Nuclear Free Zone lock (rule 6); the Annual Carnival,
+   which is announced only while the ordinance is on and cancelled for good
+   on the first day it is off; and the Casino Safety Program, whose cost and
+   effect are both taken from the switch on day 17 for that visitor period.
+   Where no budget system runs, the current switch stands for the month.
+   Every effect, with its size, is listed under "Effects by ordinance" below;
+   the sizes are parameters of the reading systems, not of this one. A test
+   scans the simulation sources and fails if any catalog key is read by
+   nothing.
 6. **Nuclear free zone.** While `stats.ordinances[&"nuclear_free_zone"]` is
    on, `Tools.locked_reason` locks the nuclear power plant tool with "the
    Nuclear Free Zone ordinance forbids nuclear plants". The toolbar shows the

@@ -116,6 +116,20 @@ func _playing_actions() -> Array[Dictionary]:
 	return [_action(HOLD, "Hold", true, false), _action(DRAW, "Draw", true, true)]
 
 
+## Marking a hold decides nothing until the draw; the draw is decided by
+## the cards held, whatever order they were marked in.
+func _choice(action: StringName, payload: Dictionary) -> String:
+	if action != DRAW:
+		return ""
+	var given: Variant = payload.get("held", null)
+	var replaces := typeof(given) == TYPE_ARRAY and (given as Array).size() == 5
+	var mask := 0
+	for i in 5:
+		if bool((given as Array)[i]) if replaces else _held[i]:
+			mask |= 1 << i
+	return "draw:%d" % mask
+
+
 func _act(action: StringName, payload: Dictionary) -> Dictionary:
 	match action:
 		DEAL:

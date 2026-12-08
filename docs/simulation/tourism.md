@@ -45,7 +45,8 @@ The unadjusted overnight pool is `250 + population/2 + min(50000,neighbors/100)`
 National recession-to-boom multipliers are 70%,90%,100%,115%. Day demand starts
 at one third of the economy-adjusted pool. City and local appeal each use
 `clamp(70 + land_value/8 - crime/8 - pollution/8 - traffic/16,10,100)` with one
-final integer division. Tourist Advertising adds ten appeal points, capped at 100. Annual Carnival
+final integer division. Tourist Advertising adds ten appeal points, capped at 100, in a month the
+ordinance was in force for most of (ordinances rule 5). Annual Carnival
 is a separately announced April segment-demand event, not a permanent appeal bonus.
 
 Occupancy and gaming rates are independently 0–20%, default 7%. The finite

@@ -98,7 +98,8 @@ Raw agricultural demand starts at 1000 and clamps to −2000…2000. Target jobs
 are `clamp(20 + ordinary_population / 40 + connected_city_links * 40, 20, 2000)`.
 Once per month, demand changes by
 `clamp((target_jobs - active_agricultural_jobs) * 8, -400, 400)` plus the
-existing tax-pressure curve evaluated at the independent agricultural rate.
+existing tax-pressure curve evaluated at the independent agricultural rate of
+each day of the month and averaged (budget rule 2a).
 A surplus smaller than the next farm to close counts as no difference, and a
 surplus never takes demand below −1 by itself; only the tax term can push it
 lower. Farm employment therefore settles between the target and the target

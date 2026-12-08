@@ -23,8 +23,10 @@ func commit_action() -> StringName:
 func commit_label() -> String:
 	return "Observe the horizon"
 
+## The forecast is on show before any bet is placed. A table playing from a
+## city's luck reads it off where the luck stands without drawing from it.
 func _on_round_start() -> void:
-	_class = _draw_below(3)
+	_class = _rng.glance(3) if _rng.stirs and _rigged.is_empty() else _draw_below(3)
 	_draw = -1
 
 func spots() -> Array[Dictionary]:

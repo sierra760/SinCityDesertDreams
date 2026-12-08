@@ -27,7 +27,8 @@ Read during the monthly pass:
 - `CityStats.tax_residential`, `tax_commercial`, `tax_industrial`, shifted
   by ordinances through `OrdinanceSystem.effective_rates` (the felt rates; see
   ordinances.md).
-- `CityStats.ordinances`: `pro_reading_campaign`.
+- `CityStats.ordinances`: `pro_reading_campaign`, as in force for the month
+  (ordinances rule 5).
 - Ports' `demand_bonus()` and `jobs()` (see ports.md) and neighbors'
   `trade_demand_bonus()` (see neighbors.md), when those systems are loaded.
 - `CityStats.economy_phase` (0 recession .. 3 boom).
@@ -151,7 +152,9 @@ Read during the monthly pass:
    `TAX_STEEP_PER_POINT`. It is taken at the family's felt rate: the player's
    rate shifted one point by each ordinance in `DEMAND_TAX_SHIFT` (sales and
    income tax, advertising, pollution controls, tree planting, homeless
-   shelters, the annual carnival; see ordinances.md).
+   shelters, the annual carnival; see ordinances.md). The pressure applied is
+   the mean of the pressures of the month's days (budget rule 2a), so a rate
+   in force for part of the month counts for that part.
 
    `external`: residential gets `READING_NUDGE` while the
    `pro_reading_campaign` runs. Commercial gets the ports' commercial bonus

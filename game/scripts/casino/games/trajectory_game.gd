@@ -8,6 +8,12 @@
 ## climbs as exp(rate x seconds); cashing out at m < M returns floor(stake x m),
 ## reaching M first loses the stake. Multipliers are kept to hundredths.
 ##
+## At a table playing from a city's luck a launch flown by hand has no M
+## waiting: once off the pad, each stretch of the climb is drawn as it is
+## reported (see `_reach`). The chances are those of the hidden M, but a
+## launch cashed out early never draws the rest of its flight, so playing a
+## launch once does not show where to cash out after a reload.
+##
 ## Spot: `stake`. Actions: `launch` (commits; optional {auto: float} cash-out
 ## target), then `advance` {multiplier} as the display climbs (settles with a
 ## crash once it reaches M) and `cash_out` {multiplier}. Reported multipliers
@@ -29,6 +35,9 @@ var _burn_out := 1.0
 var _current := 1.0
 var _auto := 0.0
 var _crashed := false
+## True while a launch is flown stretch by stretch; `_burn_out` is then
+## unknown until the engine burns out or the stake is cashed out.
+var _stretches := false
 var _history: Array[float] = []
 
 
@@ -70,6 +79,17 @@ static func burn_out_for(u: float) -> float:
 	return clampf(raw, 1.0, CasinoParams.TRAJECTORY_MAX_MULTIPLIER)
 
 
+## The burn-out multiplier for a uniform draw `u` in [0, 1) of an engine
+## still burning at `reached`: the curve of `burn_out_for` with everything
+## up to `reached` ruled out. The chance of climbing on past m is
+## (reached + 0.01) / (m + 0.01), which is the chance of passing m from the
+## pad divided by that of passing `reached`.
+static func burn_out_after(reached: float, u: float) -> float:
+	var next := roundi(reached * 100.0) + 1
+	var raw := floorf(float(next) / maxf(0.000001, 1.0 - u))
+	return minf(maxf(raw, float(next)) / 100.0, CasinoParams.TRAJECTORY_MAX_MULTIPLIER)
+
+
 ## Chance that a launch ends at once at 1.00x: the pad failure, plus every
 ## curve draw whose burn-out multiplier comes to 1.00.
 static func instant_loss_chance() -> float:
@@ -99,6 +119,13 @@ func _on_round_start() -> void:
 	_current = 1.0
 	_auto = 0.0
 	_crashed = false
+	_stretches = false
+
+
+## Reports and cash-outs are taken into a city's luck with their multiplier,
+## once they have been checked (see `_act` and `_reach`).
+func _choice(_action: StringName, _payload: Dictionary) -> String:
+	return ""
 
 
 func _playing_actions() -> Array[Dictionary]:
@@ -125,11 +152,18 @@ func _act(action: StringName, payload: Dictionary) -> Dictionary:
 			m = hundredths(minf(m, CasinoParams.TRAJECTORY_MAX_MULTIPLIER))
 			if m < _current:
 				return _refuse(CasinoLines.MULTIPLIER_FALLS)
-			if m >= _burn_out:
+			var burned := (not _reach(m)) if _stretches else m >= _burn_out
+			if burned:
 				_crash()
 				return {"ok": true, "reason": "", "stake": 0, "crashed": true}
 			_current = m
 			if action == CASH_OUT:
+				if _stretches:
+					# The board shows where the engine would have burned
+					# out. It is drawn only now, with the cash-out taken in,
+					# so it says nothing about a flight that goes on instead.
+					_rng.stir(-roundi(m * 100.0))
+					_burn_out = burn_out_after(m, _rng.randf())
 				_cash_out(m)
 			return {"ok": true, "reason": "", "stake": 0, "crashed": false}
 	return _refuse(CasinoLines.ACTION_UNAVAILABLE)
@@ -140,10 +174,15 @@ func _launch(auto: float) -> void:
 	_auto = auto
 	if not _rigged.is_empty():
 		_burn_out = clampf(hundredths(float(_rigged.pop_front())), 1.0, CasinoParams.TRAJECTORY_MAX_MULTIPLIER)
-	elif _rng.below(CasinoParams.TRAJECTORY_FAIL_ONE_IN) == 0:
-		_burn_out = 1.0
 	else:
-		_burn_out = burn_out_for(_rng.randf())
+		# The cash-out target is part of the launch: a city's luck takes it
+		# in, so a launch with one target says nothing of one with another.
+		_rng.stir(roundi(auto * 100.0))
+		if _rng.below(CasinoParams.TRAJECTORY_FAIL_ONE_IN) == 0:
+			_burn_out = 1.0
+		else:
+			_burn_out = burn_out_for(_rng.randf())
+		_stretches = _rng.stirs and auto <= 0.0 and _burn_out > 1.0
 	_emit({"kind": "launch", "auto": auto})
 	if _burn_out <= 1.0:
 		_crash()
@@ -153,6 +192,23 @@ func _launch(auto: float) -> void:
 			_cash_out(auto)
 		else:
 			_crash()
+	elif _stretches:
+		# Off the pad and burning at 1.00x is all that is settled so far.
+		_burn_out = 0.0
+
+
+## Fly a launch that is drawn stretch by stretch on from the multiplier
+## reached to `m`, with `m` taken into the luck first. False when the engine
+## burns out on the way; `_burn_out` then says where.
+func _reach(m: float) -> bool:
+	if m <= _current:
+		return true
+	_rng.stir(roundi(m * 100.0))
+	var end := burn_out_after(_current, _rng.randf())
+	if end > m:
+		return true
+	_burn_out = end
+	return false
 
 
 func _cash_out(m: float) -> void:

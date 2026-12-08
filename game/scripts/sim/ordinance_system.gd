@@ -96,13 +96,65 @@ func effective_tax_rates() -> Vector3i:
 ## one point by each enabled ordinance in `DEMAND_TAX_SHIFT`, never below zero.
 ## Zone demand and the March vote read these; property tax uses the player's rates.
 static func effective_rates(stats: CityStats) -> Vector3i:
-	var rates := Vector3i(stats.tax_residential, stats.tax_commercial, stats.tax_industrial)
+	return felt_rates(Vector3i(stats.tax_residential, stats.tax_commercial, stats.tax_industrial), enabled_mask(stats))
+
+
+## The ordinances in force as one bit per catalog row, so the budget can keep
+## a compact record of each day of the month.
+static func enabled_mask(stats: CityStats) -> int:
+	var mask := 0
+	for i in OrdinanceParams.CATALOG.size():
+		if bool(stats.ordinances.get(OrdinanceParams.CATALOG[i][0], false)):
+			mask |= 1 << i
+	return mask
+
+
+static func mask_has(mask: int, k: StringName) -> bool:
+	return mask & enabled_mask_of(k) != 0
+
+
+## The bit of ordinance `k` in an `enabled_mask`; zero for an unknown key.
+static func enabled_mask_of(k: StringName) -> int:
+	for i in OrdinanceParams.CATALOG.size():
+		if OrdinanceParams.CATALOG[i][0] == k:
+			return 1 << i
+	return 0
+
+
+## `rates` as residents, shops and industry feel them under the ordinances in `mask`.
+static func felt_rates(rates: Vector3i, mask: int) -> Vector3i:
 	for k in OrdinanceParams.DEMAND_TAX_SHIFT:
-		if not bool(stats.ordinances.get(k, false)):
+		if not mask_has(mask, k):
 			continue
 		var shift: Array = OrdinanceParams.DEMAND_TAX_SHIFT[k]
 		rates += Vector3i(int(shift[0]), int(shift[1]), int(shift[2]))
 	return Vector3i(maxi(rates.x, 0), maxi(rates.y, 0), maxi(rates.z, 0))
+
+
+## {income, cost} in yearly cents at the current population for a month whose
+## days had the ordinances of `masks` in force (one `enabled_mask` per day).
+## Each ordinance is billed for the share of days it ran: fees round down and
+## costs round up, and a month with no change is the full yearly amount.
+@warning_ignore("integer_division")
+func month_totals_cents(masks: PackedInt32Array) -> Dictionary:
+	var income := 0
+	var cost := 0
+	if _ctx == null or masks.is_empty():
+		return {"income": income, "cost": cost}
+	var population := _ctx.stats.total_population()
+	for i in OrdinanceParams.CATALOG.size():
+		var days := 0
+		for mask in masks:
+			if mask & (1 << i) != 0:
+				days += 1
+		if days == 0:
+			continue
+		var amount := _yearly_amount(OrdinanceParams.CATALOG[i][0], population) * 100
+		if amount >= 0:
+			income += amount * days / masks.size()
+		else:
+			cost += (-amount * days + masks.size() - 1) / masks.size()
+	return {"income": income, "cost": cost}
 
 
 # ── Persistence ──────────────────────────────────────────────────────────

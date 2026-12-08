@@ -204,8 +204,8 @@ func _scan_tiles(ctx: SimContext) -> void:
 	var ter := city.terrain.data
 	var alt := city.altitude.data
 	var flags := city.flags.data
-	var controls := bool(ctx.stats.ordinances.get(&"pollution_controls", false))
-	var street_trees := bool(ctx.stats.ordinances.get(&"tree_planting", false))
+	var controls := BudgetSystem.ordinance_in_force(ctx, &"pollution_controls")
+	var street_trees := BudgetSystem.ordinance_in_force(ctx, &"tree_planting")
 	var emission := _emission_tbls[(1 if controls else 0) + (2 if street_trees else 0)]
 	var sea := maxi(city.sea_level, 0)
 	_developed.fill(0)
@@ -556,10 +556,10 @@ func _update_crime(ctx: SimContext) -> void:
 	var land_value := city.land_value.data
 	var density := city.density.data
 	var police := city.police.data
-	var gambling := bool(ctx.stats.ordinances.get(&"legalized_gambling", false))
-	var watch := bool(ctx.stats.ordinances.get(&"neighborhood_watch", false))
-	var anti_drug := bool(ctx.stats.ordinances.get(&"anti_drug_campaign", false))
-	var junior_sports := bool(ctx.stats.ordinances.get(&"junior_sports", false))
+	var gambling := BudgetSystem.ordinance_in_force(ctx, &"legalized_gambling")
+	var watch := BudgetSystem.ordinance_in_force(ctx, &"neighborhood_watch")
+	var anti_drug := BudgetSystem.ordinance_in_force(ctx, &"anti_drug_campaign")
+	var junior_sports := BudgetSystem.ordinance_in_force(ctx, &"junior_sports")
 	var adjust := 0
 	if gambling:
 		adjust += Params.GAMBLING_CRIME

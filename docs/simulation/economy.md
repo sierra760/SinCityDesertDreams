@@ -21,7 +21,8 @@ Read on the scheduled day:
 - `CityStats.education_quotient`: a well-educated workforce attracts
   high-technology sectors and a poorly educated one repels them.
 - `CityStats.sector_taxes`: eleven rates, 0–20, indexed like the sectors.
-- `CityStats.ordinances[&"pollution_controls"]`: discourages dirty sectors.
+- `CityStats.ordinances[&"pollution_controls"]`, as in force for the month
+  (ordinances rule 5): discourages dirty sectors.
 - The population system's `industrial_units()` when present.
 
 ## Outputs
@@ -109,7 +110,8 @@ Getters for other systems and the UI:
    - education quotient above `EQ_HIGH_TECH` scales `HIGH_TECH_SECTORS` by
      `HIGH_TECH_SCALE`; above `EQ_TECH` scales `TECH_SECTORS` by `TECH_SCALE`;
      below `EQ_LOW` scales `HIGH_TECH_SECTORS` by `LOW_EQ_SCALE`;
-   - the sector's tax rate is subtracted; the weight never goes below zero.
+   - the sector's tax rate, averaged over the month's days and rounded up
+     (budget rule 2a), is subtracted; the weight never goes below zero.
 
 ### 4. Sector allocation
 

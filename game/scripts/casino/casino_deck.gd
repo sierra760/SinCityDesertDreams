@@ -8,6 +8,12 @@
 ## queen, 13 the king; suits are clubs, diamonds, hearts, spades in that order.
 ## Cards are drawn from the front. A stacked shoe (tests) deals exactly the
 ## cards given and is never reshuffled by the games until it runs out.
+##
+## A shoe on a seeded source is shuffled when it is filled. A shoe on a
+## city's luck (a source that stirs) is not: filling it draws nothing, and
+## each card is picked from the undealt cards as it is dealt. Either way
+## every order of the cards is equally likely; the second way a card depends
+## on the bets and choices stirred in up to the moment it is dealt.
 class_name CasinoDeck
 extends RefCounted
 
@@ -27,14 +33,15 @@ func _init(deck_count: int = 1, rng: CasinoRng = null) -> void:
 	reset()
 
 
-## Every card back in the shoe, shuffled.
+## Every card back in the shoe, shuffled now or dealt at random later.
 func reset() -> void:
 	_cards.clear()
 	for _d in decks:
 		for suit in 4:
 			for rank in range(1, 14):
 				_cards.append(card(rank, suit))
-	_rng.shuffle(_cards)
+	if not _rng.stirs:
+		_rng.shuffle(_cards)
 	_next = 0
 	_stacked = false
 
@@ -53,9 +60,47 @@ func stack(cards: Array) -> void:
 func draw() -> Dictionary:
 	if _next >= _cards.size():
 		reset()
+	if _rng.stirs and not _stacked:
+		_bring_forward(_next + _rng.below(_cards.size() - _next))
 	var c: Dictionary = _cards[_next]
 	_next += 1
 	return c.duplicate()
+
+
+## Take the dealt card `back` in among the undealt cards again and deal one
+## of them that `allowed` (a card -> bool) accepts in its place: a card that
+## was dealt face down and has not been shown is as likely to be any of
+## them. Only a shoe on a city's luck does this; any other hands `back`
+## straight back, as does a shoe with no card to offer.
+func exchange(back: Dictionary, allowed: Callable) -> Dictionary:
+	if not _rng.stirs or _stacked:
+		return back
+	var slot := -1
+	for i in _next:
+		if _cards[i] == back:
+			slot = i
+			break
+	if slot < 0:
+		return back
+	_next -= 1
+	var returned: Dictionary = _cards[slot]
+	_cards[slot] = _cards[_next]
+	_cards[_next] = returned
+	var open: Array[int] = []
+	for i in range(_next, _cards.size()):
+		if bool(allowed.call(_cards[i])):
+			open.append(i)
+	if not open.is_empty():
+		_bring_forward(open[_rng.below(open.size())])
+	var c: Dictionary = _cards[_next]
+	_next += 1
+	return c.duplicate()
+
+
+func _bring_forward(index: int) -> void:
+	var picked: Dictionary = _cards[index]
+	_cards[index] = _cards[_next]
+	_cards[_next] = picked
 
 
 func remaining() -> int:

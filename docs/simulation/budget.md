@@ -53,6 +53,8 @@ prime rate, and decides when the city is in fiscal crisis or bankrupt.
 
 ## Timing
 
+- Daily: note the day's tax rates, service funding and enabled ordinances
+  (rule 2a).
 - Scheduled day 18 of every month: accrue one month of every account.
 - Yearly (last day of December, before the review): settle, copy the books,
   age the bonds, move the prime rate, check for crisis and bankruptcy.
@@ -69,10 +71,37 @@ prime rate, and decides when the city is in fiscal crisis or bankrupt.
    truncated toward zero. Income accounts add to the settlement; expense
    accounts subtract.
 2. **Monthly accrual.** On day 18 each account earns one twelfth of its
-   yearly amount at the settings in force that month. Changing a tax rate or a
-   funding level therefore affects the months that follow, never the months
-   already booked. Fractions carry over inside the system, so twelve months at
-   a steady rate always add up to the yearly amount.
+   yearly amount at the settings in force over the month just kept (rule 2a).
+   Fractions carry over inside the system, so twelve months at a steady rate
+   always add up to the yearly amount.
+
+   2a. **The month's settings.** The system keeps the settings of the last
+   `DAYS_PER_MONTH` days: the residential, commercial, industrial and
+   agricultural rates, the eleven sector rates, the funding of police, fire,
+   health, schools and colleges, and which ordinances are enabled. A tax is
+   booked at the mean of its daily rates, service upkeep at the mean of its
+   daily funding, and each ordinance for the share of days it was enabled.
+   Income rounds down and costs round up, so a setting held for one day earns
+   or saves one day's worth and a month of unchanged settings books exactly
+   the amount of the settings themselves. The same days answer the readers
+   that feel the settings: `month_tax_pressure(family)` (zone demand: the mean
+   of each day's pressure at that day's felt rate), `month_agricultural_pressure()`,
+   `month_vote_tax_weight()` (the March vote), `month_sector_rate(sector)`
+   (sector weights) and `month_funding(service)` (service strength and
+   places). A rate held for a few days therefore moves demand, approval and
+   service by those few days' share and never by more than holding the same
+   average all month. What an ordinance does beyond its money is switched,
+   not shared out: `month_ordinance(key)` answers that an ordinance is in
+   force for the month when it was enabled on more than half of the kept
+   days, and the systems that feel it ask that on their own scheduled days
+   (ordinances rule 5). An ordinance enabled only for the day its effect is
+   worked out is billed for the day and does nothing; one disabled only for
+   that day is spared a day's bill and goes on working. When the industrial
+   rate moves with sector shares (economy rule 4.6) every kept day moves with
+   it. Year-end estimates and the advisors use the current settings.
+   Transport funding is read on day 18 by both the bill and the wear it buys
+   and is not kept by day; visitor taxes are booked at the rates that shaped
+   the month's visits (see below).
 3. **Property tax.** Every developed zone building is assessed at
    `zone_value(category, footprint) × stage_multiplier(stage)`, where the
    footprint is 1, 2 or 3 tiles on a side and the stage is the building's
@@ -157,7 +186,13 @@ prime rate, and decides when the city is in fiscal crisis or bankrupt.
 `save()` stores the exact per-account year-to-date amount (in twelfths of a
 yearly cent, so a city loaded mid-year books exactly what it would have
 booked), the year of the last settlement, and the crisis flags
-(`deficit_reported`, `bankruptcy_reported`).
+(`deficit_reported`, `bankruptcy_reported`). While any kept day differs from
+the current settings it also stores `month_days`, the kept days in order. A
+save without it (every older save, and any month with no change) is a month
+at its saved settings: `load()` fills the kept days from the restored
+settings at once, so a setting changed after the load counts from its own
+day like any other change. Only a new city that has not run a day keeps no
+days; its first day's settings stand for the days before it.
 `stats.ledger`, `stats.last_year_ledger`, `stats.bonds`, `stats.prime_rate`,
 `stats.city_value`, `stats.auto_budget` and `stats.bankrupt` are saved with
 `CityStats`.
