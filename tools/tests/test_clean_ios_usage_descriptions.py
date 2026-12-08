@@ -24,7 +24,7 @@ EXPORTED = {
 BUILT = {
     "CFBundleIdentifier": "com.example.game",
     "CFBundleShortVersionString": "0.7",
-    "CFBundleVersion": "0.7",
+    "CFBundleVersion": "12",
 }
 PBXPROJ = """
     buildSettings = {
@@ -100,7 +100,7 @@ def test_check_reads_a_binary_plist_inside_an_ipa(tmp_path, capsys):
     assert tool.main([str(ipa), "--check"]) == 1
     out = capsys.readouterr().out
     assert "FAIL: NSMicrophoneUsageDescription is empty" in out
-    assert "CFBundleVersion: 0.7" in out
+    assert "CFBundleVersion: 12" in out
     assert ipa.read_bytes() == before
 
 
@@ -126,3 +126,19 @@ def test_check_and_apply_cannot_be_combined(tmp_path):
     plist = export_dir(tmp_path, EXPORTED)
     with pytest.raises(SystemExit):
         tool.main([str(plist), "--check", "--apply"])
+
+
+def test_check_fails_when_the_build_number_is_the_version(tmp_path, capsys):
+    app = tmp_path / "SC2D.app"
+    app.mkdir()
+    (app / "Info.plist").write_bytes(plistlib.dumps(dict(BUILT, CFBundleVersion="0.7")))
+    assert tool.main([str(app), "--check"]) == 1
+    assert "FAIL: CFBundleVersion is the version (0.7), not a separate build number" in capsys.readouterr().out
+    project = tmp_path / "export"
+    plist = export_dir(project, dict(EXPORTED, NSCameraUsageDescription="Scan.", NSMicrophoneUsageDescription="None.",
+                                     NSPhotoLibraryUsageDescription="None."))
+    assert tool.main([str(plist)]) == 0
+    (project / "SC2D.xcodeproj" / "project.pbxproj").write_text(
+        PBXPROJ.replace("CURRENT_PROJECT_VERSION = 12", "CURRENT_PROJECT_VERSION = 0.7"), encoding="utf-8")
+    assert tool.main([str(project)]) == 1
+    assert "FAIL: CFBundleVersion is the version (0.7)" in capsys.readouterr().out

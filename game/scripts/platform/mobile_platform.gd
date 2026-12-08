@@ -83,9 +83,10 @@ static func configure_file_picker(picker: FileDialog, environment: Dictionary = 
 		return
 	if not is_mobile(environment):
 		return
-	# Godot 4.6.1 iOS does not provide FEATURE_NATIVE_DIALOG_FILE. Its user://
-	# is Documents, exposed by the Files export options. ACCESS_USERDATA also
-	# prevents navigating above the app sandbox in the custom picker.
+	# Godot's iOS display server (through 4.8) does not provide
+	# FEATURE_NATIVE_DIALOG_FILE, so there is no system document picker. Its
+	# user:// is Documents, exposed by the Files export options. ACCESS_USERDATA
+	# also prevents navigating above the app sandbox in the custom picker.
 	picker.access = FileDialog.ACCESS_FILESYSTEM if native_supported else FileDialog.ACCESS_USERDATA
 	picker.current_dir = ProjectSettings.globalize_path("user://") if native_supported else "user://"
 	# Android's user:// is app-private internal storage the system picker cannot
@@ -95,6 +96,41 @@ static func configure_file_picker(picker: FileDialog, environment: Dictionary = 
 		if not downloads.is_empty(): picker.current_dir = downloads
 	picker.show_hidden_files = false
 	picker.hidden_files_toggle_enabled = false
+
+## iOS copies a city another app hands to the game (AirDrop, Mail, "Open in")
+## into Documents/Inbox, which the game may read and delete from but not write
+## to. Cities found there are moved where the game can use them: .sc2d into the
+## saves folder, so they join the Load City list, and classic .sc2 files into
+## their own folder for importing. A name already taken gets a number; nothing
+## is replaced. Returns the new paths, by name. Other files are left alone.
+## Environment keys inbox_dir/saves_dir/received_dir inject folders.
+const INBOX_DIR := "user://Inbox"
+const RECEIVED_DIR := "user://received"
+
+static func take_incoming_cities(environment: Dictionary = {}) -> PackedStringArray:
+	var taken := PackedStringArray()
+	if not is_ios(environment): return taken
+	var inbox := String(environment.get("inbox_dir",INBOX_DIR))
+	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(inbox)): return taken
+	var targets := {SaveFormat.EXTENSION: String(environment.get("saves_dir",SaveFormat.default_dir())), "sc2": String(environment.get("received_dir",RECEIVED_DIR))}
+	var names := Array(DirAccess.get_files_at(ProjectSettings.globalize_path(inbox)))
+	names.sort()
+	for file_name: String in names:
+		var folder := String(targets.get(file_name.get_extension().to_lower(),""))
+		if folder.is_empty(): continue
+		if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder)) != OK: continue
+		var target := folder.path_join(file_name)
+		var copy := 2
+		while FileAccess.file_exists(target) and copy < 1000:
+			target = folder.path_join("%s %d.%s" % [file_name.get_basename(),copy,file_name.get_extension()])
+			copy += 1
+		if FileAccess.file_exists(target): continue
+		var source := inbox.path_join(file_name)
+		if DirAccess.rename_absolute(ProjectSettings.globalize_path(source),ProjectSettings.globalize_path(target)) != OK:
+			if DirAccess.copy_absolute(ProjectSettings.globalize_path(source),ProjectSettings.globalize_path(target)) != OK: continue
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(source))
+		taken.append(target)
+	return taken
 
 ## Where a desktop city picker first opens: Downloads (shared and downloaded
 ## cities arrive there), then Documents, then home. "" when none exists, which

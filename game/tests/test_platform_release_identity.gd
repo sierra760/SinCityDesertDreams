@@ -8,8 +8,8 @@
 extends "res://tests/test_case.gd"
 
 const VERSION_KEYS := {
-	"macOS": ["application/short_version", "application/version"],
-	"iOS": ["application/short_version", "application/version"],
+	"macOS": ["application/short_version"],
+	"iOS": ["application/short_version"],
 	"Windows Desktop": ["application/file_version", "application/product_version"],
 	"Android": ["version/name"],
 }
@@ -37,6 +37,29 @@ func test_every_preset_reports_the_project_version() -> void:
 		var path := String(presets.get_value(section, "export_path", ""))
 		if path.contains("-v"): check(path.contains("-v" + version), "%s export name carries %s" % [platform, version])
 	check_eq(seen.size(), VERSION_KEYS.size(), "every versioned preset was checked")
+
+
+## Apple's build number (CFBundleVersion) counts uploads and is not the
+## version players see. A blank field would fall back to the project version,
+## and the stores take each build number once, so the second upload of a
+## version would be refused. tools/set_apple_build_number.py raises all three.
+func test_apple_presets_share_a_build_number_apart_from_the_version() -> void:
+	var version := String(ProjectSettings.get_setting("application/config/version", ""))
+	var presets := _presets()
+	var whole_number := RegEx.create_from_string("^[1-9][0-9]*$")
+	var builds := {}
+	var checked := 0
+	for section: String in presets.get_sections():
+		if section.ends_with(".options"): continue
+		if String(presets.get_value(section, "platform", "")) not in ["macOS", "iOS"]: continue
+		checked += 1
+		var preset_name := String(presets.get_value(section, "name", ""))
+		var build := String(presets.get_value(section + ".options", "application/version", ""))
+		check(whole_number.search(build) != null, "%s build number is a whole number, not \"%s\"" % [preset_name, build])
+		check(build != version, "%s build number is not the version" % preset_name)
+		builds[build] = true
+	check_eq(checked, 3, "macOS, macOS App Store and iOS")
+	check_eq(builds.size(), 1, "the Apple presets carry the same build number: %s" % str(builds.keys()))
 
 
 func test_minimum_systems_can_start_the_renderer() -> void:

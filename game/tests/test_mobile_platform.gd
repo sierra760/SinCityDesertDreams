@@ -204,3 +204,53 @@ func test_quitting_the_application_is_offered_only_where_it_works() -> void:
 	for features: Array in [["web"],["web","web_android"],["web","web_ios"]]:
 		check(not platform.can_quit_application({"os_name":"Web","features":features}),"a browser tab cannot quit (%s)" % [features])
 	check_eq(platform.can_quit_application(),OS.get_name() != "iOS" and not OS.has_feature("web"))
+
+const INCOMING := "user://incoming-cities-test"
+
+func _remove_tree(path: String) -> void:
+	var absolute := ProjectSettings.globalize_path(path)
+	if not DirAccess.dir_exists_absolute(absolute): return
+	for folder: String in DirAccess.get_directories_at(absolute): _remove_tree(path.path_join(folder))
+	for file: String in DirAccess.get_files_at(absolute): DirAccess.remove_absolute(absolute.path_join(file))
+	DirAccess.remove_absolute(absolute)
+
+func _put(path: String, text: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+func test_cities_handed_over_on_ios_move_out_of_the_inbox() -> void:
+	var platform: Variant = _platform()
+	if platform == null: return
+	_remove_tree(INCOMING)
+	var folders := {"os_name":"iOS","inbox_dir":INCOMING.path_join("Inbox"),"saves_dir":INCOMING.path_join("saves"),"received_dir":INCOMING.path_join("received")}
+	check_eq(Array(platform.take_incoming_cities(folders)), [], "no Inbox folder means nothing arrived")
+	_put(folders.saves_dir.path_join("Reno.sc2d"), "mine")
+	_put(folders.inbox_dir.path_join("Reno.sc2d"), "theirs")
+	_put(folders.inbox_dir.path_join("Elko.SC2D"), "elko")
+	_put(folders.inbox_dir.path_join("Old Town.sc2"), "classic")
+	_put(folders.inbox_dir.path_join("notes.txt"), "not a city")
+	var desktop := folders.duplicate()
+	desktop.os_name = "macOS"
+	check_eq(Array(platform.take_incoming_cities(desktop)), [], "only iOS has a system Inbox")
+	check(FileAccess.file_exists(folders.inbox_dir.path_join("Reno.sc2d")))
+	var taken: PackedStringArray = platform.take_incoming_cities(folders)
+	check_eq(Array(taken), [folders.saves_dir.path_join("Elko.SC2D"), folders.received_dir.path_join("Old Town.sc2"), folders.saves_dir.path_join("Reno 2.sc2d")], "cities join the Load list, classic cities wait in their own folder")
+	check_eq(FileAccess.get_file_as_string(folders.saves_dir.path_join("Reno.sc2d")), "mine", "a city of the same name is never replaced")
+	check_eq(FileAccess.get_file_as_string(folders.saves_dir.path_join("Reno 2.sc2d")), "theirs")
+	check_eq(FileAccess.get_file_as_string(folders.received_dir.path_join("Old Town.sc2")), "classic")
+	check_eq(Array(DirAccess.get_files_at(ProjectSettings.globalize_path(folders.inbox_dir))), ["notes.txt"], "the Inbox keeps only what is not a city")
+	check_eq(Array(platform.take_incoming_cities(folders)), [], "each city is handed over once")
+	_remove_tree(INCOMING)
+
+func test_ios_browse_stays_in_the_game_folder_without_a_system_picker() -> void:
+	var platform: Variant = _platform()
+	if platform == null: return
+	var picker := FileDialog.new()
+	platform.configure_file_picker(picker, {"os_name":"iOS","native_file_dialog":false})
+	check_eq(picker.use_native_dialog, false)
+	check_eq(picker.access, FileDialog.ACCESS_USERDATA, "the built-in picker cannot leave the game's own folder")
+	platform.configure_file_picker(picker, {"os_name":"iOS","native_file_dialog":true})
+	check_eq(picker.use_native_dialog, true, "the system picker is used as soon as the engine offers one")
+	picker.free()
