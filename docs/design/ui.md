@@ -66,6 +66,18 @@ paused, and Regenerate and Found City remain reachable. Saving an unfounded map
 keeps its stage and generation settings. Founding establishes starting funds
 and the simulation; founded saves and imported cities enter play directly.
 
+A newly founded city starts paused; resuming runs it at the speed chosen for
+it (Slow by default). `GettingStarted` then shows a short list of first steps
+in the bottom-left corner of the map: a power plant, a water pump, a power
+line between them, a road, zoned land within three tiles of the road, and
+starting the clock. Each step ticks itself from the city's layers and stays
+ticked. The list only reads the city. It can be folded or closed, returns
+from Help → Getting Started (or the Help window) while the city is under five
+years old, and is never shown by itself for a loaded or included city. "Don't
+show this for new cities" is the `getting_started` preference. The list joins
+the toolbar's focus loop, so Tab and a controller's D-pad reach it, and on a
+phone it folds to its title when the Tools drawer opens.
+
 Play uses one aerial 3D city, menu bar above, construction palette at left,
 status strip below and minimap inside the remaining map area. The inspector
 opens beside the city; information windows are draggable. There is no playable

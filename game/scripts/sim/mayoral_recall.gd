@@ -56,7 +56,9 @@ func settle(ctx: SimContext, resort: StringName, stake: int, paid: int) -> void:
 	var was_at_risk := _at_risk()
 	visit_loss += stake - paid
 	if not was_at_risk and _at_risk() and not visit_prosecuted:
-		ctx.events.notify(&"recall_warning", {"entry_funds": entry_funds, "loss": visit_loss})
+		# The treasury left and the house minimum let the warning say when
+		# no bet remains to win the loss back with.
+		ctx.events.notify(&"recall_warning", {"entry_funds": entry_funds, "loss": visit_loss, "funds": ctx.city.funds, "minimum": int(CasinoParams.table_limits(resort)["minimum"])})
 
 ## Run after the day's systems, so March's approval vote is already current.
 func advance(ctx: SimContext) -> void:

@@ -90,6 +90,12 @@ func test_speed_status_demand_text_and_compact_layout() -> void:
 	check_eq(bar.find_children("*","Button",true,false), [bar.speed_label, bar.emergency_button], "footer retains one pause control and emergency navigation without a row of speed buttons")
 	check(bar.demand_meter.tooltip_text.contains("100") and bar.demand_meter.tooltip_text.contains("-50"),"demand has readable numeric meaning")
 	check_ne(bar.demand_meter.mouse_filter,Control.MOUSE_FILTER_IGNORE,"demand explanation can be hovered")
+	var caption := bar.find_child("DemandCaption",true,false) as Label
+	check(caption != null, "the demand letters have a caption")
+	if caption != null:
+		for word: String in ["homes", "shops", "industry", "farms"]:
+			check(caption.tooltip_text.contains(word), "the demand letters are explained in plain words: " + word)
+		check_ne(caption.mouse_filter,Control.MOUSE_FILTER_IGNORE,"the letters' explanation can be hovered")
 	await _settle()
 	check(Rect2(0,0,640,400).encloses(bar.speed_label.get_global_rect()),"compact speed status visible")
 	bar.free()

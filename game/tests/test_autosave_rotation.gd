@@ -172,6 +172,13 @@ func test_setting_turns_the_timed_autosave_off_and_changes_its_interval() -> voi
 	files.advance_autosave(2000 + 10 * INTERVAL)
 	check_eq(files.last_autosave_path(), written, "Off writes no timed autosave")
 	options.close()
+	# A later session shows the stored choice as soon as Settings opens,
+	# before the autosave timer has had a turn to fill it in.
+	host.prefs.set_value("autosave_minutes", 10)
+	_new_host()
+	options = host.open_window("options") as OptionsWindow
+	check_eq(options.autosave_button.get_item_text(options.autosave_button.selected), "Every 10 minutes", "Settings opens on the stored choice")
+	options.close()
 
 
 func test_each_city_keeps_three_rotating_copies_of_its_own() -> void:

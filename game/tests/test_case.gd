@@ -7,9 +7,15 @@
 ## The runner in tools/run_tests.py looks for the final "Results:" line.
 extends SceneTree
 
+## The player's own data folder. Nothing in it is ever cleared.
+const PLAYER_USER_DIR := "SinCityDesertDreams"
+## A run mark older than this belongs to a suite that never finished.
+const RUN_MARK_SECONDS := 2400.0
+
 var _passed := 0
 var _failed := 0
 var _current := ""
+var _run_mark := ""
 
 
 ## No suite reaches the street-map, place-search or map-settings servers; suites that
@@ -26,14 +32,56 @@ func _init() -> void:
 	TerrainBasemap.default_request_factory = offline
 	TerrainPlaceSearch.default_request_factory = offline
 	TerrainMapConfig.default_request_factory = offline
+	if may_clear_user_copies(OS.get_user_data_dir(), String(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")),
+			bool(ProjectSettings.get_setting("application/config/use_custom_user_dir", false)), not OS.get_environment("TEST_GAME_PATH").is_empty()):
+		_run_mark = clear_leftover_copies("user://")
 	call_deferred("_run_all")
 
 
 ## Static factories must not outlive this script at engine shutdown.
 func _finalize() -> void:
+	if not _run_mark.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(_run_mark))
 	TerrainBasemap.default_request_factory = Callable()
 	TerrainPlaceSearch.default_request_factory = Callable()
 	TerrainMapConfig.default_request_factory = Callable()
+
+
+## Whether `data_dir` is a private test folder whose leftover copies may be
+## cleared: the runner's own "…Tests-…" folder, or the folder of a project the
+## caller isolated for the runner. Never the player's folder, and never the
+## engine's default folder for a project without a custom name.
+static func may_clear_user_copies(data_dir: String, custom_name: String, custom_enabled: bool, isolated_by_caller: bool) -> bool:
+	if not custom_enabled or custom_name.is_empty() or custom_name == PLAYER_USER_DIR: return false
+	if data_dir.simplify_path().get_file() != custom_name: return false
+	return custom_name.contains("Tests-") or isolated_by_caller
+
+
+## Remove the autosaves and recovery copies an earlier suite left under
+## `base`, so this suite's title does not offer to continue another suite's
+## city. Shards started side by side share one folder: each suite leaves a
+## run mark while it runs, and nothing is cleared while another suite's mark
+## is fresh. Returns this suite's mark, to remove when it ends.
+static func clear_leftover_copies(base: String) -> String:
+	var marks := base.path_join("test-runs")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(marks))
+	var mine := marks.path_join(str(OS.get_process_id()))
+	var now := Time.get_unix_time_from_system()
+	var alone := true
+	for mark: String in DirAccess.get_files_at(marks):
+		var path := marks.path_join(mark)
+		if path == mine: continue
+		if now - float(FileAccess.get_modified_time(path)) > RUN_MARK_SECONDS: DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		else: alone = false
+	var file := FileAccess.open(mine, FileAccess.WRITE)
+	if file != null: file.close()
+	if not alone: return mine
+	for folder: String in ["autosaves", "recovery"]:
+		var dir := base.path_join(folder)
+		if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(dir)): continue
+		for leftover: String in DirAccess.get_files_at(dir):
+			if folder == "recovery" or leftover.get_extension() == SaveFormat.EXTENSION:
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(leftover)))
+	return mine
 
 
 func _run_all() -> void:

@@ -18,7 +18,7 @@ compact are equally easy to get into. The Mayormobile and the helicopter are
 parked at the Mayor's House (see explore-spawns.md). Outdoors, a vehicle in
 reach is entered before a
 resort door, station lift or marina beside it, so an entrance never stops you
-getting in; a mod interaction keeps its precedence. Indoors (lifts, stations,
+getting in; a mission character or other pack interaction answers instead only when it is nearer than the vehicle. Indoors (lifts, stations,
 casino floors) no vehicle answers F. **Escape** opens the Explore menu,
 including Resume, Recover and Return to Build. Use **F** at a marina to board
 a sailboat. Road vehicles steer freely on safe support; trains follow

@@ -118,7 +118,7 @@ local function offer_dialogue(api)
     "My headliner, the Velvet Crooner, wandered off before his big show. Again! Find him before the curtain " ..
     "goes up. Walk around and I'll tell you if you're getting warmer or colder. Every time you catch him he " ..
     "buys you ten more seconds, then slips off to a new hiding spot, a little farther away each time. " ..
-    "Hold the sprint key; he won't wait for you.\n\n" ..
+    "Hold sprint; he won't wait for you.\n\n" ..
     "Careful when you get close. Sometimes he spots you and makes a run for it.",
     {{key = "start", label = "Start the search (3 minutes)"}, {key = "record", label = "What's my best?"},
      {key = "later", label = "Not now"}})

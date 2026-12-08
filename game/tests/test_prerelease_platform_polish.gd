@@ -19,7 +19,7 @@ func test_save_shortcut_names_the_platform_key() -> void:
 	var touch := HelpWindow.fill_keys(row,bindings,true,"iOS")
 	check(mac.contains("City menu (Cmd+S)."),mac)
 	check(windows.contains("City menu (Ctrl+S)."),windows)
-	check(touch.contains("City menu. Load City"),touch)
+	check(touch.contains("City menu. The game also autosaves"),touch)
 	for text: String in [mac,windows,touch]:
 		check(not text.contains("Cmd/Ctrl"),text)
 		check(not text.contains("{") and not text.contains("}"),"no placeholder left: "+text)
@@ -120,14 +120,14 @@ func test_help_speed_and_layout_rows_follow_phone_or_tablet() -> void:
 # Guards against: casino rules and the big-bet confirmation telling iPhone and
 # iPad players to press Enter, R, H or Escape.
 func test_casino_text_without_a_keyboard_names_taps() -> void:
-	check_eq(CasinoLines.confirm_stake(8000,8000,"Deal",false),"Bet $8,000 of the city's $8,000? Tap Deal again to confirm.")
-	check(CasinoLines.confirm_stake(8000,8000,"Deal").contains("Press Enter or Deal again"))
+	check_eq(CasinoLines.confirm_stake(8000,8000,false),"Bet $8,000 of the city's $8,000? " + CasinoLines.RECALL_RULE)
+	check(CasinoLines.confirm_stake(8000,8000).ends_with("Y confirms, N cancels."))
 	for kind: StringName in [&"blackjack", &"video_poker", &"trajectory", &"roulette"]:
 		var limits := {"minimum": 10}
 		var touch := CasinoTableOverlay.rules_text(kind, &"arcology_comstock", limits, false)
-		for key_text: String in ["Keys:", "Enter", "Escape", "keys 1 to 5", "(A)"]:
+		for key_text: String in ["Keys:", "Enter", "Escape", "keys 1 to 5", "(A)", "(Y)", "(N)"]:
 			check(not touch.contains(key_text), "%s touch rules omit %s" % [kind, key_text])
-		check(touch.contains("tap the button again"), "%s touch rules still explain confirmation" % kind)
+		check(touch.contains("choose Confirm bet or Cancel"), "%s touch rules still explain confirmation" % kind)
 		check(CasinoTableOverlay.rules_text(kind, &"arcology_comstock", limits).contains("Keys:"), "%s keyboard rules keep keys" % kind)
 
 # Guards against: iPhone and iPad menus captioning items with keys ("Rotate

@@ -91,6 +91,8 @@ var save_dialog: SaveDialog
 var notice_dialog: NoticeDialog
 var choice_dialog: ConstructionChoiceDialog
 var query_panel: QueryPanel
+## First steps for a newly founded city, in the corner of the map.
+var getting_started: GettingStarted
 ## The gaming-resort table, created the first time one opens.
 var casino_overlay: CasinoTableOverlay
 ## Music, interface sounds and effects.
@@ -150,6 +152,8 @@ var _previous_auto_accept_quit := true
 var _application_suspended := false
 ## False until the title is up; a city file asked for earlier waits here.
 var _title_ready := false
+## Platform readings for the incoming-city check; tests inject folders here.
+var incoming_environment: Dictionary = {}
 var _startup_city_path := ""
 ## False while another application has focus (minimized or behind another window).
 var _cloud_foreground_requested := false
@@ -330,6 +334,9 @@ func _build_chrome() -> void:
 	query_panel.rename_requested.connect(construction.prompt_rename)
 	query_panel.sign_edit_requested.connect(construction.prompt_sign)
 	query_panel.closed.connect(sync_query_feedback)
+	getting_started = GettingStarted.new()
+	ui_layer.add_child(getting_started)
+	getting_started.bind(self)
 
 
 func _build_dialogs() -> void:
@@ -497,6 +504,17 @@ func _open_startup_city() -> void:
 	_startup_city_path = ""
 	if path.is_empty(): path = startup_city_argument(OS.get_cmdline_args())
 	if not path.is_empty() and not is_companion_session(): files.open_external(path)
+	else: _open_incoming_city()
+
+
+## iOS leaves a city sent from AirDrop, Mail or "Open in" in the app's Inbox.
+## Arrivals move beside the player's cities; the first one opens when the
+## title is showing, and otherwise waits in the Load City list. Other systems
+## have no such folder, so this does nothing there.
+func _open_incoming_city() -> void:
+	if not _title_ready or is_companion_session(): return
+	var incoming := Platform.take_incoming_cities(incoming_environment)
+	if not incoming.is_empty() and title_screen.visible and not in_game: open_external_city(incoming[0])
 
 
 ## The first argument that names an existing `.sc2d` or `.sc2` file, or "".
@@ -516,6 +534,11 @@ func start_new_city(params: Dictionary, prebuilt: City = null) -> City:
 
 func found_city() -> bool:
 	return session.found_city()
+
+
+## Bring back the list of first steps for a young city, as Help offers.
+func show_getting_started() -> void:
+	if not getting_started.offer(): show_message("The getting-started list is for a newly founded city.")
 
 
 func regenerate(seed_value: int = -1) -> City:
@@ -726,7 +749,9 @@ func resume_from_background() -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: _cloud_foreground_requested = false
-	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED]: _refresh_foreground_cloud()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED]:
+		_refresh_foreground_cloud()
+		_open_incoming_city.call_deferred()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
 			or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		prefs.flush()
@@ -1070,11 +1095,12 @@ func _begin_keyboard_navigation() -> bool:
 	return toolbar.focus_tools()
 
 
-## True for the city's own controls: the toolbar, footer, menu bar, city name
-## and inspector. Windows, dialogs and text fields are not among them.
+## True for the city's own controls: the toolbar, footer, menu bar, city name,
+## inspector and getting-started list. Windows, dialogs and text fields are
+## not among them.
 func _is_city_chrome(control: Control) -> bool:
 	if control == null or _is_text_field(control): return false
-	for owner: Control in [toolbar, status_bar, menu_bar, query_panel, shell.city_name_button]:
+	for owner: Control in [toolbar, status_bar, menu_bar, query_panel, shell.city_name_button, getting_started]:
 		if is_instance_valid(owner) and (owner == control or owner.is_ancestor_of(control)): return true
 	return false
 
@@ -1343,6 +1369,7 @@ func _on_menu_action(action: StringName, value: Variant) -> void:
 		&"next_damage_site": DisasterDamageReview.show_next(self)
 		&"options": window_manager.open("options")
 		&"help": window_manager.open("help")
+		&"getting_started": show_getting_started()
 		&"cheats": open_cheat_dialog()
 		&"privacy": window_manager.open("privacy")
 		&"about": open_about()
@@ -1624,7 +1651,7 @@ func touch_ui_owned(point: Vector2) -> bool:
 	if not display_layout.logical_rect().has_point(point): return true
 	if menu_bar.owns_point(point): return true
 	if shell.city_name_button.is_visible_in_tree() and shell.city_name_button.get_global_rect().has_point(point): return true
-	for control: Control in [status_bar,toolbar,query_panel]:
+	for control: Control in [status_bar,toolbar,query_panel,getting_started]:
 		if control.is_visible_in_tree() and control.get_global_rect().has_point(point): return true
 	if is_exploring() and explore_hud.navigation.owns_touch(point): return true
 	if mini_map.visible and mini_map.frame_rect().has_point(point): return true

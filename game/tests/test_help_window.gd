@@ -131,15 +131,55 @@ func test_ios_only_rows_stay_off_other_touch_devices() -> void:
 	check(android_files,"Android players learn where the picker opens")
 
 
-# Guards against: Help saying every city opens paused, when a newly founded
-# city starts running at Slow and only loaded and included cities wait.
+# Guards against: Help describing a clock that starts by itself. A newly
+# founded city waits paused, like a loaded or included one, and the rows say
+# how to start it.
 func test_speed_rows_say_which_cities_open_paused() -> void:
 	var rows := 0
+	var bindings := ControlBindings.new()
 	for entry: Array in HelpWindow.ROWS:
 		if String(entry[0]) != "Choose a speed": continue
 		rows += 1
 		var text := String(entry[1])
-		check(not text.contains("Cities open paused"),"not every city opens paused: "+text)
-		check(text.contains("A new city starts running at Slow"),"a founded city is already running: "+text)
-		check(text.contains("loaded or included city opens paused"),"saved and included cities wait: "+text)
+		check(not text.contains("Cities open paused"),"the row names which cities open paused: "+text)
+		check(text.contains("A new city starts paused"),"a founded city waits for the player: "+text)
+		check(not text.contains("starts running"),"no clock starts by itself: "+text)
+		check(text.contains("loaded or included city"),"saved and included cities wait too: "+text)
+		var touch := String(entry[2]) == "touch"
+		var shown := HelpWindow.fill_keys(text,bindings,touch,"iOS" if touch else "macOS",false)
+		check(shown.contains("the speed readout in the footer"),"the footer control starts the clock: "+shown)
+		if touch: check(HelpWindow.fill_keys(text,bindings,true,"iOS",true).contains("Tap the pause button in the footer"),"a phone names its pause button")
+		else: check(shown.contains("P pauses and resumes"),"the pause key is named: "+shown)
 	check_eq(rows,2,"one speed row for desktop and one for touch")
+
+
+# Guards against: the first-city rows promising a running clock at founding,
+# and the guide leaving out the rows players are sent to from elsewhere.
+func test_first_city_rows_match_a_paused_start() -> void:
+	var titles: Dictionary = {}
+	var first := ""
+	for entry: Array in HelpWindow.ROWS:
+		if entry.size() < 2: continue
+		check(not titles.has([entry[0],entry[2] if entry.size() > 2 else ""]),"no row is listed twice: "+String(entry[0]))
+		titles[[entry[0],entry[2] if entry.size() > 2 else ""]] = true
+		if String(entry[0]) == "Shape, then found": first = String(entry[1])
+	check(first.contains("leaves the city paused") and not first.contains("starts the clock"),first)
+	for title: String in ["Getting started","Power and water","Save and recover","Mission packs","Playing a mission","Big bets","Recall elections","Tables with a controller","Gamepad in Build","Gamepad in Explore","Gamepad and names"]:
+		check(titles.has([title,""]),"the guide has a row for "+title)
+	check(titles.has(["Open a city file","desktop"]) and titles.has(["Open a city file","ios"]),"opening a city file is explained per system")
+	var bindings := ControlBindings.new()
+	for entry: Array in HelpWindow.ROWS:
+		if entry.size() < 2: continue
+		for phone: bool in [false,true]:
+			var text := HelpWindow.fill_keys(String(entry[1]),bindings,phone,"iOS" if phone else "macOS",phone)
+			check(not text.contains("{") and not text.contains("}"),"no placeholder is left in "+String(entry[0]))
+	var packs := ""
+	var save := ""
+	var pad := ""
+	for entry: Array in HelpWindow.ROWS:
+		if String(entry[0]) == "Mission packs": packs = String(entry[1])
+		if String(entry[0]) == "Save and recover": save = String(entry[1])
+		if String(entry[0]) == "Gamepad in Build": pad = String(entry[1])
+	check(packs.contains("starts turned off") and packs.contains("Explore Mods") and packs.contains("Explore menu") and packs.contains("Settings → General"),"where packs are turned on: "+packs)
+	check(save.contains("autosaves") and save.contains("Continue") and not save.contains("yearly automatic backups"),save)
+	check(pad.contains("Start pauses the city"),pad)

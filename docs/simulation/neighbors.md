@@ -50,8 +50,8 @@ city with them.
 ## Rules
 
 1. **Founding.** Each neighbor takes a distinct name from `CityNames`, our
-   invented desert names plus every real Nevada place name, never the city's
-   own name. Saves store the names as text; older saves that stored an index
+   invented desert names plus the real Nevada place names, less a short list
+   that is never offered (`CityNames.WITHHELD`), never the city's own name. Saves store the names as text; older saves that stored an index
    into `LEGACY_NAME_POOL` keep their towns. Each neighbor also takes a
    population equal to the smallest of three draws of
    `FOUNDING_MIN + rng.below(FOUNDING_SPREAD)`. Its output starts at the

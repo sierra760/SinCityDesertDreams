@@ -138,6 +138,7 @@ func option_values() -> Dictionary:
 		"explore_invert_y": preferences.get("explore_invert_y",false),
 		"water_animation": preferences.get("water_animation",true),
 		"pause_in_background": preferences.get("pause_in_background",true),
+		"autosave_minutes": preferences.get("autosave_minutes",5),
 		"music_enabled": preferences.get("music_enabled",true),
 		"effects_enabled": preferences.get("effects_enabled",true),
 		"music_volume": preferences.get("music_volume",0.8),

@@ -209,7 +209,7 @@ jobs:
           ditto -x -k build/macos/SC2D-macos.zip build/macos/unpacked
           app=$(find build/macos/unpacked -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app" || { echo "::error::export contains no .app"; exit 1; }
-          for library in libSCDDGeometry.dylib libSCDDExploreLua.dylib libSCDDNativeShare.dylib libSCDDAppleCloud.dylib; do
+          for library in libSCDDGeometry.dylib libSCDDExploreLua.dylib libSCDDNativeShare.dylib; do
             find "$app" -name "$library" | grep -q . || { echo "::error::export is missing $library"; exit 1; }
           done
           echo "APP=$app" >> "$GITHUB_ENV"
@@ -249,7 +249,6 @@ jobs:
           "$GODOT" --headless --path game --export-release "iOS" "$GITHUB_WORKSPACE/build/ios/SC2D.xcodeproj"
           plist=$(find build/ios -maxdepth 2 -name '*-Info.plist' -print -quit)
           test -n "$plist" || { echo "::error::export contains no Info.plist"; exit 1; }
-          python tools/clean_ios_usage_descriptions.py "$plist" --apply
           python tools/clean_ios_usage_descriptions.py build/ios --check
       - name: Build unsigned device app
         run: |
@@ -260,7 +259,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           app=$(find build/ios/DerivedData/Build/Products -maxdepth 2 -name '*.app' -print -quit)
           test -n "$app" || { echo "::error::xcodebuild produced no .app"; exit 1; }
-          for framework in SCDDGeometry SCDDExploreLua SCDDNativeShare SCDDAppleCloud; do
+          for framework in SCDDGeometry SCDDExploreLua SCDDNativeShare; do
             test -d "$app/Frameworks/$framework.framework" || { echo "::error::app is missing $framework.framework"; exit 1; }
           done
           du -sh "$app"
