@@ -104,10 +104,13 @@ static func _reconcile(city: City, topology: StreetTopology, metadata: Dictionar
 	var reserved: Dictionary = {}
 	var automatic: Dictionary = {}
 	for anchor: Vector2i in anchors:
-		var candidate := _candidate(city,topology,anchor,metadata,surface)
 		var custom := String(city.facilities.get(anchor,{}).get("name",""))
-		if not custom.is_empty(): reserved[_comparison(custom)] = true
-		elif candidate.ids.is_empty(): reserved[_comparison(_fallback(anchor,city.building.atv(anchor)==Buildings.SUBWAY_STATION))] = true
+		if not custom.is_empty():
+			# A custom name only reserves its title; its streets are never read.
+			reserved[_comparison(custom)] = true
+			continue
+		var candidate := _candidate(city,topology,anchor,metadata,surface)
+		if candidate.ids.is_empty(): reserved[_comparison(_fallback(anchor,city.building.atv(anchor)==Buildings.SUBWAY_STATION))] = true
 		else: candidates[anchor] = candidate
 	# Reserve surviving source identities first, including spelling updates.
 	for anchor: Vector2i in anchors:

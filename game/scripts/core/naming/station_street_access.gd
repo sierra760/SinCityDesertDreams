@@ -11,6 +11,9 @@ const RADIUS := 2
 const STEP := .045 # ExplorePedestrian's bounded physical step.
 const MIN_NORMAL_Y := CityTraversalWorld3D.MIN_NORMAL_Y
 const DIRS: Array[Vector2i] = [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
+## The subway pavilion's doorway lies this far from the middle of its plaza
+## edge, toward the lift.
+const SUBWAY_DOOR_OFFSET := .24
 
 static func surface_entrance(city: City, anchor: Vector2i) -> Dictionary:
 	var code := city.building.atv(anchor)
@@ -68,32 +71,66 @@ static func neighbors(city: City, topology: StreetTopology, anchor: Vector2i, me
 	var surface_city := surface if surface != null else topology.flood_free(city)
 	var entrance := surface_entrance(surface_city,anchor)
 	var rect: Rect2i = entrance.footprint
-	var bounds := rect.grow(RADIUS)
 	var position: Vector3 = entrance.position
 	var facing := Vector2i(roundi(sin(float(entrance.yaw))),roundi(cos(float(entrance.yaw))))
 	var reached: Dictionary = {}
 	var queue: Array[Vector2i] = []
+	_seed(surface_city,rect,position,facing,reached,queue)
+	_flood(surface_city,rect,reached,queue,0)
+	result = _streets(surface_city,topology,metadata,reached,Vector2(position.x,position.z))
+	if not result.is_empty() or not bool(entrance.subway): return result
+	# A subway entrance stands on an open plaza: its pavilion fills one corner
+	# and a pedestrian steps off any side that is not built over. When the
+	# facing tile leads to no named street, every side of the plaza counts,
+	# and streets are ranked from the pavilion doorway, where riders come out.
+	var expanded := queue.size()
+	var center := Vector2(rect.position)+Vector2(.5,.5)
+	for side: Vector2i in DIRS:
+		var edge := center+Vector2(side)*.5
+		_seed(surface_city,rect,Vector3(edge.x,position.y,edge.y),side,reached,queue)
+	if queue.size()==expanded: return result
+	_flood(surface_city,rect,reached,queue,expanded)
+	return _streets(surface_city,topology,metadata,reached,subway_doorway(rect,facing))
+
+## Where riders leave a subway pavilion at street level: the doorway stands on
+## the plaza edge opposite the side the model faces, beside its lift (the
+## first point of ExploreTransitWorld3D.access_waypoints).
+static func subway_doorway(rect: Rect2i, facing: Vector2i) -> Vector2:
+	return Vector2(rect.position)+Vector2(.5,.5)-Vector2(facing)*.5+Vector2(facing.y,-facing.x)*SUBWAY_DOOR_OFFSET
+
+## Start walking from the tile across `edge`, a point on the station's rim
+## facing `facing`, when that tile is open ground level with the station.
+static func _seed(city: City, rect: Rect2i, edge: Vector3, facing: Vector2i, reached: Dictionary, queue: Array[Vector2i]) -> void:
 	# A two-tile facade's central passage can straddle a cell boundary.
 	# Inspect its actual walking width rather than selecting one arbitrary
 	# half with floor(). Enclosed fronts never seed a path through the lot.
 	for across: float in [-.15,0.0,.15]:
-		var front_point := Vector2(position.x,position.z)+Vector2(facing)*.001+Vector2(-facing.y,facing.x)*across
+		var front_point := Vector2(edge.x,edge.z)+Vector2(facing)*.001+Vector2(-facing.y,facing.x)*across
 		var front := Vector2i(floori(front_point.x),floori(front_point.y))
-		if reached.has(front) or not _walkable(surface_city,front,rect): continue
-		var point := CityGeometry3D.point_on_ground(surface_city,front,front_point-Vector2(front))
-		if absf(point.y-position.y)>STEP+.00001: continue
+		if reached.has(front) or not _walkable(city,front,rect): continue
+		var point := CityGeometry3D.point_on_ground(city,front,front_point-Vector2(front))
+		if absf(point.y-edge.y)>STEP+.00001: continue
 		reached[front] = true
 		queue.append(front)
-	var cursor := 0
+
+## Walk outward from the queued tiles, from `cursor` on, within RADIUS of the
+## station.
+static func _flood(city: City, rect: Rect2i, reached: Dictionary, queue: Array[Vector2i], cursor: int) -> void:
+	var bounds := rect.grow(RADIUS)
 	while cursor<queue.size():
 		var cell := queue[cursor]
 		cursor += 1
 		for direction: Vector2i in DIRS:
 			var other := cell+direction
-			if reached.has(other) or not bounds.has_point(other) or not _walkable(surface_city,other,rect): continue
-			if not _passage(surface_city,cell,other): continue
+			if reached.has(other) or not bounds.has_point(other) or not _walkable(city,other,rect): continue
+			if not _passage(city,cell,other): continue
 			reached[other] = true
 			queue.append(other)
+
+## The named street connections at the reached tiles, with their distances
+## from `origin`.
+static func _streets(city: City, topology: StreetTopology, metadata: Dictionary, reached: Dictionary, origin: Vector2) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
 	# Topology's structural open nodes and rendered points are authoritative.
 	# Only the reached cells' open nodes, in the topology's own (row-major) order.
 	var reached_cells: Array = reached.keys()
@@ -102,7 +139,7 @@ static func neighbors(city: City, topology: StreetTopology, anchor: Vector2i, me
 		var node := topology.open_node(cell)
 		if node.is_empty(): continue
 		var node_position: Vector3 = topology.node_point(node)
-		if absf(node_position.y-CityGeometry3D.ground_height(surface_city,node.cell))>STEP+.00001: continue
+		if absf(node_position.y-CityGeometry3D.ground_height(city,node.cell))>STEP+.00001: continue
 		for key: String in node.links:
 			var id := int(metadata.links.get(key,0))
 			if id==0 or not metadata.streets.has(id): continue
@@ -112,9 +149,9 @@ static func neighbors(city: City, topology: StreetTopology, anchor: Vector2i, me
 			var distance := INF
 			for sample: Vector3 in points:
 				var sample_cell := Vector2i(floori(sample.x),floori(sample.z))
-				if reached.has(sample_cell): distance=minf(distance,Vector2(sample.x-position.x,sample.z-position.z).length_squared())
+				if reached.has(sample_cell): distance=minf(distance,Vector2(sample.x-origin.x,sample.z-origin.y).length_squared())
 			var approach := Vector2(node.cell)+Vector2(.5,.5)+Vector2(direction)*.25
-			result.append({"key":key,"street_id":id,"cell":node.cell,"direction":DIRS.find(direction),"degree":node.links.size(),"distance":distance,"junction_distance":Vector2(node_position.x-position.x,node_position.z-position.z).length_squared(),"approach_distance":approach.distance_squared_to(Vector2(position.x,position.z))})
+			result.append({"key":key,"street_id":id,"cell":node.cell,"direction":DIRS.find(direction),"degree":node.links.size(),"distance":distance,"junction_distance":Vector2(node_position.x-origin.x,node_position.z-origin.y).length_squared(),"approach_distance":approach.distance_squared_to(origin)})
 	return result
 
 static func station_connections(value: City, rect: Rect2i, subway := false) -> Array[Dictionary]:

@@ -41,10 +41,18 @@ Gantries need a straight carriageway tile, not a crossing, bridge deck or ramp
 mouth; a junction tile needs a verge corner no steeper than about 40 degrees.
 Signs follow the existing label visibility option.
 
-Rail and subway stations use nearby accessible street or intersection names.
+Rail and subway stations use nearby accessible street or intersection names:
+the nearest crossing of two named streets a pedestrian can walk to within two
+tiles of the station, otherwise the nearest named street. A rail station is
+reached through the front of its hall. A subway entrance stands on a small
+plaza that can be left on any side, so it looks through the tile it faces
+first and, when that tile is built over or leads to no named street, through
+the plaza's other open sides, taking the street nearest its doorway.
 Palms, rubble and small parks do not block that access; water, highways,
-steep grades and buildings do. Names update when a station is placed and
-whenever a nearby street is named or renamed.
+steep grades and buildings do, so a station with no street it can walk to
+keeps a coordinate name such as "Subway 110,3". Names update when a station
+is placed, when a city is opened and whenever a nearby street is named or
+renamed.
 Generated duplicates receive stable numeric suffixes shared by both station types.
 Inspect, entrances, platforms, destination pickers and transit messages use the same
 name. To customize a station, choose **Rename** in its inspector. A custom name

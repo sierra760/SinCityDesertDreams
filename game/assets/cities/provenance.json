@@ -70,8 +70,8 @@
     {
       "name": "Foothills Ranch",
       "file": "Foothills Ranch.sc2d",
-      "bytes": 141601,
-      "sha256": "b5f4aeb023ecee96f2d199b9f2749fb91128d2fc86e29265ed820faa7ae244a1",
+      "bytes": 142895,
+      "sha256": "13687a9950849d559dfce90d863823a0c29fe639256bbeaa8954a7a0cb162836",
       "source": {
         "file": "Foothills Ranch.sc2",
         "bytes": 103043,
@@ -113,8 +113,8 @@
     {
       "name": "Harbor Palms",
       "file": "Harbor Palms.sc2d",
-      "bytes": 178960,
-      "sha256": "43a491326686acf0c01b845c0a778495e5ddf05d6a8b3936dd8039154f40b4d2",
+      "bytes": 180219,
+      "sha256": "70be5daf779e081f5d4726b79dca9389ddfafc0cc40993270c921ccf8256aa9b",
       "source": {
         "file": "Lawndale.sc2",
         "bytes": 113771,
@@ -135,8 +135,8 @@
     {
       "name": "Juniper Basin",
       "file": "Juniper Basin.sc2d",
-      "bytes": 552749,
-      "sha256": "616699ebff7dfec9bc3eda49b2922574c532a2d13bb0a2b9fe79773c16123453",
+      "bytes": 553275,
+      "sha256": "eb4de1513f2bc92a67b5efe35fa05608cb72a53ec12fe1f956af72710c15d975",
       "source": {
         "file": "Old Bottle.sc2d",
         "bytes": 550271,
@@ -157,8 +157,8 @@
     {
       "name": "La Presa",
       "file": "La Presa.sc2d",
-      "bytes": 170303,
-      "sha256": "0c6a610debbc6b1eeddb600a4c17da5fcba7373709ce5231b0729b4bb3e5ac7e",
+      "bytes": 171194,
+      "sha256": "b008e05c8fcff7673dea637882872b37bf18685834da23bee7cf054b10091328",
       "source": {
         "file": "La Presa.sc2",
         "bytes": 105873,
@@ -244,8 +244,8 @@
     {
       "name": "Valle del Mar",
       "file": "Valle del Mar.sc2d",
-      "bytes": 205556,
-      "sha256": "30540725b4483aa337780bf0829825509c9f12b13cdba09d5729ccee8b1d2016",
+      "bytes": 205823,
+      "sha256": "0fd4aed7141d7a61d9fdf9581b1d8812f38726414afa950621571555a7a9d8a2",
       "source": {
         "file": "Valle del Mar.sc2",
         "bytes": 110142,
