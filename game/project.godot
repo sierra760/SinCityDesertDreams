@@ -15,7 +15,7 @@ container_id="iCloud.com.sierraburkhart.sincitydesertdreams"
 
 [application]
 
-config/name="Sin City - Desert Dreams"
+config/name="Sin City: Desert Dreams"
 config/version="0.9.0"
 run/main_scene="res://scenes/main.tscn"
 config/use_custom_user_dir=true
@@ -28,6 +28,7 @@ config/icon="res://assets/ui/app_icon.svg"
 config/macos_native_icon="res://assets/ui/app-icon/desktop/macos.icns"
 config/windows_native_icon="res://assets/ui/app-icon/desktop/windows.ico"
 config/name.ios="SC2D"
+config/name.macos="Sin City - Desert Dreams"
 
 [audio]
 

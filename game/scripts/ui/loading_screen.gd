@@ -77,7 +77,7 @@ func _init() -> void:
 	_column.name = "Column"
 	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(_column)
-	_brand = UIFactory.make_label("SIN CITY · DESERT DREAMS", UITheme.FONT_SMALL, GOLD)
+	_brand = UIFactory.make_label("SIN CITY: DESERT DREAMS", UITheme.FONT_SMALL, GOLD)
 	_brand.add_theme_font_override("font", UITheme.FALLBACK_FONT)
 	_brand.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_column.add_child(_brand)

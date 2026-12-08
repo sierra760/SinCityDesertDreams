@@ -672,3 +672,30 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+===============================================================================
+
+ADDITIONAL PERMISSION UNDER GNU GPL VERSION 3 SECTION 7
+
+The text above is the complete, unmodified GNU General Public License,
+version 3. The following additional permission applies to the project-authored
+code of Sin City: Desert Dreams, Copyright (C) 2026 Bristlecone Artists LLC.
+
+To the extent Bristlecone Artists LLC holds the necessary copyright rights in
+the project-authored code of Sin City: Desert Dreams, it grants additional
+permission under section 7 of GNU GPL version 3 to distribute that code in
+object-code form through Apple's App Store, including Apple's signing,
+platform access controls and standard Usage Rules. This permission does not
+reduce any recipient's rights under GNU GPL version 3 or later to the
+corresponding source code distributed separately. The corresponding source and
+all build scripts necessary under the GPL will be supplied at a publicly
+accessible release-specific URL alongside the applicable GPL notices.
+
+This permission applies only to code whose copyright holders have authorized
+it. It grants no rights in third-party code, fonts, engine components,
+trademarks or assets. Their existing licenses and notices remain applicable.
+It does not authorize commercial use of project-owned assets under CC BY-NC-SA
+4.0.
+
+The source for each released version is in the public repository at its
+version tag: https://github.com/sierra760/SinCityDesertDreams/tree/v<version>

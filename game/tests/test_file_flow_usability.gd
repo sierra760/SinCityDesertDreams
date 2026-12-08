@@ -129,7 +129,7 @@ func test_load_errors_name_the_file_in_plain_words() -> void:
 	file.close()
 	check(not host.load_city(junk))
 	check(host.notice_dialog.body_label.text.contains("file-flow-junk.sc2d"))
-	check(host.notice_dialog.body_label.text.contains("isn't a Sin City - Desert Dreams city"))
+	check(host.notice_dialog.body_label.text.contains("isn't a Sin City: Desert Dreams city"))
 	check(not host.notice_dialog.body_label.text.contains("user://"))
 	host.notice_dialog.dismiss()
 	check(not host.load_city(newer))

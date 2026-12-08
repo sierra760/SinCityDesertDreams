@@ -72,21 +72,22 @@ The game uses an app-folder picker on iOS; copying through Files supplies the
 file before selection. Cloud providers remain usable through Files' copy action.
 The folder label follows the installed app's display name.
 
-Named cities live in `saves/`. Annual backups and `recovery/suspended.sc2d` are
+Named cities live in `saves/`. Autosaves (every few minutes and each January,
+three copies per city, in `autosaves/`) and `recovery/suspended.sc2d` are
 separate. Leaving the app pauses city time and movement and attempts a verified
 suspension recovery save. **Load City** lists it as **Recovery copy (saved when the app
 went to the background)**. Loading it clears the manual save target; use **City → Save City
 As** to keep a named copy. A recovered city that was never saved under a name
 stays unsaved, so leaving it asks first, and its recovery copy is kept until
-you save the city. This does not replace a named save or the annual
-backup. Unfounded maps keep their editing stage and generator settings. A
+you save the city. This does not replace a named save or an
+autosave. Unfounded maps keep their editing stage and generator settings. A
 recovery-write failure is reported upon return.
 
 Returning to the app leaves city time paused and Explore suspended. Resume city
 time through Speed and movement through the Explore menu. Actor positions remain
 session-only and are not added to the city save format. As with any mobile app,
 a process killed before receiving its background notification cannot write a new
-recovery; named saves and annual backups are the durable checkpoints.
+recovery; named saves and autosaves are the durable checkpoints.
 
 ## Display and graphics
 

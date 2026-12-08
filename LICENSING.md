@@ -17,8 +17,9 @@ A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License along with
 this program. If not, see <https://www.gnu.org/licenses/>.
 
-The complete, unmodified GPLv3 text is in [LICENSE](LICENSE). The SPDX identifier
-for the code's license is `GPL-3.0-or-later`.
+The complete, unmodified GPLv3 text is in [LICENSE](LICENSE), followed by the
+additional permission below. The SPDX identifier for the code's license is
+`GPL-3.0-or-later`.
 
 This grant covers project-authored GDScript, shaders, Python and JavaScript,
 including game implementation, tests, development tools and asset-building scripts.
@@ -27,6 +28,28 @@ and simulation parameter data needed to build and run that code. Source files
 carry copyright and SPDX notices; existing third-party notices take precedence
 for their respective material. Contributors retain copyright in their own
 contributions and contribute code under the same GPLv3-or-later terms.
+
+### Additional permission under GNU GPL version 3 section 7
+
+To the extent Bristlecone Artists LLC holds the necessary copyright rights in
+the project-authored code of Sin City: Desert Dreams, it grants additional
+permission under section 7 of GNU GPL version 3 to distribute that code in
+object-code form through Apple's App Store, including Apple's signing, platform
+access controls and standard Usage Rules. This permission does not reduce any
+recipient's rights under GNU GPL version 3 or later to the corresponding source
+code distributed separately. The corresponding source and all build scripts
+necessary under the GPL will be supplied at a publicly accessible
+release-specific URL alongside the applicable GPL notices.
+
+This permission applies only to code whose copyright holders have authorized
+it. It grants no rights in third-party code, fonts, engine components,
+trademarks or assets. Their existing licenses and notices remain applicable. It
+does not authorize commercial use of project-owned assets under CC BY-NC-SA
+4.0.
+
+The source for each released version is in this repository at its version tag:
+`https://github.com/sierra760/SinCityDesertDreams/tree/v<version>`. The game's
+About window shows the address for the version that is running.
 
 ## Project-owned art and assets — CC BY-NC-SA 4.0
 
@@ -59,6 +82,9 @@ In short, you may share and adapt these assets if you:
 The legal code governs. These terms bind licensees, not Bristlecone Artists
 LLC. Commercial use of the assets requires separate written permission from
 Bristlecone Artists LLC.
+
+Bristlecone Artists LLC, the copyright holder, distributes the store builds
+under its own rights; the non-commercial terms are the license others receive.
 
 Suggested attribution:
 
@@ -151,6 +177,8 @@ Distribute project assets non-commercially, with attribution and the CC BY-NC-SA
 4.0 terms. Third-party material needs whatever its own license requires.
 
 The game bundles the GPL as `game/legal/COPYING.txt`, the asset license as
-`game/legal/CC-BY-NC-SA-4.0.txt` and a scope notice as `game/legal/NOTICE.txt`.
-The title's **License** button opens the full GPL text without a network
-connection. All export presets include these notices.
+`game/legal/CC-BY-NC-SA-4.0.txt` and a scope notice, which carries the
+additional permission, as `game/legal/NOTICE.txt`. The title's **License**
+button opens the additional permission and the full GPL text without a network
+connection, and **About** shows the source address for the running version.
+All export presets include these notices.

@@ -243,8 +243,9 @@ func _build() -> void:
 
 	var view := _menu("View")
 	_item(view, "Explore at Street Level", &"explore")
-	# A browser cannot accept the headset's connection, so the Web build has no
-	# VR item. The two Explore items share their group without a separator.
+	# Only builds that can host a headset have the VR item: not the Web build,
+	# and not a store build exported without the "vr_host" feature. The two
+	# Explore items share their group without a separator.
 	if CompanionLinkHost.supported():
 		_item(view, "Explore in VR…", &"explore_vr")
 		set_enabled(&"explore_vr", false)

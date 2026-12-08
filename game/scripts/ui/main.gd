@@ -201,6 +201,9 @@ func _ready() -> void:
 	_previous_auto_accept_quit = get_tree().auto_accept_quit
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(files.quit_game)
+	# The Mac build's project name avoids the colon its app file cannot hold,
+	# so the window is titled with the game's name here.
+	get_window().title = "Sin City: Desert Dreams"
 	# A companion launched beside another copy of the game keeps its own settings.
 	if XrSession.is_companion(): preferences_path = XrSession.user_arg("--vr-prefs=", preferences_path)
 	preferences = Platform.read_view_preferences(preferences_path)
@@ -1387,10 +1390,11 @@ func open_about() -> void:
 	var body := "Version %s\n\n" % version
 	body += "Developed by Sierra Burkhart (sierra760)\n© 2026 Bristlecone Artists LLC\n\n"
 	body += "A desert city builder. Lay out zones, wire them up, keep the water flowing and the books balanced.\n\n"
-	body += "Project-authored code: GNU General Public License, version 3 or later (GPL-3.0-or-later). Free software; no warranty.\n\n"
-	body += "Art, models and included cities: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC-BY-NC-SA-4.0).\n\n"
+	body += "Project-authored code: GNU General Public License, version 3 or later (GPL-3.0-or-later), with an additional permission for Apple's App Store. Free software; no warranty.\n\n"
+	body += "Art, models and included cities: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC-BY-NC-SA-4.0). %s\n\n" % LicenseWindow.PUBLISHER_RIGHTS
+	body += "Source code for this version: %s\n\n" % LicenseWindow.source_url(version)
 	body += "Fonts and third-party components retain their separate terms and notices. Read License for the full code license."
-	notices.queue("About Sin City - Desert Dreams", body,
+	notices.queue("About Sin City: Desert Dreams", body,
 		[["Done", &"ok"], ["Read License", &"license"]], _on_about_closed)
 
 
