@@ -253,6 +253,8 @@ func _place_hint() -> void:
 
 func set_status(status: Dictionary) -> void:
 	if not is_instance_valid(_actor_label): return
+	# The journal arrives most recent first: the tracked line is the active
+	# objective of the job last started or last moved on.
 	var journal: Array = status.get("objectives",[])
 	var tracked := ""
 	var lines := PackedStringArray()

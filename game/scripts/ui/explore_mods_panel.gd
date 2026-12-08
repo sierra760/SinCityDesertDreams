@@ -189,6 +189,25 @@ func _card(entry: Dictionary, at_limit: bool) -> PanelContainer:
 	if progress != null and not progress.get_state(id,int(entry.manifest.state_version)).ok:
 		state = "Saved progress is from another version · open Details to reset it"
 		state_color = UITheme.MONEY_NEGATIVE
+	elif entry.enabled and service != null and service.stopped(id):
+		# A pack that stopped during this visit: say so, with the one button
+		# that starts it again, on a row that wraps on a narrow phone.
+		var stopped_row := HBoxContainer.new()
+		stopped_row.add_theme_constant_override("separation",8)
+		column.add_child(stopped_row)
+		_label("Stopped · starts again the next time you enter Explore, or press Restart and resume",stopped_row,UITheme.FONT_SMALL,UITheme.MONEY_NEGATIVE)
+		var restart := UIFactory.make_button("Restart","Start %s again when you resume Explore." % title)
+		restart.name = "Restart_"+id
+		restart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		restart.pressed.connect(func() -> void:
+			service.restart(id)
+			refresh()
+			# The button is gone from the rebuilt card; focus stays on the card.
+			var rebuilt := rows.find_child("Toggle_"+id,true,false) as Control
+			if rebuilt != null and is_inside_tree(): rebuilt.grab_focus.call_deferred()
+			_say("%s will start again when you resume Explore." % title))
+		stopped_row.add_child(restart)
+		state = ""
 	if not state.is_empty(): _label(state,column,UITheme.FONT_SMALL,state_color)
 	var last_error := _last_error(id)
 	if not last_error.is_empty():

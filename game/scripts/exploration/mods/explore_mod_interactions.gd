@@ -22,6 +22,8 @@ func register(owner: String, key: String, target: Dictionary, label: String) -> 
 	_owned[owner] = entries
 	return {"code":"ok"}
 
+## The interaction nearest the player within range, or {}. The copy carries
+## "distance", in tiles from the player to the interaction's point.
 func nearby(player: Dictionary) -> Dictionary:
 	var position := ExploreWorldQueries.point(player)
 	if not position.is_finite(): return {}
@@ -41,7 +43,9 @@ func nearby(player: Dictionary) -> Dictionary:
 			if d < distance or (d == distance and earlier):
 				distance = d
 				closest = entry
-	return closest.duplicate(true)
+	var found := closest.duplicate(true)
+	if not found.is_empty(): found["distance"] = sqrt(distance)
+	return found
 
 func activate(player: Dictionary) -> Dictionary:
 	if not _dialogue.is_empty() or (busy.is_valid() and busy.call()): return {"code":"busy"}

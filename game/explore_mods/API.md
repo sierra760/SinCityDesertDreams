@@ -10,7 +10,10 @@ preferences choose packs; loading a saved city never turns one on. Eight packs
 can be on at once; the other checkboxes are unavailable until one is turned off.
 
 Each pack is one card: its name and checkbox, a short description, and a status
-line when it is on, running, or reports an error. **Details** shows the version,
+line when it is on, running, stopped, or reports an error. A pack that stops on
+an error during play is named once in an on-screen message. It starts again with
+the next Explore visit, or sooner with the **Restart** button on its card, then
+Resume. An ordinary Resume leaves a stopped pack stopped. **Details** shows the version,
 source location, Reload and Reset progress. Reload reads
 the selected pack's edited source while Explore is suspended, validates a whole
 snapshot, then publishes a fresh version directory. Other packs keep their VM,
@@ -139,10 +142,17 @@ pedestrian (512) or vehicle (384) budget, the ambient pedestrian or street
 vehicle furthest from the player leaves traffic to make room; scripted actors
 are never displaced, so a budget full of them still returns quota_exceeded.
 Interactions register proximity prompts. The nearest target wins; exact distance
-ties use pack ID, then interaction key, in lexical order. Dialogue supports at
-most eight choices.
+ties use pack ID, then interaction key, in lexical order. Beside a vehicle the
+walker could get into, Interact goes to whichever is nearer, the vehicle's body
+or the interaction's target, and the prompt names that one: stand at a vehicle
+to get in, walk up to a character to talk. An interaction whose target is that
+same vehicle always answers there. Dialogue supports at most eight choices.
 Objectives use active/completed/failed; complete with objective.set, not a
-separate complete function. Timers run after 0.1–86,400 active Explore seconds.
+separate complete function. With several packs on, the objective line shows the
+active objective that was most recently set, changed status, or changed text
+after three still seconds; a steadily updating objective (a clock, a distance)
+keeps the line until another starts, and when it ends the next most recent
+active one returns. Timers run after 0.1–86,400 active Explore seconds.
 Environment channels are daylight (day/dawn/dusk/night), haze (clear/desert/fog),
 wind (calm/breeze/gust), precipitation (none/dust/rain); intensity is finite 0–1.
 Highest priority wins each channel, lexical ID breaks ties. Interior masking
