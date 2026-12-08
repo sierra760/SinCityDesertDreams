@@ -200,6 +200,16 @@ func is_shortage() -> bool:
 	return _shortage
 
 
+## Why the last distribution served nobody, read from its report without
+## changing it: &"no_source" when buildings draw power and no plant generated
+## any, &"unconnected" when plants ran but reached none of them, &"" otherwise.
+## Networks short of supply are is_shortage(), not this.
+func unserved_cause() -> StringName:
+	if _consumed > 0 or int(_summary.get("demand", 0)) <= 0:
+		return &""
+	return &"no_source" if int(_summary.get("capacity", 0)) <= 0 else &"unconnected"
+
+
 func consumed() -> int:
 	return _consumed
 

@@ -32,7 +32,7 @@ func test_city_names_are_plentiful_and_distinct() -> void:
 		check_ne(n, city, "a neighbour is not the city itself")
 		distinct[n] = true
 	check_eq(distinct.size(), 4, "neighbours are distinct")
-	check_eq(CityNames.pick(rng, CityNames.count() + 5).size(), CityNames.count(), "picking more than exist yields them all")
+	check_eq(CityNames.pick(rng, CityNames.count() + 5).size(), CityNames.offered().size(), "picking more than exist yields every offered name")
 
 
 func test_story_templates_have_variants_and_paragraphs() -> void:

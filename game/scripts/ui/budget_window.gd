@@ -513,6 +513,8 @@ func _funding_grid(services: Array[StringName]) -> GridContainer:
 	for service in services:
 		grid.add_child(UIFactory.make_label(String(FUNDING_LABELS.get(service, String(service)))))
 		var slider := HSlider.new()
+		# The wheel scrolls the page; it never nudges funding on the way past.
+		slider.scrollable = false
 		slider.min_value = 0
 		slider.max_value = 100
 		slider.step = 1

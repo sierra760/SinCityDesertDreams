@@ -129,3 +129,17 @@ func test_ios_only_rows_stay_off_other_touch_devices() -> void:
 	for entry: Array in HelpWindow.ROWS:
 		if entry.size() > 2 and String(entry[2]) == "android" and String(entry[1]).contains("Downloads"): android_files = true
 	check(android_files,"Android players learn where the picker opens")
+
+
+# Guards against: Help saying every city opens paused, when a newly founded
+# city starts running at Slow and only loaded and included cities wait.
+func test_speed_rows_say_which_cities_open_paused() -> void:
+	var rows := 0
+	for entry: Array in HelpWindow.ROWS:
+		if String(entry[0]) != "Choose a speed": continue
+		rows += 1
+		var text := String(entry[1])
+		check(not text.contains("Cities open paused"),"not every city opens paused: "+text)
+		check(text.contains("A new city starts running at Slow"),"a founded city is already running: "+text)
+		check(text.contains("loaded or included city opens paused"),"saved and included cities wait: "+text)
+	check_eq(rows,2,"one speed row for desktop and one for touch")

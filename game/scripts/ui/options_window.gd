@@ -314,6 +314,8 @@ func _volume_row(row: Control, label: String, enabled_key: StringName, volume_ke
 	level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(level)
 	var slider := HSlider.new()
+	# The wheel scrolls the page; it never nudges a level on the way past.
+	slider.scrollable = false
 	slider.name = String(volume_key).capitalize().replace(" ", "")
 	slider.min_value = 0.0
 	slider.max_value = 1.0
@@ -464,6 +466,7 @@ func _build_controls(body: VBoxContainer) -> void:
 	controls_page.add_child(UIFactory.make_section_header("Explore camera"))
 	controls_page.add_child(UIFactory.make_label("Look sensitivity"))
 	sensitivity_slider = HSlider.new()
+	sensitivity_slider.scrollable = false
 	sensitivity_slider.name = "Sensitivity"
 	sensitivity_slider.min_value = .25
 	sensitivity_slider.max_value = 3.0
