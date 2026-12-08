@@ -28,7 +28,7 @@ const NO_TOOL := -1
 ## Visible time for transient feedback, independent of simulation speed.
 const MESSAGE_SECONDS := 7.0
 ## Disasters that travel across the city; the camera follows them by default.
-const FOLLOWED_DISASTERS: Array[StringName] = [&"tornado", &"monster", &"plane_crash", &"microwave"]
+const FOLLOWED_DISASTERS: Array[StringName] = [&"tornado", &"monster", &"hurricane", &"plane_crash", &"microwave"]
 
 @onready var sim: Simulation = $Simulation
 var street_names: StreetNamesSession
@@ -124,7 +124,7 @@ var modal_depth := 0
 const BACKGROUND_MAX_FPS := 15
 ## Menu choices that wait for the January budget review to be finished.
 const REVIEW_HELD_ACTIONS: Array[StringName] = [&"city_new", &"city_load", &"city_import", &"city_share",
-	&"explore", &"street_names", &"cheats", &"disaster", &"go_to_emergency"]
+	&"explore", &"street_names", &"cheats", &"disaster", &"go_to_emergency", &"next_damage_site"]
 const REVIEW_HELD_MESSAGE := "Finish the budget review first: choose Done in the Budget window."
 ## Shown when a city speed key is pressed in Explore, where the city waits.
 const EXPLORE_HELD_MESSAGE := "The city waits while you explore. Its clock resumes when you return to Build."
@@ -892,6 +892,7 @@ func refresh_toolbar() -> void:
 	var available := stage == Stage.PLAY and disasters != null and disasters.emergency_target().x >= 0
 	status_bar.set_emergency_available(available)
 	menu_bar.set_enabled(&"go_to_emergency", available)
+	DisasterDamageReview.sync(self)
 
 
 # ── Map input ────────────────────────────────────────────────────────────
@@ -1339,6 +1340,7 @@ func _on_menu_action(action: StringName, value: Variant) -> void:
 		&"window": window_manager.open(String(value))
 		&"disaster": request_disaster(StringName(String(value)))
 		&"go_to_emergency": go_to_emergency()
+		&"next_damage_site": DisasterDamageReview.show_next(self)
 		&"options": window_manager.open("options")
 		&"help": window_manager.open("help")
 		&"cheats": open_cheat_dialog()
@@ -1754,9 +1756,7 @@ func _finish_budget_review() -> void:
 
 
 func _on_disaster_started(kind: StringName, center: Vector2i) -> void:
-	if kind == &"hurricane":
-		follow_disaster = false
-	elif center.x >= 0 and in_game and not is_exploring():
+	if center.x >= 0 and in_game and not is_exploring():
 		follow_disaster = kind in FOLLOWED_DISASTERS
 		# A moving disaster may start away from where it is headed: open on it.
 		var disasters := sim.get_system(&"disasters") as DisasterSystem

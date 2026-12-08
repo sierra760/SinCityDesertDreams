@@ -9,7 +9,8 @@
 ## from DisasterParams. Fires, riots, hot contamination and flood water are
 ## tile sets the system owns; the running major disaster is one record with a
 ## kind, a point and a day count, plus moving entities for tornado, monster,
-## plane and microwave beam.
+## hurricane eye, plane and microwave beam. What an emergency destroys is kept
+## as a damage report until the next one starts.
 class_name DisasterSystem
 extends SimSystem
 
@@ -28,6 +29,10 @@ const PLANE_MAX_DAYS := 40
 const ROAD_SEARCH_RADIUS := 24
 ## Search radius for the nearest burnable tile when a fire is requested on bare ground.
 const FUEL_SEARCH_RADIUS := 10
+## Damage within this many tiles of a damaged site's first tile joins that site.
+const DAMAGE_SITE_REACH := 10
+## What the damage report counts, in the order it lists them.
+const DAMAGE_COUNTS: Array[String] = ["buildings", "roads", "rail", "lines", "farms", "trees"]
 
 var _city: City
 var _ctx: SimContext
@@ -48,6 +53,13 @@ var _need_months := 0
 var _outbreak_reported := false
 ## Destruction removed a served or conducting tile since utilities last ran.
 var _utilities_stale := false
+## What the current or latest emergency destroyed: {kind, open, told, next,
+## sites, earlier, and one count for each of DAMAGE_COUNTS}. Each site is
+## [first x, first y, tiles, sum of x, sum of y] in the order damage reached
+## it. `earlier` holds sites of reports before this one that the player has
+## not been shown; they are stepped through after `sites`. Empty when there is
+## nothing to report.
+var _losses: Dictionary = {}
 
 
 func _init() -> void:
@@ -271,7 +283,7 @@ func crews() -> Array[Dictionary]:
 	return out
 
 
-## Moving things for the renderer: tornado, monster, plane, beam.
+## Moving things for the renderer: tornado, monster, hurricane eye, plane, beam.
 func entities() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for e in _entities:
@@ -321,6 +333,55 @@ func emergency_target() -> Vector2i:
 		return Vector2i(-1, -1)
 	var origin := Vector2i(int(_active.get("x", -1)), int(_active.get("y", -1)))
 	return origin if _city.in_bounds(origin.x, origin.y) else Vector2i(-1, -1)
+
+
+## What the latest emergency destroyed, once it is over: {kind, sites,
+## earlier, left, told, and one count for each of DAMAGE_COUNTS}. `sites` and
+## the counts are this emergency's; `earlier` is how many places from reports
+## before it are still on the list, and `left` how many places of both kinds
+## have not been shown. Empty while an emergency is still under way and when
+## there is nothing to show or the report was dismissed.
+func damage_report() -> Dictionary:
+	if _losses.is_empty() or bool(_losses.get("open", false)):
+		return {}
+	var sites: Array = _losses["sites"]
+	var earlier: Array = _losses["earlier"]
+	var out := {"kind": StringName(String(_losses["kind"])), "sites": sites.size(), "earlier": earlier.size(),
+		"left": sites.size() + earlier.size() - int(_losses["next"]), "told": bool(_losses["told"])}
+	for count: String in DAMAGE_COUNTS:
+		out[count] = int(_losses[count])
+	return out
+
+
+## Damaged places the player has not been shown yet.
+func damage_sites_left() -> int:
+	return int(damage_report().get("left", 0))
+
+
+## The middle of the next damaged place, stepping past it; (-1,-1) when the
+## report has no more to show.
+func next_damage_site() -> Vector2i:
+	if damage_sites_left() <= 0:
+		return Vector2i(-1, -1)
+	var site: Array = _unseen_sites()[0]
+	_losses["next"] = int(_losses["next"]) + 1
+	var tiles := maxi(1, int(site[2]))
+	return Vector2i(clampi(int(site[3]) / tiles, 0, City.WIDTH - 1), clampi(int(site[4]) / tiles, 0, City.HEIGHT - 1))
+
+
+## The player has seen the summary; it is not announced again.
+func mark_damage_report_told() -> void:
+	if not _losses.is_empty():
+		_losses["told"] = true
+
+
+## Forget the finished report and the earlier places listed with it. A report
+## still being gathered stays, without the earlier places.
+func dismiss_damage_report() -> void:
+	if bool(_losses.get("open", false)):
+		_losses["earlier"] = []
+	else:
+		_losses = {}
 
 
 ## Live crowd tiles for the read-only incident renderer.
@@ -380,7 +441,7 @@ func advance_earthquake(ctx: SimContext, seconds: float) -> bool:
 # ── Save state ───────────────────────────────────────────────────────────
 
 func save() -> Dictionary:
-	return {
+	var out := {
 		"fires": _tiles_to_json(_fires),
 		"riots": _tiles_to_json(_riots),
 		"hot": _tiles_to_json(_hot),
@@ -396,6 +457,10 @@ func save() -> Dictionary:
 		"need_months": _need_months,
 		"outbreak_reported": _outbreak_reported,
 	}
+	# A city with no damage report saves exactly what it saved before reports.
+	if not _losses.is_empty():
+		out["losses"] = _losses.duplicate(true)
+	return out
 
 
 func load(data: Dictionary) -> void:
@@ -421,9 +486,7 @@ func load(data: Dictionary) -> void:
 	_entities.clear()
 	var entities_in: Array = data.get("entities", [])
 	for e in entities_in:
-		# Older saves store an eye alongside the hurricane's active record.
-		if e.get("kind", "") != "hurricane":
-			_entities.append(_ints(e))
+		_entities.append(_ints(e))
 	_crews.clear()
 	var crews_in: Array = data.get("crews", [])
 	for c in crews_in:
@@ -435,6 +498,7 @@ func load(data: Dictionary) -> void:
 	_reported_need = StringName(String(data.get("reported_need", "")))
 	_need_months = int(data.get("need_months", 0))
 	_outbreak_reported = bool(data.get("outbreak_reported", false))
+	_losses = _losses_from_json(data.get("losses", {}))
 	_rebuild_overlay()
 
 
@@ -459,6 +523,37 @@ func _advice_to_json() -> Array:
 	for a in _advice:
 		out.append(String(a))
 	return out
+
+
+## A saved damage report with whole numbers, or none when it is not one.
+## Whatever is missing or of the wrong kind reads as nothing lost.
+func _losses_from_json(data: Variant) -> Dictionary:
+	if typeof(data) != TYPE_DICTIONARY or typeof((data as Dictionary).get("kind")) not in [TYPE_STRING, TYPE_STRING_NAME]:
+		return {}
+	var saved: Dictionary = data
+	var out := {"kind": String(saved["kind"]), "open": typeof(saved.get("open")) == TYPE_BOOL and bool(saved["open"]),
+		"told": typeof(saved.get("told")) == TYPE_BOOL and bool(saved["told"]), "next": 0, "sites": [], "earlier": []}
+	for count: String in DAMAGE_COUNTS:
+		out[count] = _whole(saved.get(count))
+	var listed := 0
+	for list: String in ["sites", "earlier"]:
+		var sites: Array = out[list]
+		var sites_in: Variant = saved.get(list)
+		if typeof(sites_in) == TYPE_ARRAY:
+			for entry: Variant in sites_in:
+				if typeof(entry) != TYPE_ARRAY or (entry as Array).size() != 5:
+					continue
+				var site: Array = []
+				for value: Variant in entry:
+					site.append(_whole(value))
+				sites.append(site)
+		listed += sites.size()
+	out["next"] = clampi(_whole(saved.get("next")), 0, listed)
+	return out
+
+
+func _whole(value: Variant) -> int:
+	return int(value) if typeof(value) in [TYPE_INT, TYPE_FLOAT] else 0
 
 
 ## Numbers come back from JSON as floats; keep every record integral.
@@ -589,6 +684,14 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 	if point.x < 0:
 		return false
 	var major := not _is_fire_only(kind)
+	# A new emergency starts a new damage report, which keeps the places of
+	# the last one that were never shown; a report already under way keeps
+	# gathering and takes the name of the larger disaster.
+	var losses_before := _losses.duplicate(true)
+	if not bool(_losses.get("open", false)):
+		_open_losses(String(kind))
+	elif major:
+		_losses["kind"] = String(kind)
 	if major:
 		_active = {"kind": String(kind), "x": point.x, "y": point.y, "remaining": 1, "wrecked": 0, "burned": 0}
 		if kind in [&"flood", &"major_flood", &"hurricane"]:
@@ -639,6 +742,9 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 			_begin_spill(ctx, point)
 			_active["remaining"] = DisasterParams.CONTAMINATION_SPREAD_DAYS
 		&"hurricane":
+			var track := _hurricane_track(ctx, point)
+			_entities.append({"kind": "hurricane", "x": track[0].x, "y": track[0].y, "frame": 0,
+				"heading": _heading_toward(track[0], track[1]), "tx": track[1].x, "ty": track[1].y})
 			_flood_remaining = DisasterParams.HURRICANE_FLOOD_DAYS
 			_active["remaining"] = DisasterParams.HURRICANE_DAYS
 		&"plane_crash":
@@ -650,6 +756,7 @@ func _start(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictionary)
 		if major:
 			_active = {}
 			_entities.clear()
+		_losses = losses_before
 		return false
 	var args := {"kind": String(kind), "x": point.x, "y": point.y}
 	if not major:
@@ -725,6 +832,14 @@ func _pick_point(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictio
 			return city.anchor_of(found.x, found.y) if found.x >= 0 else found
 		&"monster":
 			return at if given else _developed_centroid(city)
+		&"earthquake":
+			if given:
+				return at
+			# The fault lies near the city, not always beneath it.
+			var near := _random_developed_tile(ctx)
+			var scatter := DisasterParams.EARTHQUAKE_EPICENTER_SCATTER
+			return Vector2i(clampi(near.x + ctx.rng.below(scatter * 2 + 1) - scatter, 0, City.WIDTH - 1),
+				clampi(near.y + ctx.rng.below(scatter * 2 + 1) - scatter, 0, City.HEIGHT - 1))
 	if given:
 		return at
 	return _random_developed_tile(ctx)
@@ -808,20 +923,27 @@ func _begin_spill(ctx: SimContext, anchor: Vector2i) -> void:
 			_contaminate(ctx, p, 0)
 
 
-## Each pulse visits a wider band around the epicenter. Square-root spacing
-## gives each band a similar area.
+## Each pulse visits a wider ring around the epicenter. Square-root spacing
+## gives each ring a similar area. A built tile is struck most often at the
+## epicenter; the chance falls with the cube of the distance still to go to
+## the quake's radius, so the far part of the last rings is barely touched.
 func _earthquake_pulse(ctx: SimContext, center: Vector2i, severity: int, pulse: int) -> void:
 	var city := ctx.city
 	var radius := DisasterParams.EARTHQUAKE_RADII[severity - 1]
 	var pulses := DisasterParams.EARTHQUAKE_PULSES[severity - 1]
-	var odds := DisasterParams.EARTHQUAKE_HIT_ODDS[severity - 1]
+	var peak := DisasterParams.EARTHQUAKE_PEAK_PERCENT[severity - 1]
 	var inner := -1 if pulse == 1 else floori(radius * sqrt(float(pulse - 1) / pulses))
 	var outer := floori(radius * sqrt(float(pulse) / pulses))
+	var certain := 100 * radius * radius * radius
 	for y in range(maxi(0, center.y - outer), mini(City.HEIGHT, center.y + outer + 1)):
 		for x in range(maxi(0, center.x - outer), mini(City.WIDTH, center.x + outer + 1)):
-			if maxi(absi(x - center.x), absi(y - center.y)) <= inner:
+			var away := (x - center.x) * (x - center.x) + (y - center.y) * (y - center.y)
+			if away > outer * outer or (inner >= 0 and away <= inner * inner):
 				continue
-			if not _is_built(city.building_at(x, y)) or not ctx.rng.chance(1, odds):
+			if not _is_built(city.building_at(x, y)):
+				continue
+			var left := radius - int(sqrt(float(away)))
+			if not ctx.rng.chance(peak * left * left * left, certain):
 				continue
 			if ctx.rng.chance(1, DisasterParams.EARTHQUAKE_FIRE_ODDS):
 				_ignite(ctx, x, y)
@@ -848,6 +970,7 @@ func _raise_cone(ctx: SimContext, vent: Vector2i) -> bool:
 	if not _preflight_agriculture(ctx,cells,candidate): return false
 	var fires_before := _fires.duplicate()
 	var active_before := _active.duplicate(true)
+	var losses_before := _losses.duplicate(true)
 	var utilities_stale_before := _utilities_stale
 	var changed := _cone_tiles(city,vent,peak)
 	var rect := Rect2i(vent,Vector2i.ONE)
@@ -863,7 +986,7 @@ func _raise_cone(ctx: SimContext, vent: Vector2i) -> bool:
 		city.building=before.building;city.zone=before.zone;city.flags=before.flags
 		city.underground = before.underground
 		city.facilities=before.facilities;city.imported_power_links=before.imported_power_links
-		_fires=fires_before;_active=active_before
+		_fires=fires_before;_active=active_before;_losses=losses_before
 		_utilities_stale = utilities_stale_before
 		return false
 	var repaired := AgriculturalParcels.change_bounds(change,city.agricultural_parcels)
@@ -1035,10 +1158,39 @@ func _turn_toward(heading: int, desired: int) -> int:
 
 
 func _step_hurricane(ctx: SimContext) -> void:
-	if int(_active["remaining"]) <= 0:
+	var remaining := int(_active["remaining"])
+	if remaining <= 0:
 		return
-	_hurricane_wind(ctx)
 	var shore := _shoreline(ctx.city)
+	var e := _entity("hurricane")
+	if not e.is_empty():
+		var from := Vector2i(int(e["x"]), int(e["y"]))
+		var target := Vector2i(int(e.get("tx", from.x)), int(e.get("ty", from.y)))
+		# The eye paces itself to reach the end of its track on the storm's
+		# last day, and the storm blows itself out there.
+		var last := remaining <= 1
+		var gap := target - from
+		var to := target if last else from + Vector2i(
+			signi(gap.x) * ((2 * absi(gap.x) + remaining) / (2 * remaining)),
+			signi(gap.y) * ((2 * absi(gap.y) + remaining) / (2 * remaining)))
+		_hurricane_wind(ctx, from, to, int(e["frame"]) == 0, last)
+		# The sea comes ashore only along the coast the eye passes today.
+		var reach := DisasterParams.HURRICANE_SURGE_REACH * DisasterParams.HURRICANE_SURGE_REACH
+		var near: Array[Vector2i] = []
+		for p in shore:
+			if _away_from_stretch(p, from, to) <= reach:
+				near.append(p)
+		shore = near
+		if last:
+			_remove_entity("hurricane")
+		else:
+			e["x"] = to.x
+			e["y"] = to.y
+			if to != from:
+				e["heading"] = _heading_toward(from, to)
+			e["frame"] = int(e["frame"]) + 1
+	# A storm saved without an eye has no wind left, and its surge can come
+	# ashore anywhere.
 	for i in mini(DisasterParams.HURRICANE_FLOOD_SEEDS, shore.size()):
 		var pick := ctx.rng.below(shore.size())
 		_flood_tile(ctx, shore[pick])
@@ -1046,22 +1198,101 @@ func _step_hurricane(ctx: SimContext) -> void:
 		shore.pop_back()
 
 
-func _hurricane_wind(ctx: SimContext) -> void:
+## Where the eye comes onto the map and where it leaves: a straight course
+## through `landfall`, heading inland from the nearest map edge and leaning to
+## one side by a random amount. Near a corner a lean toward it would take the
+## eye off the map after a few tiles, so a course shorter than
+## HURRICANE_MIN_TRACK leans the other way instead, or not at all.
+func _hurricane_track(ctx: SimContext, landfall: Vector2i) -> Array[Vector2i]:
+	var gaps: Array[int] = [landfall.y, City.WIDTH - 1 - landfall.x, City.HEIGHT - 1 - landfall.y, landfall.x]
+	var inland: Array[Vector2i] = [Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0)]
+	var side := 0
+	for i in gaps.size():
+		if gaps[i] < gaps[side]:
+			side = i
+	var lean := ctx.rng.range_int(-DisasterParams.HURRICANE_LEAN, DisasterParams.HURRICANE_LEAN)
+	var track: Array[Vector2i] = []
+	for sideways: int in [lean, -lean, 0]:
+		var course := inland[side] * DisasterParams.HURRICANE_LEAN_RUN \
+			+ Vector2i(absi(inland[side].y), absi(inland[side].x)) * sideways
+		track = [_map_edge_along(landfall, -course), _map_edge_along(landfall, course)]
+		if _chebyshev(track[0], track[1]) >= DisasterParams.HURRICANE_MIN_TRACK:
+			break
+	return track
+
+
+## The last tile on the map traveling from `from` along `course`.
+func _map_edge_along(from: Vector2i, course: Vector2i) -> Vector2i:
+	var room_x := City.WIDTH - 1 - from.x if course.x > 0 else from.x
+	var room_y := City.HEIGHT - 1 - from.y if course.y > 0 else from.y
+	var run_x := absi(course.x)
+	var run_y := absi(course.y)
+	if run_y == 0 or (run_x != 0 and room_x * run_y <= room_y * run_x):
+		return Vector2i(from.x + signi(course.x) * room_x, from.y + course.y * room_x / run_x)
+	return Vector2i(from.x + course.x * room_y / run_y, from.y + signi(course.y) * room_y)
+
+
+## Squared distance in tiles from `p` to the straight stretch `from`..`to`.
+func _away_from_stretch(p: Vector2i, from: Vector2i, to: Vector2i) -> int:
+	var along := to - from
+	var off := p - from
+	var length := along.x * along.x + along.y * along.y
+	var ahead := off.x * along.x + off.y * along.y
+	if length == 0 or ahead <= 0:
+		return off.x * off.x + off.y * off.y
+	if ahead >= length:
+		return (p - to).length_squared()
+	var side := off.x * along.y - off.y * along.x
+	return side * side / length
+
+
+## Wind damage for one day of the eye's travel from `from` to `to`. Whatever
+## stands within reach of that stretch of the path is tried once, with the
+## chance set by its distance from the path: the storm leaves a track that is
+## worst down the middle. The ground ahead of `to` belongs to the next day,
+## unless the storm ends here (`last`); the ground behind `from` belongs to
+## the day before, unless the storm starts here (`first`).
+func _hurricane_wind(ctx: SimContext, from: Vector2i, to: Vector2i, first: bool, last: bool) -> void:
 	var city := ctx.city
 	var buildings := city.building
-	for y in City.HEIGHT:
+	var odds := DisasterParams.HURRICANE_WRECK_PERCENT
+	var reach := odds.size() - 1
+	var along := to - from
+	var length := along.x * along.x + along.y * along.y
+	for y in range(maxi(0, mini(from.y, to.y) - reach), mini(City.HEIGHT, maxi(from.y, to.y) + reach + 1)):
 		var row := y * City.WIDTH
-		for x in City.WIDTH:
+		for x in range(maxi(0, mini(from.x, to.x) - reach), mini(City.WIDTH, maxi(from.x, to.x) + reach + 1)):
 			var id := buildings.data[row + x]
 			if id == Buildings.NONE or Buildings.is_rubble(id):
 				continue
 			var p := Vector2i(x, y)
-			if not ctx.rng.chance(1, DisasterParams.HURRICANE_WRECK_ODDS):
+			var off := p - from
+			var ahead := off.x * along.x + off.y * along.y
+			var away := 0
+			if length == 0:
+				# A day the eye stands still adds nothing between its two ends.
+				if not (first or last):
+					continue
+				away = off.x * off.x + off.y * off.y
+			elif ahead <= 0:
+				if not first:
+					continue
+				away = off.x * off.x + off.y * off.y
+			elif ahead > length:
+				if not last:
+					continue
+				away = (p - to).length_squared()
+			else:
+				var side := off.x * along.y - off.y * along.x
+				away = side * side / length
+			var distance := int(sqrt(float(away)))
+			if distance > reach:
 				continue
-			# Each building gets one effective roll, regardless of footprint size.
+			# Each building gets one try, regardless of footprint size.
 			if Buildings.is_multi_tile(id) and city.anchor_of(x, y) != p:
 				continue
-			_wreck_wind(ctx, p)
+			if ctx.rng.chance(odds[distance], 100):
+				_wreck_wind(ctx, p)
 
 
 func _step_plane(ctx: SimContext) -> void:
@@ -1544,12 +1775,89 @@ func _wreck(ctx: SimContext, x: int, y: int, rubble: bool = true, reconcile: boo
 		if dirty.has_area(): rect=rect.merge(dirty)
 	# No disaster state or events publish until ownership repair succeeds.
 	if damaged_utilities: _utilities_stale = true
+	_note_loss(id, cells)
 	for index in cells:
 		_fires.erase(AgriculturalParcels.tile(index))
 	if reconcile: ctx.events.mark_dirty(rect)
 	if not _active.is_empty(): _active["wrecked"] = int(_active["wrecked"])+n
 	if far_portal.x >= 0: n += _wreck(ctx, far_portal.x, far_portal.y, rubble, reconcile)
 	return n
+
+
+## Add one destroyed structure to the damage report: count it under what it
+## was, and add its tiles to the damaged site they belong to.
+func _note_loss(id: int, cells: PackedInt32Array) -> void:
+	if not bool(_losses.get("open", false)):
+		_open_losses(String(_active.get("kind", "fire")))
+	var count := "buildings"
+	var amount := 1
+	if Buildings.category(id) == Buildings.Category.TREE:
+		count = "trees"
+		amount = cells.size()
+	elif Buildings.category(id) == Buildings.Category.POWER_LINE:
+		count = "lines"
+		amount = cells.size()
+	elif Buildings.is_road_like(id):
+		count = "roads"
+		amount = cells.size()
+	elif Buildings.is_rail_like(id):
+		count = "rail"
+		amount = cells.size()
+	elif Buildings.is_agricultural(id):
+		count = "farms"
+		amount = cells.size()
+	_losses[count] = int(_losses[count]) + amount
+	var sites: Array = _losses["sites"]
+	for index in cells:
+		var tile := AgriculturalParcels.tile(index)
+		var site: Array = []
+		for known: Array in sites:
+			if _chebyshev(Vector2i(int(known[0]), int(known[1])), tile) <= DAMAGE_SITE_REACH:
+				site = known
+				break
+		if site.is_empty():
+			sites.append([tile.x, tile.y, 1, tile.x, tile.y])
+			continue
+		site[2] = int(site[2]) + 1
+		site[3] = int(site[3]) + tile.x
+		site[4] = int(site[4]) + tile.y
+
+
+## Start the report of a new emergency. Places of the last report that the
+## player was not shown stay on the list as earlier damage; those within reach
+## of one another become one place, so the list stays as short as a single
+## report's however many emergencies pass unseen. A last report that was never
+## announced, and none of it shown, is carried on with instead, so its losses
+## are told with the new ones.
+func _open_losses(kind: String) -> void:
+	if not _losses.is_empty() and not bool(_losses["told"]) and int(_losses["next"]) == 0:
+		_losses["open"] = true
+		_losses["kind"] = kind
+		return
+	var earlier: Array = []
+	for site: Array in _unseen_sites():
+		var place: Array = []
+		for known: Array in earlier:
+			if _chebyshev(Vector2i(int(known[0]), int(known[1])), Vector2i(int(site[0]), int(site[1]))) <= DAMAGE_SITE_REACH:
+				place = known
+				break
+		if place.is_empty():
+			earlier.append(site.duplicate())
+			continue
+		for part in range(2, 5):
+			place[part] = int(place[part]) + int(site[part])
+	_losses = {"kind": kind, "open": true, "told": false, "next": 0, "sites": [], "earlier": earlier}
+	for count: String in DAMAGE_COUNTS:
+		_losses[count] = 0
+
+
+## The places of the report that have not been shown, in the order they are
+## stepped through: this emergency's, then the earlier ones.
+func _unseen_sites() -> Array:
+	if _losses.is_empty():
+		return []
+	var listed: Array = (_losses["sites"] as Array) + (_losses["earlier"] as Array)
+	return listed.slice(int(_losses["next"]))
 
 
 ## Recompute who is served after tiles were destroyed, from the month's
@@ -1701,6 +2009,16 @@ func _sync_stats(ctx: SimContext) -> void:
 		ctx.stats.active_disaster = &"fire"
 	else:
 		ctx.stats.active_disaster = &""
+	# The damage report is complete once nothing is burning, rioting or running.
+	# One with no losses has nothing to announce: it is dropped, or kept
+	# unannounced for the earlier places still to be shown.
+	if bool(_losses.get("open", false)) and not is_emergency():
+		_losses["open"] = false
+		if (_losses["sites"] as Array).is_empty():
+			if (_losses["earlier"] as Array).is_empty():
+				_losses = {}
+			else:
+				_losses["told"] = true
 
 
 func _is_fire_only(kind: StringName) -> bool:

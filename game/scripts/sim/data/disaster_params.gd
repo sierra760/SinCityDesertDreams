@@ -115,8 +115,14 @@ const MASS_RIOT_SPREAD := 16
 
 # ── Earthquake ───────────────────────────────────────────────────────────
 ## Entries are ordered from mild (severity 1) to severe.
-const EARTHQUAKE_RADII: Array[int] = [20, 32, 42]
-const EARTHQUAKE_HIT_ODDS: Array[int] = [12, 6, 4]
+## Tiles from the epicenter at which the shaking dies out.
+const EARTHQUAKE_RADII: Array[int] = [20, 32, 56]
+## Chance out of 100 that a built tile at the epicenter itself is struck. The
+## chance falls with the cube of the remaining distance to the radius, so most
+## of the damage lies in the inner third.
+const EARTHQUAKE_PEAK_PERCENT: Array[int] = [35, 45, 50]
+## An unplaced earthquake centers up to this many tiles from developed land.
+const EARTHQUAKE_EPICENTER_SCATTER := 16
 const EARTHQUAKE_PULSES: Array[int] = [3, 5, 8]
 const EARTHQUAKE_PULSE_SECONDS := 0.35
 const EARTHQUAKE_FIRE_ODDS := 4
@@ -156,7 +162,19 @@ const FLOOD_DRAIN_ODDS := 3
 
 # ── Hurricane ────────────────────────────────────────────────────────────
 const HURRICANE_DAYS := 20
-const HURRICANE_WRECK_ODDS := 144
+## The track leans up to this many tiles sideways for every HURRICANE_LEAN_RUN
+## tiles it travels inland.
+const HURRICANE_LEAN := 5
+const HURRICANE_LEAN_RUN := 8
+## The eye's track is at least this many tiles from end to end, whatever part
+## of the coast the storm comes ashore on: three quarters of the way across.
+const HURRICANE_MIN_TRACK := 96
+## Chance out of 100 that wind wrecks what stands this many tiles from the
+## eye's path as it passes: the first entry is the path itself, and the wind
+## reaches no farther than the last.
+const HURRICANE_WRECK_PERCENT: Array[int] = [80, 70, 55, 40, 25, 12, 5]
+## The sea floods only shoreline within this many tiles of the eye's path that day.
+const HURRICANE_SURGE_REACH := 10
 const HURRICANE_FLOOD_SEEDS := 3
 const HURRICANE_FLOOD_DAYS := 40
 
