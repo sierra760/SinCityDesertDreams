@@ -22,6 +22,8 @@ var quality_button: OptionButton
 var resolution_button: OptionButton
 var mayor_edit: LineEdit
 var character_button: OptionButton
+var autosave_button: OptionButton
+const AUTOSAVE_VALUES: Array[int] = [0, 5, 10, 15]
 const QUALITY_VALUES := ["high", "balanced", "performance"]
 const RESOLUTION_VALUES := [100, 75, 50]
 var effective_label: Label
@@ -187,6 +189,16 @@ func _build() -> void:
 	background_check.toggled.connect(func(on: bool) -> void: _changed(&"pause_in_background",on))
 	checks[&"pause_in_background"] = background_check
 	body.add_child(background_check)
+	body.add_child(UIFactory.make_label("Autosave"))
+	autosave_button = OptionButton.new()
+	autosave_button.name = "Autosave"
+	autosave_button.custom_minimum_size.y = 44
+	autosave_button.tooltip_text = "How often the game keeps a copy of a city with unsaved changes. Autosaves are listed in Load City and never replace your own save. A copy is also kept each January."
+	for minutes: int in AUTOSAVE_VALUES:
+		autosave_button.add_item("Off" if minutes == 0 else "Every %d minutes" % minutes, minutes)
+	autosave_button.select(AUTOSAVE_VALUES.find(5))
+	autosave_button.item_selected.connect(func(index: int) -> void: _changed(&"autosave_minutes", AUTOSAVE_VALUES[index]))
+	body.add_child(autosave_button)
 	body.add_child(UIFactory.make_section_header("Display"))
 	body.add_child(UIFactory.make_label("Measurement system"))
 	measurement_button = OptionButton.new()
@@ -356,6 +368,11 @@ func bind(_sim: Simulation) -> void:
 
 func refresh() -> void:
 	pass
+
+
+## Show the stored autosave interval without emitting a change.
+func set_autosave_minutes(minutes: int) -> void:
+	autosave_button.select(maxi(0, AUTOSAVE_VALUES.find(minutes)))
 
 
 ## Set controls without emitting changes.

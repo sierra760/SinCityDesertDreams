@@ -234,7 +234,7 @@ func test_autosave_failure_and_budget_review_balance_holds() -> void:
 		host.sim.budget_review_pending = true
 		host.sim.set_speed(GameClock.Speed.FAST)
 		host._on_budget_review_due(1950)
-		check_eq(host.notice_dialog.title_label.text, "Automatic Backup Failed")
+		check_eq(host.notice_dialog.title_label.text, "Autosave Failed")
 		check_eq(host.sim.speed, GameClock.Speed.PAUSED)
 		check_eq(host.modal_depth, 1 if automatic else 2)
 		host.notice_dialog.dismiss()

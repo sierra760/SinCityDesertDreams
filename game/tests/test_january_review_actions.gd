@@ -26,8 +26,9 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	var yearly := host.files.last_autosave_path()
 	host.free()
-	for path in [PREFERENCES, CityFileFlow.save_path_for(SAVE_NAME), CityFileFlow.autosave_path()]:
+	for path in [PREFERENCES, CityFileFlow.save_path_for(SAVE_NAME), CityFileFlow.autosave_path(), yearly]:
 		if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await physics_frame
 
@@ -154,9 +155,10 @@ func test_untouched_review_resumes_the_running_speed() -> void:
 func test_yearly_backup_with_auto_budget_opens_paused() -> void:
 	await _end_year(true)
 	check(not host.sim.budget_review_pending, "automatic budgeting settles the year at once")
-	check(FileAccess.file_exists(CityFileFlow.autosave_path()), "the yearly backup is written")
+	var yearly := host.files.last_autosave_path()
+	check(FileAccess.file_exists(yearly), "the yearly backup is written")
 	check_eq(host.sim.speed, GameClock.Speed.FAST)
-	check(host.load_city(CityFileFlow.autosave_path()))
+	check(host.load_city(yearly))
 	await process_frame
 	check_eq(host.sim.speed, GameClock.Speed.PAUSED, "the backup opens paused")
 	check_eq(host.modal_depth, 0)
@@ -174,7 +176,7 @@ func test_yearly_backup_with_auto_budget_opens_paused() -> void:
 func test_yearly_backup_without_auto_budget_reopens_the_review() -> void:
 	await _end_year(false)
 	host.windows.budget.close()
-	check(host.load_city(CityFileFlow.autosave_path()))
+	check(host.load_city(host.files.last_autosave_path()))
 	await process_frame
 	check(host.sim.budget_review_pending, "the review reopens")
 	check(host.window_manager.is_open("budget"))

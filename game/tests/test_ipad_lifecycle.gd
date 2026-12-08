@@ -35,7 +35,9 @@ func test_background_preserves_named_save_and_annual_backup() -> void:
 	check_eq(host.files.save_city_as("suspended"), MANUAL)
 	check_eq(host.autosave(), OK)
 	var manual := FileAccess.get_file_as_bytes(MANUAL)
-	var annual := FileAccess.get_file_as_bytes(CityFileFlow.autosave_path())
+	var annual_path := host.files.last_autosave_path()
+	var annual := FileAccess.get_file_as_bytes(annual_path)
+	check(not annual.is_empty(), "the yearly copy is written")
 	host.sim.city.funds -= 77
 	var expected := host.sim.city.funds
 	host.sim.set_speed(GameClock.Speed.FAST)
@@ -46,7 +48,8 @@ func test_background_preserves_named_save_and_annual_backup() -> void:
 	check_eq(host.save_path, MANUAL)
 	check(host.files.has_unsaved_changes(), "recovery does not mark named save current")
 	check_eq(FileAccess.get_file_as_bytes(MANUAL), manual)
-	check_eq(FileAccess.get_file_as_bytes(CityFileFlow.autosave_path()), annual)
+	check_eq(FileAccess.get_file_as_bytes(annual_path), annual)
+	DirAccess.remove_absolute(annual_path)
 	var result := SaveFormat.load(RECOVERY)
 	check(result.ok, "separate verified recovery is readable")
 	if result.ok: check_eq((result.city as City).funds, expected)

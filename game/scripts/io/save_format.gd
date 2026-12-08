@@ -10,7 +10,8 @@
 ##     "format": "sc2d", "version": 2,
 ##     "stage": "play" | "editing",   # "editing": an unfounded map
 ##     "generator": {...},            # editing only: the settings that made the map
-##     "header": {name, mayor, year, day, population, funds, saved_at, stage},
+##     "header": {name, mayor, year, day, population, funds, saved_at, stage,
+##                app_version},   # the game version that wrote the file
 ##     "city": {name, mayor, founded_year, day, funds, difficulty, rotation,
 ##              sea_level, status,
 ##              "layers": {layer_name: base64(deflate(bytes))},
@@ -87,8 +88,12 @@ static func default_dir() -> String:
 ## Write the city and the simulation snapshot to `path`. `stage` marks an
 ## unfounded map (STAGE_EDITING) whose `generator` settings are kept so the
 ## map can be regenerated after loading.
-static func save(path: String, city: City, sim_snapshot: Dictionary = {}, stage: String = STAGE_PLAY, generator: Dictionary = {}, explore_mods: Dictionary = {}) -> Error:
-	var built := _document(city, sim_snapshot, stage, generator, explore_mods)
+##
+## `encoded_city` is `encode_city(city)` when the caller has just computed it
+## for this same city state; the document then reuses it instead of encoding
+## every layer a second time.
+static func save(path: String, city: City, sim_snapshot: Dictionary = {}, stage: String = STAGE_PLAY, generator: Dictionary = {}, explore_mods: Dictionary = {}, encoded_city: Dictionary = {}) -> Error:
+	var built := _document(city, sim_snapshot, stage, generator, explore_mods, encoded_city)
 	if built.error != OK:
 		return built.error
 	var dir := path.get_base_dir()
@@ -110,7 +115,7 @@ static func to_bytes(city: City, sim_snapshot: Dictionary = {}, stage: String = 
 
 ## {error, doc}: the checked save document. `error` is OK, or the reason `save`
 ## refuses to write it.
-static func _document(city: City, sim_snapshot: Dictionary, stage: String, generator: Dictionary, explore_mods: Dictionary) -> Dictionary:
+static func _document(city: City, sim_snapshot: Dictionary, stage: String, generator: Dictionary, explore_mods: Dictionary, encoded_city: Dictionary = {}) -> Dictionary:
 	if city == null:
 		return {"error": ERR_INVALID_PARAMETER, "doc": {}}
 	# Reject invalid applied metadata before staging or replacing any save.
@@ -127,7 +132,7 @@ static func _document(city: City, sim_snapshot: Dictionary, stage: String, gener
 		"version": VERSION,
 		"stage": stage,
 		"header": _header(city, sim_snapshot, stage),
-		"city": encode_city(city),
+		"city": encoded_city if not encoded_city.is_empty() else encode_city(city),
 		"snapshot": sim_snapshot,
 	}
 	var progress := ExploreModProgress.new()
@@ -399,8 +404,16 @@ static func _load_text(text: String, result: Dictionary) -> Dictionary:
 	return decode.call(text, result, null)
 
 
+## The parsed document, or null. A file cut short is an expected condition
+## that the caller reports to the player, so it is not also logged as an
+## engine error.
+static func _parse_json(text: String) -> Variant:
+	var json := JSON.new()
+	return json.data if json.parse(text) == OK else null
+
+
 static func _decode_text(text: String, result: Dictionary, budget: LoadBudget) -> Dictionary:
-	var parsed: Variant = JSON.parse_string(text)
+	var parsed: Variant = _parse_json(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		result["error"] = MESSAGE_NOT_A_CITY
 		return result
@@ -413,7 +426,49 @@ static func _load_parsed(doc: Dictionary, result: Dictionary) -> Dictionary:
 	return decode.call(doc, result, null)
 
 
+## A city this build cannot read that a later version of the game wrote is
+## reported as newer, not as damaged: it may hold content this build lacks.
 static func _decode_document(doc: Dictionary, result: Dictionary, budget: LoadBudget) -> Dictionary:
+	var decoded: Dictionary
+	if budget != null:
+		decoded = await _decode_fields(doc, result, budget)
+	else:
+		var decode := _decode_fields
+		decoded = decode.call(doc, result, null)
+	if not bool(decoded["ok"]) and String(decoded["error"]) == MESSAGE_DAMAGED and saved_by_newer_version(doc):
+		decoded["error"] = MESSAGE_NEWER
+	return decoded
+
+
+## The version of the game writing saves now ("" when the project names none).
+static func app_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", ""))
+
+
+## True when the save document names a later game version than this one.
+## Saves written before the header carried a version are never newer.
+static func saved_by_newer_version(doc: Dictionary) -> bool:
+	var header: Variant = doc.get("header", null)
+	if not header is Dictionary or not (header as Dictionary).get("app_version") is String: return false
+	return compare_versions(String(header["app_version"]), app_version()) > 0
+
+
+## Order two dotted version numbers ("0.9.1" against "0.10"): 1 when `a` is
+## later, -1 when earlier, 0 when equal or when either is not a version number.
+static func compare_versions(a: String, b: String) -> int:
+	var left := a.strip_edges().split(".")
+	var right := b.strip_edges().split(".")
+	if a.strip_edges().is_empty() or b.strip_edges().is_empty() or left.size() > 8 or right.size() > 8: return 0
+	for part: String in left + right:
+		if part.is_empty() or part.length() > 9 or not part.is_valid_int() or part.begins_with("+") or part.begins_with("-"): return 0
+	for index in maxi(left.size(), right.size()):
+		var x := int(left[index]) if index < left.size() else 0
+		var y := int(right[index]) if index < right.size() else 0
+		if x != y: return 1 if x > y else -1
+	return 0
+
+
+static func _decode_fields(doc: Dictionary, result: Dictionary, budget: LoadBudget) -> Dictionary:
 	# A shared file is untrusted: check each value's type before converting it.
 	if typeof(doc.get("format", "")) != TYPE_STRING or doc.get("format", "") != FORMAT or not _is_whole(doc.get("version", 0)):
 		result["error"] = MESSAGE_NOT_A_CITY
@@ -834,6 +889,40 @@ static func list_saves(dir: String = default_dir()) -> Array[Dictionary]:
 	return out
 
 
+## City files in a directory that `list_saves` leaves out because they cannot
+## be read (cut short, empty or not a save), newest first:
+## [{path, name, saved_at, date_text, damaged, newer}]. The name is the file's
+## and the time is when the file last changed. `newer` marks a file a later
+## version of the game wrote, which is not damage.
+static func list_unreadable(dir: String = default_dir()) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var d := DirAccess.open(dir)
+	if d == null:
+		return out
+	d.list_dir_begin()
+	var entry := d.get_next()
+	while entry != "":
+		if not d.current_is_dir() and entry.get_extension().to_lower() == EXTENSION and not entry.begins_with("."):
+			var path := dir.path_join(entry)
+			if read_header(path).is_empty():
+				var changed := int(FileAccess.get_modified_time(path))
+				out.append({"path": path, "name": entry.get_basename(), "damaged": true, "newer": _written_by_newer_version(path), "saved_at": changed,
+					"date_text": Time.get_datetime_string_from_unix_time(changed, true) + " UTC"})
+		entry = d.get_next()
+	d.list_dir_end()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["saved_at"]) > int(b["saved_at"]))
+	return out
+
+
+static func _written_by_newer_version(path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() > MAX_DOCUMENT_BYTES: return false
+	var parsed: Variant = _parse_json(file.get_as_text())
+	if not parsed is Dictionary or typeof(parsed.get("format", "")) != TYPE_STRING or parsed.get("format", "") != FORMAT: return false
+	var doc: Dictionary = parsed
+	return (_is_whole(doc.get("version", 0)) and int(doc.get("version", 0)) > VERSION) or saved_by_newer_version(doc)
+
+
 ## Header of one save, or an empty Dictionary when the file is not a save.
 ## Always read current text; an unchanged validated document can reuse parsing.
 static func read_header(path: String) -> Dictionary:
@@ -855,7 +944,7 @@ static func read_header(path: String) -> Dictionary:
 		_header_cache[path] = cached
 		return (cached.header as Dictionary).duplicate(true)
 	_forget_header(path)
-	var parsed: Variant = JSON.parse_string(text)
+	var parsed: Variant = _parse_json(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 	var doc: Dictionary = parsed
@@ -941,6 +1030,7 @@ static func _header(city: City, snap: Dictionary, stage: String = STAGE_PLAY) ->
 		"funds": city.funds,
 		"stage": stage,
 		"saved_at": int(Time.get_unix_time_from_system()),
+		"app_version": app_version(),
 	}
 
 
