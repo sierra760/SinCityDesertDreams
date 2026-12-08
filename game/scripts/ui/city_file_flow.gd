@@ -4,12 +4,21 @@
 
 ## The city's file workflow: the New, Load, Save, Import and Share dialogs
 ## and file pickers, the save-before-leaving prompt, quitting, and writing
-## named saves, the annual backup and the background recovery copy.
+## named saves, the rotating autosaves and the background recovery copy.
 class_name CityFileFlow
 extends Node
 
 const BundledCities := preload("res://scripts/io/bundled_cities.gd")
 const AUTOSAVE_NAME := "autosave"
+const AUTOSAVE_DIR := "user://autosaves"
+## Rotating autosaves kept for each city.
+const AUTOSAVE_COPIES := 3
+## Rotating autosaves kept in all; the oldest copies of other cities go first.
+const AUTOSAVE_FILE_LIMIT := 24
+## The Settings choices, in minutes between autosaves (0: off).
+const AUTOSAVE_INTERVALS: Array[int] = [0, 5, 10, 15]
+## How many of the most recent autosaves the title reads to make its offer.
+const CONTINUE_SCAN := 6
 const CLOUD_STORE_ROOT := "user://cloud-saves"
 ## Shown when a close request has to wait for an open window.
 const QUIT_WAITING_MESSAGE := "Close the open window to quit."
@@ -40,6 +49,42 @@ var _recovery_path := ""
 ## A recovered city that has never been saved under a name: its recovery copy
 ## is the only one on disk and is kept until the city is saved.
 var _unsaved_recovery_city: WeakRef = null
+## The open city as its last autosave holds it ({} when none this session).
+var _autosaved_content: Dictionary = {}
+## A snapshot already taken for the autosave being written.
+var _autosave_pending: Dictionary = {}
+## Engine milliseconds when the autosave interval began; -1 starts it afresh.
+var _autosave_since := -1
+## The city the rotation state below belongs to. Founding keeps the city
+## object, so a terrain draft and the city founded on it share one rotation.
+var _autosave_city: WeakRef = null
+## Rotation name of an open city that has no named save.
+var _autosave_token := ""
+## Autosaves written for the open city in this session since its last named
+## save: path -> write order. These are what Don't Save declines.
+var _autosave_written: Dictionary = {}
+var _autosave_order := 0
+## The autosave the open city was loaded from, with the older copies beside it.
+var _autosave_lineage := PackedStringArray()
+## Copies this session neither writes over nor removes: the one the city was
+## opened from and the newest one an earlier session left. Worked out when
+## first needed; a named save made in this session releases them.
+var _autosave_kept := PackedStringArray()
+var _autosave_kept_group := ""
+var _autosave_saved_here := false
+## Copies declined with Don't Save. They go once their city is closed or
+## another takes its place, and stay if the player stays.
+var _autosave_declined := PackedStringArray()
+var _autosave_declined_city: WeakRef = null
+## Engine milliseconds when the newest copy took its place in the rotation.
+var _autosave_slot_msec := -1
+var _last_autosave := ""
+var _autosave_failure_shown := false
+var _autosave_options: WeakRef = null
+## A city file from outside the game: waiting for a quiet moment, then the
+## one the leave prompt is deciding about.
+var _external_waiting := ""
+var _external_path := ""
 var _cloud_load_intent: Dictionary = {}
 var _cloud_refresh_queued := false
 var _last_sync_rows_key: Array = []
@@ -72,11 +117,13 @@ func open_load_dialog() -> void:
 
 func _load_entries() -> Array[Dictionary]:
 	var saves := SaveFormat.list_saves()
+	saves.append_array(_unreadable_entries())
 	SaveFormat.recover_interrupted_saves(autosave_path().get_base_dir())
 	var backup := SaveFormat.read_header(autosave_path())
 	if not backup.is_empty():
 		backup["automatic_backup"] = true
 		saves.append(backup)
+	saves.append_array(autosave_entries())
 	for path in [application_recovery_path(), application_recovery_fallback_path()]:
 		var recovery := SaveFormat.read_header(path)
 		if not recovery.is_empty():
@@ -181,11 +228,17 @@ func _cloud_load_still_allowed(intent: Dictionary, path: String) -> bool:
 
 
 func load_selected_path(path: String) -> void:
-	var entry := _host.load_dialog.selected_entry()
+	_load_entry(_host.load_dialog.selected_entry(), path)
+
+
+## Open one Load City row, or the copy the title offers to continue.
+func _load_entry(entry: Dictionary, path: String) -> void:
 	if entry.get("cloud_owned", false):
 		var status := _host.cloud_saves.coordinator.status()
 		var intent := {"slot_id": entry.slot_id, "owner": status.owner, "epoch": status.epoch}
 		_host.run_loading("Loading city…", String(entry.get("name", "City")), _load_cloud_intent.bind(intent))
+	elif not autosave_group(path).is_empty():
+		_host.run_loading("Loading city…", String(entry.get("name", "City")), load_autosave.bind(path))
 	else:
 		_host.run_loading("Loading city…", path.get_file(), _host.session.load_during_loading.bind(path))
 
@@ -398,6 +451,7 @@ func _city_action_blocked() -> bool:
 func _quit_now() -> void:
 	_host.sim.finish_pending_day()
 	if not finish_cloud_session(): return
+	_settle_declined_autosaves(false, true)
 	_host.force_close_casino()
 	_host.street_names.leave()
 	_host.sim.set_process(false)
@@ -441,6 +495,7 @@ func has_unsaved_changes() -> bool:
 ## Record the current city as matching its file.
 func mark_saved() -> void:
 	_saved_content = save_content()
+	_autosave_since = -1
 
 
 ## The content at the last local save or load ({} when never saved).
@@ -475,6 +530,7 @@ func reset() -> void:
 	_saved_content = {}
 	_generated_content = {}
 	_failed_save_name = ""
+	_autosave_since = -1
 	# A close made during a load should still run once the cover comes down.
 	if not _host.loading_screen.visible: _quit_waiting = false
 
@@ -494,6 +550,8 @@ func request_city_action(action: StringName) -> void:
 	# A dialog already open is handling the decision; don't nest another.
 	if _city_action_blocked(): return
 	if not _pending_city_action.is_empty() or not _after_save_action.is_empty(): return
+	# An earlier Don't Save that the player backed out of decides nothing now.
+	_settle_declined_autosaves(true)
 	# Fresh generated land has nothing worth keeping (its seed rebuilds it), so
 	# leaving it needs no prompt. Downloaded real-world land is still offered a
 	# save except when rolling another map.
@@ -501,6 +559,8 @@ func request_city_action(action: StringName) -> void:
 	# A city reopened from its iCloud copy and left unchanged loses nothing.
 	if not has_unsaved_changes() or (_host.cloud_saves != null and _host.cloud_saves.unchanged_since_opened()) \
 			or (untouched and (action == &"regenerate" or _host.editing_params.get("source") != "real_world")):
+		# Land exactly as generated needs no autosave to come back to.
+		if untouched: _decline_session_autosaves()
 		_perform_city_action(action)
 		return
 	_pending_city_action = action
@@ -510,9 +570,13 @@ func request_city_action(action: StringName) -> void:
 			_pending_city_action = &""
 			if choice == &"discard":
 				# Load/New/Import can still be cancelled back to this same city.
-				var cancellable := action in [&"new", &"load", &"import"]
+				var cancellable := action in [&"new", &"load", &"import", &"open_file"]
 				var error: Error = _host.cloud_saves.discard(cancellable) if _host.cloud_saves != null else OK
-				if error == OK: _perform_city_action(action)
+				if error == OK:
+					# The player declined this progress: once the city is gone the
+					# title must not offer it back.
+					_decline_session_autosaves()
+					_perform_city_action(action)
 				else: _host.notices.show("Cannot Discard Yet", "Your local save choice could not be recorded. Check free space and try again.")
 			elif choice == &"save":
 				_after_save_action = action
@@ -526,6 +590,7 @@ func _leaving_phrase(action: StringName) -> String:
 		&"new": return "before starting a new city"
 		&"load": return "before loading another city"
 		&"import": return "before importing a classic city"
+		&"open_file": return "before opening another city"
 		&"regenerate": return "before generating new land"
 		&"quit": return "before quitting" if _host.can_quit_application() else "before closing it"
 	return "before continuing"
@@ -537,6 +602,7 @@ func _perform_city_action(action: StringName) -> void:
 		&"load": _host.run_loading("Finding saved cities…","Reading your saved-city list.",open_load_dialog)
 		&"import": open_import_dialog()
 		&"regenerate": _host.run_loading("Generating terrain…","Preparing a fresh map with your terrain settings.",_host.session.regenerate)
+		&"open_file": _open_external_now()
 		&"quit": _quit_now()
 
 
@@ -656,13 +722,17 @@ func write_save(path: String) -> Error:
 		# loaded or wrote; any other copy, even of a same-named city, stays.
 		if not is_managed_recovery_path(path) and holds_recovery_copy(sim.city):
 			discard_recovery_copy()
+		_settle_declined_autosaves(true)
+		if CloudSaveStore.personal_path(path): _retire_autosaves_for(path)
 		_host.show_message("Saved %s." % path.get_file())
 	else:
 		_host.notices.show("Cannot Save", "%s couldn't be saved. Check free space, or try Save As with another name." % sim.city.name)
 	return err
 
 
-## Managed recovery storage is separate from every player-named save.
+## The single yearly backup that earlier versions wrote. It is still listed
+## and loadable; new autosaves go to the rotating copies beside it. Managed
+## recovery storage is separate from every player-named save.
 static func autosave_path() -> String:
 	return "user://autosaves".path_join("%s.%s" % [AUTOSAVE_NAME, SaveFormat.EXTENSION])
 
@@ -768,4 +838,532 @@ static func is_managed_recovery_path(path: String) -> bool:
 	var absolute := ProjectSettings.globalize_path(path).simplify_path()
 	for managed in [autosave_path(), application_recovery_path(), application_recovery_fallback_path()]:
 		if absolute == ProjectSettings.globalize_path(managed).simplify_path(): return true
-	return false
+	return not autosave_group(path).is_empty()
+
+
+# ── Autosaves ────────────────────────────────────────────────────────────
+# Each city keeps a few rotating autosaves beside the single yearly backup of
+# earlier versions: "city-<save name>.<n>.sc2d" for a city with a named save
+# and "new-<id>.<n>.sc2d" for one never saved. They stay on this device.
+
+## The rotation a managed autosave file belongs to ("city-<save name>" or
+## "new-<id>"), or "" for any other path, the old yearly backup included.
+static func autosave_group(path: String) -> String:
+	if path.get_extension().to_lower() != SaveFormat.EXTENSION: return ""
+	if ProjectSettings.globalize_path(path.get_base_dir()).simplify_path() != ProjectSettings.globalize_path(AUTOSAVE_DIR).simplify_path(): return ""
+	var stem := path.get_file().get_basename()
+	var cut := stem.rfind(".")
+	if cut <= 0: return ""
+	var slot := stem.substr(cut + 1)
+	if not slot.is_valid_int() or slot != str(int(slot)) or int(slot) < 1 or int(slot) > AUTOSAVE_COPIES: return ""
+	var group := stem.left(cut)
+	if group.begins_with("city-") and group.length() > 5: return group
+	return group if group.begins_with("new-") and group.length() > 4 else ""
+
+
+## The named save a "city-" rotation belongs to ("" for any other rotation).
+static func autosave_manual_path(group: String) -> String:
+	if not group.begins_with("city-"): return ""
+	return SaveFormat.default_dir().path_join("%s.%s" % [group.trim_prefix("city-"), SaveFormat.EXTENSION])
+
+
+## Every rotating autosave on disk (all cities), or only one rotation's.
+static func autosave_files(group: String = "") -> PackedStringArray:
+	var out := PackedStringArray()
+	var dir := DirAccess.open(AUTOSAVE_DIR)
+	if dir == null: return out
+	for file in dir.get_files():
+		var path := AUTOSAVE_DIR.path_join(file)
+		var found := autosave_group(path)
+		if not found.is_empty() and (group.is_empty() or found == group): out.append(path)
+	return out
+
+
+## The autosave written most recently in this session ("" when none).
+func last_autosave_path() -> String:
+	return _last_autosave
+
+
+## Minutes between autosaves from Settings → General; 0 is off.
+func autosave_minutes() -> int:
+	var value: Variant = _host.preferences.get("autosave_minutes", 5)
+	if (value is int or value is float) and int(value) in AUTOSAVE_INTERVALS: return int(value)
+	return 5
+
+
+## Called every quiet frame: autosave once the interval has passed, the city
+## differs from its last save of any kind, and nothing is waiting on the
+## player. A moment that is not quiet postpones the autosave to the next one.
+func advance_autosave(now: int = Time.get_ticks_msec()) -> void:
+	_bind_autosave_option()
+	_advance_external()
+	_settle_declined_autosaves()
+	var minutes := autosave_minutes()
+	if minutes <= 0 or not _host.in_game or _host.stage == GameHost.Stage.NONE:
+		_autosave_since = -1
+		return
+	if _autosave_since < 0: _autosave_since = now
+	if now - _autosave_since < minutes * 60000 or not _autosave_quiet(): return
+	_autosave_since = now
+	_follow_autosave_city()
+	var content := save_content()
+	if content.is_empty() or content == _saved_content or content == _autosaved_content: return
+	# Land exactly as generated comes back from its settings; downloaded land
+	# does not, so it is kept.
+	if _host.stage == GameHost.Stage.EDITING and content == _generated_content and _host.editing_params.get("source") != "real_world": return
+	_autosave_pending = content
+	var error: Error = _host.autosave()
+	_autosave_pending = {}
+	if error == OK:
+		if _host.message_seconds_left <= 0.0: _host.show_message("Autosaved.")
+	elif error != ERR_UNAVAILABLE: report_autosave_failure()
+
+
+## Say that a timed or January autosave could not be written. A timed one
+## gets a notice the first time for a city and the status line after that;
+## the yearly one (`always_notice`) is rare enough to say so every time.
+func report_autosave_failure(always_notice: bool = false) -> void:
+	if _autosave_failure_shown and not always_notice:
+		_host.show_message("The autosave couldn't be written. Save your city to keep it.")
+	else:
+		_autosave_failure_shown = true
+		_host.notices.show("Autosave Failed", "The autosave couldn't be written. Check free space, then save your city to keep your progress.")
+
+
+## True when no loading screen, dialog, question, casino table, map stroke or
+## unfinished day is in progress.
+func _autosave_quiet() -> bool:
+	var host := _host
+	if _city_action_blocked() or not _pending_city_action.is_empty() or not _after_save_action.is_empty(): return false
+	if host.is_companion_session() or host.sim.is_mayor_dismissed(): return false
+	if host._application_suspended or host._drag_active or host.is_casino_open() or is_instance_valid(host._bankline): return false
+	return not host.sim.day_in_progress() and not host.city_view_3d.has_live_refresh()
+
+
+## Write the open city, or the land still being shaped, to the next rotating
+## copy of its autosaves. The named save, its path and the unsaved-changes
+## state stay as they are, and nothing is sent to iCloud.
+##
+## A `yearly` (January) copy written within one autosave interval of the
+## newest copy replaces that copy instead of taking the next one, so a fast
+## clock cannot fill every copy with states a few moments apart.
+func write_autosave(yearly: bool = false, now: int = Time.get_ticks_msec()) -> Error:
+	var host := _host
+	if not host.in_game or host.sim.city == null or host.stage == GameHost.Stage.NONE: return ERR_UNAVAILABLE
+	if host.is_companion_session() or host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
+	_follow_autosave_city()
+	# The player went on with this city: nothing declined earlier is removed.
+	_settle_declined_autosaves(true)
+	var content := _autosave_pending if not _autosave_pending.is_empty() else save_content()
+	var replaces_newest := yearly and _autosave_slot_msec >= 0 and now - _autosave_slot_msec < _autosave_spacing_msec() \
+			and _autosave_written.has(_last_autosave) and autosave_group(_last_autosave) == _autosave_group_now()
+	var path := _last_autosave if replaces_newest else _next_autosave_path()
+	var editing := host.stage == GameHost.Stage.EDITING
+	var error := SaveFormat.save(path, host.sim.city, {} if editing else host.sim.snapshot(),
+		SaveFormat.STAGE_EDITING if editing else SaveFormat.STAGE_PLAY, host.session.save_generator(),
+		host.explore_progress_snapshot(), content["city"] as Dictionary)
+	_autosave_since = -1
+	if error != OK: return error
+	_autosaved_content = content
+	if not replaces_newest: _autosave_slot_msec = now
+	_autosave_order += 1
+	_autosave_written[path] = _autosave_order
+	_last_autosave = path
+	_trim_autosaves(autosave_group(path))
+	return OK
+
+
+## Rotation state follows the open city object; another city starts afresh.
+func _follow_autosave_city() -> void:
+	var city: City = _host.sim.city
+	if _autosave_city != null and _autosave_city.get_ref() == city: return
+	_settle_declined_autosaves()
+	_autosave_city = weakref(city) if city != null else null
+	_autosave_token = ""
+	_autosave_written = {}
+	_autosave_lineage = PackedStringArray()
+	_autosave_kept = PackedStringArray()
+	_autosave_kept_group = ""
+	_autosave_saved_here = false
+	_autosave_slot_msec = -1
+	_autosaved_content = {}
+	_autosave_failure_shown = false
+
+
+## The open city's rotation: named after its save, or a private id until it
+## has one.
+func _autosave_group_now() -> String:
+	var path := _host.save_path
+	if CloudSaveStore.personal_path(path):
+		var group := "city-" + path.get_file().get_basename()
+		# Leave room for the copy number within one file name.
+		if group.length() > 5 and group.to_utf8_buffer().size() <= 200: return group
+	if _autosave_token.is_empty():
+		_autosave_token = "%08x" % (randi() & 0xffffffff)
+		while not autosave_files("new-" + _autosave_token).is_empty(): _autosave_token = "%08x" % (randi() & 0xffffffff)
+	return "new-" + _autosave_token
+
+
+## Real time a copy holds its place before a January copy may take the next
+## one: the autosave interval, or the shortest interval while that is off.
+func _autosave_spacing_msec() -> int:
+	var minutes := autosave_minutes()
+	return (minutes if minutes > 0 else AUTOSAVE_INTERVALS[1]) * 60000
+
+
+## The copies of `group` this session leaves alone: the one the city was
+## opened from and the newest readable one from before this session, so that
+## however long the session runs, what was there to come back to still is.
+## Once the player saves, the named save holds more than either.
+func _kept_autosaves(group: String) -> PackedStringArray:
+	if _autosave_saved_here: return PackedStringArray()
+	if _autosave_kept_group == group: return _autosave_kept
+	var kept := PackedStringArray()
+	if not _autosave_lineage.is_empty() and autosave_group(_autosave_lineage[0]) == group and FileAccess.file_exists(_autosave_lineage[0]):
+		kept.append(_autosave_lineage[0])
+	var newest := ""
+	var newest_at := 0
+	for path in autosave_files(group):
+		if _autosave_written.has(path): continue
+		var header := SaveFormat.read_header(path)
+		if header.is_empty(): continue
+		var at := int(header.get("saved_at", 0))
+		if newest.is_empty() or at > newest_at:
+			newest = path
+			newest_at = at
+	if not newest.is_empty() and newest not in kept: kept.append(newest)
+	_autosave_kept_group = group
+	_autosave_kept = kept
+	return kept
+
+
+## A free copy number, else the oldest copy that is not being kept: those of
+## earlier sessions by file time first, then this session's in the order they
+## were written.
+func _next_autosave_path() -> String:
+	var group := _autosave_group_now()
+	var kept := _kept_autosaves(group)
+	var oldest := ""
+	var oldest_age := 0
+	for slot in range(1, AUTOSAVE_COPIES + 1):
+		var path := AUTOSAVE_DIR.path_join("%s.%d.%s" % [group, slot, SaveFormat.EXTENSION])
+		if not FileAccess.file_exists(path): return path
+		if path in kept: continue
+		var age := (1 << 40) + int(_autosave_written[path]) if _autosave_written.has(path) else int(FileAccess.get_modified_time(path))
+		if oldest.is_empty() or age < oldest_age:
+			oldest = path
+			oldest_age = age
+	return oldest
+
+
+## Keep the autosave folder bounded. Beyond the limit, copies of cities other
+## than the open one go in this order, oldest first within each step: copies
+## their city's named save has overtaken (and unreadable ones), spare copies
+## of a city that has a newer one, the last copy of a city that has a named
+## save, and only then the last copy of a city never saved.
+func _trim_autosaves(keep_group: String) -> void:
+	var files := autosave_files()
+	var excess := files.size() - AUTOSAVE_FILE_LIMIT
+	if excess <= 0: return
+	var groups: Dictionary = {}
+	for path in files:
+		var group := autosave_group(path)
+		if group == keep_group: continue
+		var row := SaveFormat.read_header(path)
+		if row.is_empty(): row = {"path": path, "saved_at": 0, "unreadable": true}
+		if not groups.has(group): groups[group] = []
+		(groups[group] as Array).append(row)
+	var steps: Array[Array] = [[], [], [], []]
+	for group: String in groups:
+		var manual := autosave_manual_path(group)
+		var named := not manual.is_empty() and FileAccess.file_exists(manual)
+		var rows: Array = groups[group]
+		rows.sort_custom(_newer_copy_first)
+		var ahead := 0
+		for row: Dictionary in rows:
+			if row.has("unreadable") or not _newer_than_save(row, manual): steps[0].append(row)
+			else:
+				steps[1 if ahead > 0 else (2 if named else 3)].append(row)
+				ahead += 1
+	for step in steps:
+		step.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _newer_copy_first(b, a))
+		for row: Dictionary in step:
+			if excess <= 0: return
+			_remove_autosave(String(row["path"]))
+			excess -= 1
+
+
+static func _newer_copy_first(a: Dictionary, b: Dictionary) -> bool:
+	var first := int(a.get("saved_at", 0))
+	var second := int(b.get("saved_at", 0))
+	return first > second or (first == second and String(a["path"]) > String(b["path"]))
+
+
+func _remove_autosave(path: String) -> void:
+	if autosave_group(path).is_empty(): return
+	if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_autosave_written.erase(path)
+	if _last_autosave == path: _last_autosave = ""
+
+
+## The player chose to leave without saving, or the land is exactly as it was
+## generated: the autosaves written since the city was opened or last saved
+## hold nothing to offer back. They are removed once the city is really gone;
+## the copy it was opened from, and any from before this session, stay.
+func _decline_session_autosaves() -> void:
+	_follow_autosave_city()
+	_autosave_declined = PackedStringArray()
+	for path: String in _autosave_written.keys(): _autosave_declined.append(path)
+	_autosave_declined_city = _autosave_city if not _autosave_declined.is_empty() else null
+
+
+## Remove the copies declined with Don't Save once their city is closed
+## (`leaving`) or another city has taken its place. While the same city is
+## still open they wait; `stayed` forgets the choice instead, because the
+## player went on with that city.
+func _settle_declined_autosaves(stayed: bool = false, leaving: bool = false) -> void:
+	if _autosave_declined_city == null: return
+	var city: Object = _autosave_declined_city.get_ref()
+	var open := not leaving and _host.in_game and city != null and _host.sim.city == city
+	if open and not stayed: return
+	var declined := _autosave_declined
+	_autosave_declined = PackedStringArray()
+	_autosave_declined_city = null
+	if open: return
+	for path in declined: _remove_autosave(path)
+	if _autosave_city != null and _autosave_city.get_ref() == city: _autosaved_content = {}
+
+
+## A named save now holds the open city. Autosaves of the same save name stay
+## as its older copies; those kept under another name, or under no name, held
+## this city only until now and are removed.
+func _retire_autosaves_for(saved_path: String) -> void:
+	_follow_autosave_city()
+	var group := "city-" + saved_path.get_file().get_basename()
+	var stale: Array[String] = []
+	for path: String in _autosave_written.keys(): stale.append(path)
+	for path in _autosave_lineage: stale.append(path)
+	if not _autosave_token.is_empty(): stale.append_array(Array(autosave_files("new-" + _autosave_token)))
+	for path in stale:
+		if autosave_group(path) != group: _remove_autosave(path)
+	_autosave_token = ""
+	_autosave_lineage = PackedStringArray()
+	# Everything up to here is in the named save: no copy needs keeping, and
+	# none written so far is progress a later Don't Save declines.
+	_autosave_written = {}
+	_autosave_kept = PackedStringArray()
+	_autosave_kept_group = ""
+	_autosave_saved_here = true
+	_autosaved_content = {}
+
+
+## Rotating autosaves as Load City rows: {…header, autosave, autosave_manual,
+## autosave_unsaved}. `autosave_unsaved` marks progress the city's named save
+## does not hold (or a city with no named save).
+func autosave_entries() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for path in autosave_files():
+		var row := SaveFormat.read_header(path)
+		if row.is_empty(): continue
+		_describe_autosave(row)
+		rows.append(row)
+	return rows
+
+
+func _describe_autosave(row: Dictionary) -> void:
+	var manual := autosave_manual_path(autosave_group(String(row["path"])))
+	row["autosave"] = true
+	row["autosave_manual"] = manual if not manual.is_empty() and FileAccess.file_exists(manual) else ""
+	row["autosave_unsaved"] = _newer_than_save(row, manual)
+
+
+## True when the copy in `row` was written after the named save at `manual`,
+## or no readable save is there.
+static func _newer_than_save(row: Dictionary, manual: String) -> bool:
+	if manual.is_empty() or not FileAccess.file_exists(manual): return true
+	var saved := SaveFormat.read_header(manual)
+	return saved.is_empty() or int(row.get("saved_at", 0)) > int(saved.get("saved_at", 0))
+
+
+## Saved cities that cannot be read stay listed, each with whether that
+## city's autosaves exist to fall back on.
+func _unreadable_entries() -> Array[Dictionary]:
+	var rows := SaveFormat.list_unreadable()
+	for row in rows:
+		row["autosave_hint"] = not autosave_files("city-" + String(row["path"]).get_file().get_basename()).is_empty()
+	return rows
+
+
+## Open a rotating autosave. Like a background recovery copy it opens marked
+## unsaved and never becomes the save destination itself. A city with a named
+## save keeps that destination when the autosave is the newer of the two; an
+## autosave older than the save opens with no destination, so Save asks first.
+func load_autosave(path: String) -> bool:
+	var loaded: bool = await _host.session.load_during_loading(path)
+	if loaded: adopt_autosave(path)
+	return loaded
+
+
+## Finish opening the city just loaded from the autosave at `path`.
+func adopt_autosave(path: String) -> void:
+	var group := autosave_group(path)
+	if group.is_empty() or not _host.in_game or _host.sim.city == null: return
+	path = AUTOSAVE_DIR.path_join(path.get_file())
+	# A copy declined a moment ago and opened again is wanted after all.
+	var declined := _autosave_declined.find(path)
+	if declined >= 0: _autosave_declined.remove_at(declined)
+	_follow_autosave_city()
+	var header := SaveFormat.read_header(path)
+	var manual := autosave_manual_path(group)
+	if group.begins_with("new-"): _autosave_token = group.trim_prefix("new-")
+	elif _newer_than_save(header, manual): _host.save_path = manual
+	_autosave_lineage = PackedStringArray([path])
+	for other in autosave_files(group):
+		if other != path and FileAccess.get_modified_time(other) <= FileAccess.get_modified_time(path): _autosave_lineage.append(other)
+	forget_saved()
+	# The open city is this autosave until something changes.
+	_autosaved_content = save_content()
+	var note := "Opened an autosave of %s. Save to keep it." % _host.sim.city.name
+	_host.show_message(note if _host.stage == GameHost.Stage.EDITING or _host.modal_depth > 0 else "%s %s" % [note, _host.session.paused_hint()])
+
+
+## The copy the title offers as "Continue <city>": the newest autosave or
+## background recovery copy holding progress its city's named save lacks, or
+## a city never saved. {} when there is none. Only the most recent copies are
+## read, so a long-used folder does not slow the title.
+func continue_offer() -> Dictionary:
+	_settle_declined_autosaves()
+	var best: Dictionary = {}
+	for path: String in [application_recovery_path(), application_recovery_fallback_path()]:
+		var row := SaveFormat.read_header(path)
+		if row.is_empty(): continue
+		var destination := recovery_destination(path) if is_tracked_application_recovery_path(path) else ""
+		if not destination.is_empty() and not _newer_than_save(row, destination): continue
+		row["suspended_recovery"] = true
+		if best.is_empty() or int(row["saved_at"]) > int(best["saved_at"]): best = row
+	SaveFormat.recover_interrupted_saves(AUTOSAVE_DIR)
+	var recent: Array[String] = []
+	for path in autosave_files(): recent.append(path)
+	recent.sort_custom(func(a: String, b: String) -> bool:
+		var first := FileAccess.get_modified_time(a)
+		var second := FileAccess.get_modified_time(b)
+		return first > second or (first == second and a > b))
+	var seen: Dictionary = {}
+	var read := 0
+	for path in recent:
+		var group := autosave_group(path)
+		if seen.has(group): continue
+		if read >= CONTINUE_SCAN: break
+		read += 1
+		var row := SaveFormat.read_header(path)
+		# A copy cut short by a crash is passed over for the one before it.
+		if row.is_empty(): continue
+		seen[group] = true
+		_describe_autosave(row)
+		if bool(row["autosave_unsaved"]) and (best.is_empty() or int(row["saved_at"]) > int(best["saved_at"])): best = row
+	return best
+
+
+## Show or hide the title's Continue entry to match what is on disk.
+func refresh_continue_offer() -> void:
+	var offer := {} if _host.is_companion_session() else continue_offer()
+	_host.title_screen.set_continue(String(offer.get("name", "")) if not offer.is_empty() else "", String(offer.get("date_text", "")))
+
+
+## The title's Continue entry: open the offered copy as Load City would.
+func continue_city() -> void:
+	if _host.in_game or _city_action_blocked(): return
+	var offer := continue_offer()
+	if offer.is_empty():
+		refresh_continue_offer()
+		return
+	if _host.title_screen.visible: _host.window_manager.close_all()
+	await _host.run_loading("Loading city…", String(offer.get("name", "City")),
+		load_autosave.bind(String(offer["path"])) if offer.get("autosave", false) else _host.session.load_during_loading.bind(String(offer["path"])))
+	# A copy that would not open is no longer offered as if it would.
+	if not _host.in_game: refresh_continue_offer()
+
+
+## Before the background recovery copy is written for the open city: a copy
+## already there that belongs to another city, and was never opened again,
+## moves into that city's autosaves instead of being overwritten.
+func preserve_unclaimed_recovery(path: String) -> void:
+	if not is_application_recovery_path(path) or not FileAccess.file_exists(path): return
+	if holds_recovery_copy(_host.sim.city) and _same_recovery_path(path, _recovery_path): return
+	if SaveFormat.read_header(path).is_empty(): return
+	var group := ""
+	if is_tracked_application_recovery_path(path):
+		# The copy's named save, from its note or the record kept while iCloud was on.
+		var destination := recovery_destination(path)
+		if destination.is_empty() and _host.cloud_saves != null:
+			var recorded: Variant = _host.cloud_saves.store.application_recovery_source(path).get("entry", {}).get("manual_path", "")
+			if recorded is String and valid_recovery_destination(recorded): destination = recorded
+		if not destination.is_empty(): group = "city-" + destination.get_file().get_basename()
+	if group.is_empty():
+		group = "new-%08x" % (randi() & 0xffffffff)
+		while not autosave_files(group).is_empty(): group = "new-%08x" % (randi() & 0xffffffff)
+	var target := ""
+	var target_time := 0
+	for slot in range(1, AUTOSAVE_COPIES + 1):
+		var candidate := AUTOSAVE_DIR.path_join("%s.%d.%s" % [group, slot, SaveFormat.EXTENSION])
+		var time := int(FileAccess.get_modified_time(candidate)) if FileAccess.file_exists(candidate) else -1
+		if target.is_empty() or time < target_time:
+			target = candidate
+			target_time = time
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(AUTOSAVE_DIR))
+	# A copy of the bytes, so the tracked file and its records stay as the
+	# recovery flow left them until the new copy replaces them.
+	if SaveFormat._write_replacement(target, FileAccess.get_file_as_bytes(path)) == OK: _trim_autosaves(group)
+
+
+# ── A city file from outside the game ────────────────────────────────────
+
+## Open the `.sc2d` city or classic `.sc2` file at `path` as Load City →
+## Browse and Import do, first offering to save an open city with unsaved
+## changes. A request made while a dialog or loading screen is up waits for it.
+func open_external(path: String) -> void:
+	_external_waiting = path
+	_advance_external()
+
+
+func _advance_external() -> void:
+	if _external_waiting.is_empty() or _city_action_blocked() or not _pending_city_action.is_empty() or not _after_save_action.is_empty(): return
+	var path := _external_waiting
+	_external_waiting = ""
+	if _host.is_companion_session() or (_host.in_game and _host.sim.is_mayor_dismissed()): return
+	if path.get_extension().to_lower() not in [SaveFormat.EXTENSION, "sc2"]:
+		_host.notices.show("Cannot Open", "%s isn't a city this game can open." % path.get_file())
+		return
+	if not FileAccess.file_exists(path):
+		_host.notices.show("Cannot Open", "%s couldn't be found." % path.get_file())
+		return
+	_external_path = path
+	request_city_action(&"open_file")
+
+
+func _open_external_now() -> void:
+	var path := _external_path
+	_external_path = ""
+	if path.is_empty(): return
+	if _host.title_screen.visible: _host.window_manager.close_all()
+	if path.get_extension().to_lower() == "sc2":
+		_host.run_loading("Importing classic city…", path.get_file(), _host.session.import_city.bind(path))
+	elif not autosave_group(path).is_empty():
+		_host.run_loading("Loading city…", path.get_file(), load_autosave.bind(path))
+	else:
+		_host.run_loading("Loading city…", path.get_file(), _host.session.load_during_loading.bind(path, CitySession.LoadSource.BROWSED))
+
+
+# ── The Autosave setting ─────────────────────────────────────────────────
+
+## Settings → General → Autosave: show the stored choice when the window is
+## first built and store a new one when the player picks it.
+func _bind_autosave_option() -> void:
+	var options := _host.windows.get("options") as OptionsWindow
+	if options == null or (_autosave_options != null and _autosave_options.get_ref() == options): return
+	_autosave_options = weakref(options)
+	options.set_autosave_minutes(autosave_minutes())
+	options.option_changed.connect(func(key: StringName, value: Variant) -> void:
+		if key != &"autosave_minutes" or not (value is int or value is float) or int(value) not in AUTOSAVE_INTERVALS: return
+		_host.prefs.set_value("autosave_minutes", int(value))
+		_autosave_since = -1)

@@ -148,6 +148,9 @@ var _damage_street_rect := Rect2i()
 var _day_presentation_pending := false
 var _previous_auto_accept_quit := true
 var _application_suspended := false
+## False until the title is up; a city file asked for earlier waits here.
+var _title_ready := false
+var _startup_city_path := ""
 ## False while another application has focus (minimized or behind another window).
 var _cloud_foreground_requested := false
 var _window_in_foreground := true
@@ -307,6 +310,7 @@ func _ready() -> void:
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
 	if XrSession.is_companion(): start_companion()
 	else: _show_title()
+	_open_startup_city.call_deferred()
 
 
 func _build_chrome() -> void:
@@ -329,6 +333,7 @@ func _build_chrome() -> void:
 func _build_dialogs() -> void:
 	title_screen = TitleScreen.new()
 	title_screen.quit_button.visible = can_quit_application()
+	title_screen.continue_requested.connect(files.continue_city)
 	title_screen.new_city_requested.connect(func() -> void: files.request_city_action(&"new"))
 	title_screen.load_requested.connect(func() -> void: files.request_city_action(&"load"))
 	title_screen.import_requested.connect(func() -> void: files.request_city_action(&"import"))
@@ -464,8 +469,40 @@ func is_companion_session() -> bool:
 func _show_title() -> void:
 	if not OS.has_feature("web"): DisplayServer.screen_set_keep_on(false)
 	explore_switch.dispose()
+	files.refresh_continue_offer()
 	title_screen.open()
 	shell.set_chrome_visible(false)
+
+
+## Open a city file handed to the game from outside (the system's "open
+## with", or a file named when the game was started). A `.sc2d` city opens as
+## Load City → Browse opens it and a classic `.sc2` city is imported. An open
+## city with unsaved changes is offered a save first, and a file that cannot
+## be opened says why in the usual dialog. A request made before the title is
+## ready, or while a dialog or loading screen is up, waits for it.
+func open_external_city(path: String) -> void:
+	if not _title_ready or not is_instance_valid(files):
+		_startup_city_path = path
+		return
+	files.open_external(path)
+
+
+## Once the title is up: open the city file asked for before then, or the
+## first one named on the command line.
+func _open_startup_city() -> void:
+	_title_ready = true
+	var path := _startup_city_path
+	_startup_city_path = ""
+	if path.is_empty(): path = startup_city_argument(OS.get_cmdline_args())
+	if not path.is_empty() and not is_companion_session(): files.open_external(path)
+
+
+## The first argument that names an existing `.sc2d` or `.sc2` file, or "".
+static func startup_city_argument(arguments: PackedStringArray) -> String:
+	for argument in arguments:
+		if argument.begins_with("-") or argument.contains("://"): continue
+		if argument.get_extension().to_lower() in [SaveFormat.EXTENSION, "sc2"] and FileAccess.file_exists(argument): return argument
+	return ""
 
 
 # ── Entry points ─────────────────────────────────────────────────────────
@@ -484,7 +521,9 @@ func regenerate(seed_value: int = -1) -> City:
 
 
 func load_city(path: String) -> bool:
-	return session.load_city(path)
+	if not session.load_city(path): return false
+	files.adopt_autosave(path)
+	return true
 
 
 func import_city(path: String) -> bool:
@@ -572,15 +611,22 @@ func explore_progress_snapshot() -> Dictionary:
 	return mod_progress.snapshot()
 
 
-## Write the annual backup. Only a founded city has one.
+## True while the January backup is the autosave being written; a fast
+## clock's January copies are spaced by CityFileFlow.write_autosave.
+var _january_autosave := false
+
+
+## Write an autosave of the open city, or of the land still being shaped,
+## to the next of its rotating copies. The January backup and the timed
+## autosave both come here; the named save is never touched.
 func autosave() -> Error:
 	if is_companion_session(): return ERR_UNAVAILABLE
 	if sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
-	if stage != Stage.PLAY:
+	if not in_game or stage == Stage.NONE:
 		return ERR_UNAVAILABLE
 	sim.finish_pending_day()
 	city_view_3d.finish_live_refresh()
-	return SaveFormat.save(CityFileFlow.autosave_path(), sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, explore_progress_snapshot())
+	return files.write_autosave(_january_autosave)
 
 
 ## iOS keeps applications alive, and a Web page cannot close itself
@@ -626,10 +672,14 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 	sim.finish_pending_day()
 	city_view_3d.finish_live_refresh()
 	var path := CityFileFlow.application_recovery_path() if recovery_path.is_empty() else recovery_path
+	# A copy another city left there, never opened since, joins that city's
+	# autosaves before this city's copy takes its place.
+	if is_instance_valid(files): files.preserve_unclaimed_recovery(path)
 	if cloud_saves != null and cloud_saves.prepare_application_recovery(path) != OK:
 		# If optional identity metadata cannot be invalidated, retain the old
 		# authenticated copy and put latest playable progress in a bounded file.
 		path = CityFileFlow.application_recovery_fallback_path()
+		if is_instance_valid(files): files.preserve_unclaimed_recovery(path)
 	_background_save_error = SaveFormat.save(path, sim.city, {}, SaveFormat.STAGE_EDITING, session.save_generator(), explore_progress_snapshot()) if stage == Stage.EDITING else SaveFormat.save(path, sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, explore_progress_snapshot())
 	if _background_save_error == OK and is_instance_valid(files) and CityFileFlow.is_application_recovery_path(path):
 		files.note_recovery_copy(sim.city, path)
@@ -1649,8 +1699,10 @@ func _present_day() -> void:
 
 func _on_budget_review_due(_year: int) -> void:
 	if sim.is_mayor_dismissed(): return
-	if autosave() != OK:
-		notices.show("Automatic Backup Failed", "The automatic backup couldn't be written. Use City → Save As to save your city to another file.")
+	_january_autosave = true
+	var error := autosave()
+	_january_autosave = false
+	if error != OK: files.report_autosave_failure(true)
 	present_budget_review()
 
 
@@ -1816,6 +1868,7 @@ func _process(delta: float) -> void:
 	if not day_in_progress:
 		if cloud_saves != null: cloud_saves.tick(delta)
 		files.resume_waiting_quit()
+		files.advance_autosave()
 	if message_seconds_left > 0.0:
 		message_seconds_left = maxf(0.0, message_seconds_left - maxf(delta, 0.0))
 		if message_seconds_left == 0.0:

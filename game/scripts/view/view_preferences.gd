@@ -37,6 +37,8 @@ const DEFAULTS := {
 	"explore_sensitivity": 1.0,
 	"explore_invert_y": false,
 	"pause_in_background": true,
+	## Minutes between autosaves; 0 turns the timed autosave off.
+	"autosave_minutes": 5,
 	"explore_character": "woman",
 	"explore_enabled_mods": [],
 	"control_bindings": {},
@@ -74,6 +76,9 @@ static func sanitize(settings: Dictionary) -> Dictionary:
 		var value: Variant = settings.get(flag, clean[flag])
 		if typeof(value) == TYPE_BOOL:
 			clean[flag] = value
+	var autosave: Variant = settings.get("autosave_minutes", 5)
+	if typeof(autosave) == TYPE_INT and autosave in [0, 5, 10, 15]:
+		clean["autosave_minutes"] = autosave
 	var scale: Variant = settings.get("ui_scale", 0)
 	if typeof(scale) == TYPE_INT and scale in [0,100,125,150,175,200]:
 		clean["ui_scale"] = scale

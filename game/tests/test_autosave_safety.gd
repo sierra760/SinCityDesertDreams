@@ -8,6 +8,8 @@ const MainScene := preload("res://scenes/main.tscn")
 const MANUAL := "user://saves/autosave.sc2d"
 const BACKUP := "user://autosaves/autosave.sc2d"
 var host: GameHost
+## Rotating autosaves the tests wrote, removed afterwards.
+var written: Array[String] = []
 
 func before_each() -> void:
 	host = MainScene.instantiate()
@@ -21,8 +23,9 @@ func before_each() -> void:
 
 func after_each() -> void:
 	host.free()
-	for path in [MANUAL, BACKUP, "user://saves/Recovered.sc2d"]:
+	for path in [MANUAL, BACKUP, "user://saves/Recovered.sc2d", CityFileFlow.application_recovery_path()] + written:
 		DirAccess.remove_absolute(path)
+	written.clear()
 	await process_frame
 
 func test_automatic_backup_preserves_manually_named_autosave() -> void:
@@ -31,12 +34,14 @@ func test_automatic_backup_preserves_manually_named_autosave() -> void:
 	host.sim.city.funds -= 123
 	var expected_funds := host.sim.city.funds
 	check_eq(host.autosave(), OK)
+	var backup := host.files.last_autosave_path()
+	written.append(backup)
 	check(FileAccess.get_file_as_bytes(MANUAL) == before, "automatic backup must not overwrite a manual save called autosave")
 	check_eq(host.save_path, MANUAL)
 	check(host.files.has_unsaved_changes(), "automatic backup does not mark manual save current")
-	check(FileAccess.file_exists(BACKUP), "backup has a separate storage location")
-	if FileAccess.file_exists(BACKUP):
-		var result := SaveFormat.load(BACKUP)
+	check(FileAccess.file_exists(backup) and backup.get_base_dir() == BACKUP.get_base_dir() and backup != BACKUP, "backup has a separate storage location")
+	if FileAccess.file_exists(backup):
+		var result := SaveFormat.load(backup)
 		check(result.ok)
 		check_eq((result.city as City).funds, expected_funds)
 
@@ -129,15 +134,17 @@ func test_saving_an_older_save_of_the_same_city_keeps_a_newer_recovery_copy() ->
 
 func test_load_city_recovers_an_interrupted_annual_backup() -> void:
 	check_eq(host.autosave(), OK)
+	var backup := host.files.last_autosave_path()
+	written.append(backup)
 	var staging := BACKUP.get_base_dir().path_join(".sc2d-save-99999-1-0")
 	check_eq(DirAccess.make_dir_recursive_absolute(staging), OK)
 	var marker := FileAccess.open(staging.path_join("target"), FileAccess.WRITE)
-	marker.store_string(BACKUP.get_file())
+	marker.store_string(backup.get_file())
 	marker.close()
 	var previous := staging.path_join("previous.sc2d")
-	check_eq(DirAccess.rename_absolute(BACKUP, previous), OK)
+	check_eq(DirAccess.rename_absolute(backup, previous), OK)
 	host.files.open_load_dialog()
-	var index := host.load_dialog.paths.find(BACKUP)
+	var index := host.load_dialog.paths.find(backup)
 	check(index >= 0, "Load City restores and lists the interrupted annual save")
 	if index >= 0:
 		host.load_dialog.select(index)

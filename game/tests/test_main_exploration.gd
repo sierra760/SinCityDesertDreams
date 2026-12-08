@@ -190,6 +190,7 @@ func test_save_failure_and_replacement_lifecycle() -> void:
 	var encoded := SaveFormat.encode_city(host.sim.city).duplicate(true)
 	check_eq(host.files.write_save(path),OK)
 	check_eq(host.autosave(),OK)
+	var yearly := host.files.last_autosave_path()
 	check(session.is_active(),"saving keeps the occupied session")
 	check_eq(SaveFormat.encode_city(host.sim.city),encoded)
 	check(not host.load_city("user://explore_missing.scity"))
@@ -200,7 +201,7 @@ func test_save_failure_and_replacement_lifecycle() -> void:
 	check(not session.is_active())
 	check(host.city_view_3d.aerial_controls_enabled and host.toolbar.visible)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(CityFileFlow.autosave_path()))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(yearly))
 
 func test_focus_loss_holds_input_and_resize_keeps_flight_camera() -> void:
 	await _play()

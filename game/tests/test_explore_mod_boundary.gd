@@ -7,9 +7,13 @@ func before_each() -> void:
 	host.preferences_path = "user://f8-boundary.cfg"
 	root.add_child(host)
 func after_each() -> void:
+	# The three yearly-style copies one city keeps, and nothing else.
+	var group := CityFileFlow.autosave_group(host.files.last_autosave_path())
 	host.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://f8-boundary.cfg"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(CityFileFlow.autosave_path()))
+	if not group.is_empty():
+		for path in CityFileFlow.autosave_files(group): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await process_frame
 # Model a busy scheduler through the real bridge's expired-deadline path;
 # admitted callbacks still execute the actual Lua source and native VM.
@@ -96,7 +100,7 @@ func test_paused_city_interactions_environment_save_teardown_reentry() -> void:
 		check(service.runtime.has_owner("desert_stroll"))
 		check(service.runtime.has_owner("desert_atmosphere"))
 		check_eq(host.autosave(),OK)
-		var saved := SaveFormat.load(CityFileFlow.autosave_path())
+		var saved := SaveFormat.load(host.files.last_autosave_path())
 		check(saved.ok)
 		check_eq(SaveFormat.encode_city(saved.city),before.city)
 		check_eq(saved.snapshot,JSON.parse_string(JSON.stringify(before.simulation)))

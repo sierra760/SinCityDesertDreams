@@ -139,12 +139,12 @@ func test_reward_offer_enables_the_reward_tool() -> void:
 
 func test_budget_review_pauses_until_acknowledged_and_autosaves() -> void:
 	_play(PARAMS)
-	var autosave_path := CityFileFlow.autosave_path()
-	if FileAccess.file_exists(autosave_path):
-		DirAccess.remove_absolute(autosave_path)
+	check_eq(host.files.last_autosave_path(), "")
 	host.sim.advance_days(GameClock.DAYS_PER_YEAR)
 	check(host.sim.budget_review_pending, "review pending after December")
+	var autosave_path := host.files.last_autosave_path()
 	check(FileAccess.file_exists(autosave_path), "January autosave written")
+	DirAccess.remove_absolute(autosave_path)
 	var saw_budget_window := host.window_manager.is_open("budget")
 	if saw_budget_window:
 		var w: Control = host.windows["budget"]

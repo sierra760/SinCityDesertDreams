@@ -39,7 +39,7 @@ func test_all_save_paths_capture_committed_progress() -> void:
 	check_eq(host.files.save_city(),OK)
 	var manual_bytes := FileAccess.get_file_as_bytes(manual)
 	check_eq(host.autosave(),OK)
-	paths.append(CityFileFlow.autosave_path())
+	paths.append(host.files.last_autosave_path())
 	var shared := host.files.prepare_city_share()
 	check(shared.ok)
 	if shared.ok: paths.append(shared.path)

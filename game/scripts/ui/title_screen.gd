@@ -11,6 +11,7 @@ const TitleSayings := preload("res://scripts/ui/title_sayings.gd")
 const SHOWCASE_HOLD_SECONDS := 10.0
 const SHOWCASE_FADE_SECONDS := 1.5
 
+signal continue_requested
 signal new_city_requested
 signal load_requested
 signal import_requested
@@ -20,6 +21,9 @@ signal privacy_requested
 signal license_requested
 signal quit_requested
 
+## "Continue <city>": shown only while an autosave or recovery copy holds
+## progress that the city's own save does not.
+var continue_button: Button
 var new_button: Button
 var load_button: Button
 var import_button: Button
@@ -256,6 +260,12 @@ func _build_actions() -> void:
 	_eyebrow.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_eyebrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_actions.add_child(_eyebrow)
+	continue_button = _button(_actions, "Continue", func() -> void: continue_requested.emit(), true)
+	continue_button.name = "ContinueCity"
+	# A long city name is cut with an ellipsis instead of widening the column.
+	continue_button.clip_text = true
+	continue_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	continue_button.hide()
 	new_button = _button(_actions, "New City", func() -> void: new_city_requested.emit(), true)
 	_city_actions = BoxContainer.new()
 	_city_actions.add_theme_constant_override("separation", 8)
@@ -363,8 +373,8 @@ func _reflow() -> void:
 	_actions.custom_minimum_size.x = 0
 	_actions.add_theme_constant_override("separation", 8)
 	_city_actions.vertical = (not compact and not portrait) or actions_only
-	for button: Button in [new_button, load_button, import_button, settings_button, help_button, quit_button]:
-		button.custom_minimum_size = Vector2(44, 44 if compact else (54 if button == new_button else 44))
+	for button: Button in [continue_button, new_button, load_button, import_button, settings_button, help_button, quit_button]:
+		button.custom_minimum_size = Vector2(44, 44 if compact else (54 if button in [new_button, continue_button] else 44))
 		button.add_theme_font_size_override("font_size", 16 if compact else 18)
 	if not _city_actions.vertical:
 		var shared_width := maxf(load_button.get_minimum_size().x, import_button.get_minimum_size().x)
@@ -386,7 +396,7 @@ func _reflow() -> void:
 				break
 			match tighten:
 				0:
-					for button: Button in [new_button, load_button, import_button, settings_button, help_button, quit_button]:
+					for button: Button in [continue_button, new_button, load_button, import_button, settings_button, help_button, quit_button]:
 						button.custom_minimum_size.y = 44
 					_actions.add_theme_constant_override("separation", 6)
 				1: _eyebrow.visible = false
@@ -431,7 +441,7 @@ func _reveal_after_layout(frames_left: int) -> void:
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused != null and _actions_scroll.is_ancestor_of(focused):
 		# The first action fits with its greeting; discard stale scroll from an earlier wrapped height.
-		if focused == new_button: _actions_scroll.scroll_vertical = 0
+		if focused == new_button or focused == continue_button: _actions_scroll.scroll_vertical = 0
 		_actions_scroll.ensure_control_visible(focused)
 
 ## The City menu's file shortcuts also work on the title, where the menu bar
@@ -449,10 +459,21 @@ func _shortcut_input(event: InputEvent) -> void:
 		_: return
 	get_viewport().set_input_as_handled()
 
+## Offer `city_name`'s autosave or recovery copy, written at `saved_text`, as
+## the first action; an empty name withdraws the offer.
+func set_continue(city_name: String, saved_text: String = "") -> void:
+	var had_focus := continue_button.has_focus()
+	continue_button.visible = not city_name.is_empty()
+	continue_button.text = "Continue %s" % city_name
+	continue_button.tooltip_text = "Open the latest unsaved copy of %s%s. Your saved city is not replaced until you save." % [city_name, "" if saved_text.is_empty() else " (%s)" % saved_text]
+	continue_button.accessibility_name = continue_button.text
+	if had_focus and not continue_button.visible and visible: new_button.grab_focus()
+	_reflow()
+
 func open() -> void:
 	visible = true
 	_reflow()
-	new_button.grab_focus()
+	(continue_button if continue_button.visible else new_button).grab_focus()
 
 func close() -> void:
 	visible = false

@@ -199,12 +199,14 @@ func test_renamed_city_can_reload_its_last_manual_save_after_recall() -> void:
 func test_renamed_city_can_recover_its_only_annual_backup() -> void:
 	found(20000)
 	check_eq(host.autosave(), OK)
+	var yearly := host.files.last_autosave_path()
 	host.session.prompt_rename()
 	host.notice_dialog.line_edit.text = "New Name"
 	host.notice_dialog.dismiss(&"submit")
-	check_eq(host.recall_flow.latest_save(), CityFileFlow.autosave_path())
+	check_eq(host.recall_flow.latest_save(), yearly)
 	# Even an otherwise identical new tenure cannot inherit the previous names.
 	var unrelated := flat_city(20000)
 	unrelated.name = "Unrelated Mesa"
 	host.begin_city(unrelated, {}, 7, null)
 	check_eq(host.recall_flow.latest_save(), "")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(yearly))

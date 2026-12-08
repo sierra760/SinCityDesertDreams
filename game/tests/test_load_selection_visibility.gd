@@ -15,12 +15,18 @@ func test_programmatic_last_save_selection_is_visible_in_long_list() -> void:
 	saves[-1]["automatic_backup"] = true
 	dialog.open(saves)
 	# Select immediately as well as after a subsequent layout change.
-	dialog.select(29)
+	# The backup sits under the Autosaves heading, one row below its place in `saves`.
+	var last := dialog.paths.find("user://saves/city-29.sc2d")
+	check_eq(last, 30)
+	dialog.select(last)
 	for frame in 5: await process_frame
 	check_eq(dialog.selected_path(), "user://saves/city-29.sc2d")
 	check(dialog.item_list.get_v_scroll_bar().value > 0, "last selected row scrolls into view")
 	var last_visible := dialog.item_list.get_item_at_position(Vector2(30, dialog.item_list.size.y - 15), true)
-	check_eq(last_visible, 29, "selected last save is reachable in the visible list")
+	check_eq(last_visible, last, "selected last save is reachable in the visible list")
+	# The heading itself is never the selection.
+	dialog.select(last - 1)
+	check_eq(dialog.selected_path(), "user://saves/city-29.sc2d")
 	dialog.select(0)
 	for frame in 4: await process_frame
 	check_eq(dialog.item_list.get_v_scroll_bar().value, 0.0, "first selected row returns into view")

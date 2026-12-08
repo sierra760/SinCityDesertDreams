@@ -53,6 +53,9 @@ func after_each() -> void:
 	DirAccess.remove_absolute(CityFileFlow.application_recovery_path())
 	DirAccess.remove_absolute("user://recovery/suspended-untracked.sc2d")
 	DirAccess.remove_absolute(CityFileFlow.autosave_path())
+	# A recovery copy displaced by another fixture city joins the autosaves.
+	for path in CityFileFlow.autosave_files():
+		if String(SaveFormat.read_header(path).get("name", "")).begins_with("Recovery fixture "): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await process_frame
 
 func _entry(id: String = "") -> Dictionary:
@@ -482,6 +485,8 @@ func test_legacy_recovery_and_annual_backup_still_create_personal_sessions() -> 
 	check_eq(host.save_path, "")
 	old = cloud.slot_id
 	check_eq(host.autosave(), OK)
-	check(host.load_city(CityFileFlow.autosave_path()))
+	var yearly := host.files.last_autosave_path()
+	check(host.load_city(yearly))
+	DirAccess.remove_absolute(yearly)
 	check_ne(cloud.slot_id, old)
 	check_eq(host.save_path, "")
