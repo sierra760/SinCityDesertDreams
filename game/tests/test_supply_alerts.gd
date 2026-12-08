@@ -173,9 +173,11 @@ func test_a_saved_city_without_pumps_shows_the_warning_after_loading() -> void:
 	sim.free()
 
 
-## Valle del Mar is saved with no working water source; Adaven has both utilities.
-func test_included_cities_report_their_missing_water() -> void:
-	for entry: Array in [["Valle del Mar", true], ["Adaven", false]]:
+## No included city is saved without a water source: Valle del Mar was given
+## one after it was built and Adaven was built with both utilities. The
+## warning itself is covered by the saved city without pumps above.
+func test_included_cities_open_without_the_missing_water_warning() -> void:
+	for entry: Array in [["Valle del Mar", false], ["Adaven", false]]:
 		var result := SaveFormat.load("res://assets/cities/%s.sc2d" % entry[0])
 		check(bool(result["ok"]), "loads %s" % entry[0])
 		var sim := Simulation.new()

@@ -6,8 +6,8 @@
     {
       "name": "Adaven",
       "file": "Adaven.sc2d",
-      "bytes": 175154,
-      "sha256": "a5cc20fe42354083e41f0e5d5f430c69000aaa44e601d9fa2a5ce95aa02d6166",
+      "bytes": 175252,
+      "sha256": "58ff75a99a43514f93e2c83c4dfeef549b972e7207a458793afcdb5767727636",
       "source": {
         "file": "Adaven.sc2d",
         "conversion": "native save copied byte-for-byte",
@@ -21,13 +21,41 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "pump_yields": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "pumps": 15,
+        "changes": "The file held pump yields from earlier rules of the game, when a pump gave about an eighth of what it gives now, and the game reads a saved yield until the city's first month passes. The yield of each pump was worked out again from the map, as for a pump just built, and the saved water capacity with it. Nothing was built, removed or replaced, and nothing else in the file changed."
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "60 tiles of water pipe",
+        "where": "No pump was added: the city's own fifteen give about ten times what it uses. One main runs from the south end of the town's network across open ground to the district in the south, and short mains under that district's streets reach its blocks and its subway station. The water is untreated, as it was.",
+        "changes": "The city was built with fifteen pumps in three rows on the lake in the north-east and mains under the town beside them, and with no treatment plant. A district in the south that the mains did not reach, with a school, a police station, a park and a subway station among its buildings, had no water. Mains were laid with the game's water pipe tool under existing streets, lots and open ground, to the buildings the city's own mains did not reach. No pump, tower or treatment plant was added, and the city still has no treatment plant. Nothing was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 3,
+        "by_zone": {
+          "Light Residential": 1,
+          "Light Industrial": 2
+        },
+        "by_ground": {
+          "bare ground": 2,
+          "rubble": 1
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Aliso Niguel",
       "file": "Aliso Niguel.sc2d",
-      "bytes": 116920,
-      "sha256": "d2a1db01362c47001cdfdad60b19b9ee3a1963d5a93a6f97a9cb6f003010c8d8",
+      "bytes": 120456,
+      "sha256": "9790eb098eebf6715d11491cf5d2ef6dadd2fb04e2299c17cc744eb4695971c0",
       "source": {
         "file": "Aliso Niguel.sc2",
         "bytes": 100619,
@@ -42,13 +70,40 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "25 water pumps, 2 water treatment plants, 10 power line tiles, 1314 tiles of water pipe",
+        "where": "Twenty-five pumps stand in ones and twos on the open corners left between neighborhoods, each beside a powered lot or one or two power line tiles from one, with mains under the streets. One of those line tiles stands on an empty lot between a pump and the houses that power it. Two treatment plants stand at the edge of the woods in the north-east, one beside the pumps there and one behind a row of houses; six of the city's 500 flat tree tiles were cleared for them. One lot in the map corner lies on the city limit, where no pipe may run.",
+        "trees_cleared": 6,
+        "lots_used": 1,
+        "changes": "The city was built without a water supply. The listed facilities were placed with the game's construction tools on open ground, on 6 flat tiles of natural trees, which were cleared, and on 1 empty zoned lot, with pipes under existing streets, lots and open ground. Nothing else was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 104,
+        "by_zone": {
+          "Light Residential": 91,
+          "Dense Residential": 1,
+          "Dense Commercial": 2,
+          "Dense Industrial": 10
+        },
+        "by_ground": {
+          "bare ground": 19,
+          "natural trees": 65,
+          "power line": 20
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Bonanza Gap",
       "file": "Bonanza Gap.sc2d",
-      "bytes": 270145,
-      "sha256": "7658b78670a709fa60f479749954583b2c5204d59b85fe3f3e8014252f894c73",
+      "bytes": 270190,
+      "sha256": "bfadb3f25184257ec6b0d59afe125689915c24f838a856090294550fa0b90745",
       "source": {
         "file": "Bonanza Gap.sc2d",
         "bytes": 270145,
@@ -65,13 +120,41 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "pump_yields": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "pumps": 40,
+        "changes": "The file held pump yields from earlier rules of the game, when a pump gave about an eighth of what it gives now, and the game reads a saved yield until the city's first month passes. The yield of each pump was worked out again from the map, as for a pump just built, and the saved water capacity with it. Nothing was built, removed or replaced, and nothing else in the file changed."
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "10 tiles of water pipe",
+        "where": "No pump was added: the city's own forty give many times what it uses. A main under the street on the west side of the southern neighborhood reaches the Mayor's Residence, and one pipe tile joins the western subway station to the main beside it. The water is untreated, as it was.",
+        "changes": "The city was built with forty pumps in four rows on the lake at its east edge and mains under its streets, and with no treatment plant. The Mayor's Residence at the south end of town and one subway station stood off the mains and had no water. Mains were laid with the game's water pipe tool under existing streets, lots and open ground, to the buildings the city's own mains did not reach. No pump, tower or treatment plant was added, and the city still has no treatment plant. Nothing was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 21,
+        "by_zone": {
+          "Low-density Agriculture": 21
+        },
+        "by_ground": {
+          "bare ground": 16,
+          "natural trees": 1,
+          "power line": 4
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Foothills Ranch",
       "file": "Foothills Ranch.sc2d",
-      "bytes": 142895,
-      "sha256": "13687a9950849d559dfce90d863823a0c29fe639256bbeaa8954a7a0cb162836",
+      "bytes": 145414,
+      "sha256": "bdb9a3c96d621bc039096f7b0630482ff1f8fae8e64e58718ab55b5eafc460f9",
       "source": {
         "file": "Foothills Ranch.sc2",
         "bytes": 103043,
@@ -86,13 +169,41 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "31 water pumps, 3 water treatment plants, 6 power line tiles, 241 tiles of water pipe",
+        "where": "Thirty-one pumps stand in ones and short rows at the edges of the neighborhoods: nine on open ground, eighteen where trees stood, most of them at the edge of the woods, and four on pocket parks (two beside the pond in the south-east corner, one at the west edge and one at the north edge). Three treatment plants stand at the edge of the woods, one in the north-west and two side by side in the east. Mains run under the streets. One power line tile stands on an empty lot between a pump at the north edge and the houses that power it. Twenty-nine of the city's 655 flat tree tiles were cleared and four of its 28 flat pocket park tiles removed.",
+        "trees_cleared": 29,
+        "parks_removed": 4,
+        "lots_used": 1,
+        "changes": "The city was built without a water supply. The listed facilities were placed with the game's construction tools on open ground, on 29 flat tiles of natural trees, which were cleared, on 4 pocket park tiles, which were removed, and on 1 empty zoned lot, with pipes under existing streets, lots and open ground. Nothing else was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 17,
+        "by_zone": {
+          "Light Residential": 11,
+          "Dense Residential": 4,
+          "Dense Commercial": 1,
+          "Dense Industrial": 1
+        },
+        "by_ground": {
+          "bare ground": 6,
+          "natural trees": 9,
+          "power line": 2
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Grant Pass - Soledad",
       "file": "Grant Pass - Soledad.sc2d",
-      "bytes": 193854,
-      "sha256": "55d407f8b9fdcab2ebf8e58907a4d0028c3048d5faf81f374bebc5e4f63dd02b",
+      "bytes": 197698,
+      "sha256": "c3c648e7e998f84879a78c4df62f0d2f6a33256bd22030c4abbbb5fca29d1c59",
       "source": {
         "file": "Grant Pass - Soledad.sc2",
         "bytes": 102453,
@@ -108,13 +219,38 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-06",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "16 water pumps, 3 water treatment plants, 1737 tiles of water pipe",
+        "where": "Sixteen pumps stand on open ground along the east side of the long row of hydroelectric dams, in three groups, drawing on the dams' water, with three treatment plants beside the northern group. Mains run under the streets to every district.",
+        "changes": "The city was built without a water supply. The listed facilities were placed with the game's construction tools on open, unzoned ground, with pipes under existing streets, lots and open ground. Nothing was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 31,
+        "by_zone": {
+          "Light Residential": 9,
+          "Dense Residential": 2,
+          "Dense Commercial": 19,
+          "Airport": 1
+        },
+        "by_ground": {
+          "bare ground": 23,
+          "natural trees": 4,
+          "power line": 4
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Harbor Palms",
       "file": "Harbor Palms.sc2d",
-      "bytes": 180219,
-      "sha256": "70be5daf779e081f5d4726b79dca9389ddfafc0cc40993270c921ccf8256aa9b",
+      "bytes": 185396,
+      "sha256": "1258d62f5478ec4db25d85bda23b4418a91a898615fa5bf0c75fa35c536a3f47",
       "source": {
         "file": "Lawndale.sc2",
         "bytes": 113771,
@@ -130,13 +266,44 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "62 water pumps, 5 water treatment plants, 1 power line tile, 642 tiles of water pipe",
+        "where": "Sixty-two pumps: fifteen on open ground and forty-seven on pocket parks. Five treatment plants stand on the ends of the five largest parks. The parks were taken from one end, so that each of the nineteen parks touched keeps at least a quarter of its tiles; the other nineteen parks are untouched. Mains run under the streets. Sixty-seven of the city's 134 flat pocket park tiles were removed. One power line tile on an empty lot of the airport joins the pump beside it to the airport's power. No trees were used.",
+        "parks_removed": 67,
+        "lots_used": 1,
+        "changes": "The city was built without a water supply. The listed facilities were placed with the game's construction tools on open ground, on 67 pocket park tiles, which were removed, and on 1 empty zoned lot, with pipes under existing streets, lots and open ground. Nothing else was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 105,
+        "by_zone": {
+          "Light Residential": 27,
+          "Dense Residential": 14,
+          "Light Commercial": 14,
+          "Dense Commercial": 8,
+          "Light Industrial": 1,
+          "Dense Industrial": 8,
+          "Airport": 33
+        },
+        "by_ground": {
+          "bare ground": 71,
+          "rubble": 1,
+          "natural trees": 14,
+          "power line": 19
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Juniper Basin",
       "file": "Juniper Basin.sc2d",
-      "bytes": 553275,
-      "sha256": "eb4de1513f2bc92a67b5efe35fa05608cb72a53ec12fe1f956af72710c15d975",
+      "bytes": 553324,
+      "sha256": "499f4aea508d325268f6a7b6153f9d4d93209d850f10e746ae2491d76590b765",
       "source": {
         "file": "Old Bottle.sc2d",
         "bytes": 550271,
@@ -152,13 +319,45 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "pump_yields": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "pumps": 93,
+        "changes": "The file held pump yields from earlier rules of the game, when a pump gave about an eighth of what it gives now, and the game reads a saved yield until the city's first month passes. The yield of each pump was worked out again from the map, as for a pump just built, and the saved water capacity with it. Nothing was built, removed or replaced, and nothing else in the file changed."
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "8 tiles of water pipe",
+        "where": "No pump was added: the city's own ninety-three give about ten times what it uses. Three pipe tiles under the street at the east edge reach the row of buildings on the city limit, four more, under the street north-west of them and the open ground beside it, reach the industrial lots there, and one joins a subway station in the north to the main under its street. The water is untreated, as it was.",
+        "changes": "The city was built with ninety-three pumps, in rows on the lake in the middle of the city and on the lake in the east, and mains under its streets, and with no treatment plant. A row of buildings on the east city limit, a few industrial lots north-west of them and one subway station stood off the mains and had no water. Mains were laid with the game's water pipe tool under existing streets, lots and open ground, to the buildings the city's own mains did not reach. No pump, tower or treatment plant was added, and the city still has no treatment plant. Nothing was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 18,
+        "by_zone": {
+          "Dense Residential": 1,
+          "Dense Commercial": 2,
+          "Dense Industrial": 1,
+          "Airport": 1,
+          "Low-density Agriculture": 13
+        },
+        "by_ground": {
+          "bare ground": 8,
+          "natural trees": 9,
+          "power line": 1
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "La Presa",
       "file": "La Presa.sc2d",
-      "bytes": 171194,
-      "sha256": "b008e05c8fcff7673dea637882872b37bf18685834da23bee7cf054b10091328",
+      "bytes": 173064,
+      "sha256": "313bd8abfe6431950b82a15335ba6f52b1d42334e26607629e4cdd10ac40e79c",
       "source": {
         "file": "La Presa.sc2",
         "bytes": 105873,
@@ -174,13 +373,38 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "4 water pumps, 3 water treatment plants, 1154 tiles of water pipe",
+        "where": "Four pumps on open ground join the city's own twelve: two on the west shore of the reservoir, one on the west bank of the river below it and one beside the old pumps at the pond in the south-west. Three treatment plants stand on pocket parks: one on the park strip in the west, taking four of its thirteen tiles, and two on the large park in the south, at its north end and its east end, taking eight of its nineteen. Mains under the streets join the old networks into one and reach every district. Twelve of the city's 79 flat pocket park tiles were removed; no trees and no zoned lots were used.",
+        "parks_removed": 12,
+        "changes": "The city was built with twelve pumps, five at the foot of the reservoir and seven around a pond in the south-west, each group on a small network of mains, and with no treatment plant. Most of its buildings had no water, and its file held pump yields from earlier rules of the game, an eighth of what the pumps give now. The listed facilities were placed with the game's construction tools on open ground and on 12 pocket park tiles, which were removed, with pipes under existing streets, lots and open ground. Nothing else was removed or replaced; the date, treasury, population, names and history are as before, the yields of the pumps it already had were worked out again, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 31,
+        "by_zone": {
+          "Dense Residential": 21,
+          "Dense Commercial": 9,
+          "Airport": 1
+        },
+        "by_ground": {
+          "bare ground": 15,
+          "natural trees": 10,
+          "power line": 6
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Oro Canyon",
       "file": "Oro Canyon.sc2d",
-      "bytes": 158646,
-      "sha256": "c58cf6c423654eaf45435febb50c1dd57274dc23a6a45c16d511b3373cbd3daa",
+      "bytes": 162116,
+      "sha256": "f1781d2607874b17114e72e69d24626c6739fa2067b9f827497bd3c0f2258443",
       "source": {
         "file": "Oro Canyon.sc2",
         "bytes": 92300,
@@ -196,13 +420,37 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-06",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "23 water pumps, 3 water treatment plants, 22 power line tiles, 1370 tiles of water pipe",
+        "where": "Thirteen pumps stand on open river bank in the middle and south of the city and ten more on open ground at the edges of the northern, eastern and western neighborhoods, with three treatment plants on open ground nearby. Short power lines over open ground reach the pumps and plants that do not touch a powered lot. One network of mains under the streets serves both sides of the river, crossing with the existing bridges.",
+        "changes": "The city was built without a water supply. The listed facilities were placed with the game's construction tools on open, unzoned ground, with pipes under existing streets, lots and open ground. Nothing was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 41,
+        "by_zone": {
+          "Dense Residential": 4,
+          "Dense Commercial": 6,
+          "Airport": 31
+        },
+        "by_ground": {
+          "bare ground": 33,
+          "rubble": 4,
+          "power line": 4
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Salton Shores",
       "file": "Salton Shores.sc2d",
-      "bytes": 46601,
-      "sha256": "4e9d466ad6ee92e0736e21621211fe9dce044569027b587f71bf23cee5cac254",
+      "bytes": 47629,
+      "sha256": "9cb0d4f5a48825456231b43b11728e0100003558b937d5d23d427d4e63ef3caa",
       "source": {
         "file": "Salton Shores.sc2",
         "bytes": 56430,
@@ -218,6 +466,26 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-06",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "8 water pumps, 1 water treatment plant, 228 tiles of water pipe",
+        "where": "Four lakeside districts each get their own small network: two pumps on open ground at the shore beside each (north-east, west, south and south-east), one treatment plant beside the west pumps, and mains under the streets of each district.",
+        "changes": "The city was built without a water supply. The listed facilities were placed with the game's construction tools on open, unzoned ground, with pipes under existing streets, lots and open ground. Nothing was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 1,
+        "by_zone": {
+          "Light Residential": 1
+        },
+        "by_ground": {
+          "bare ground": 1
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
@@ -229,8 +497,8 @@
       },
       "name": "Silver Ridge",
       "file": "Silver Ridge.sc2d",
-      "bytes": 87899,
-      "sha256": "89c32055656c5d36c81b9d47e138aa1b89c7b3f05cb08ea90f54a1d5b3efe7be",
+      "bytes": 89675,
+      "sha256": "25759112ddbe96b7b6cc5d975796c5c1a58f57d41b7bec9a5f5652b33c3a1eed",
       "curation": {
         "date": "2026-11-08",
         "original_name": "Magnolia Township",
@@ -239,13 +507,40 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "1 water treatment plant, 2 power line tiles, 643 tiles of water pipe",
+        "where": "No pump was added: the city's own eight give enough for all of it once mains reach every district. One treatment plant stands on open ground east of the town center, two power line tiles from the nearest line, and mains under the streets join the old networks into one. No trees, parks or zoned lots were used.",
+        "changes": "The city was built with eight pumps, five by a pond in the north-east and three in the town center, each group on a small network of mains, and with no treatment plant. Most of its buildings had no water, and its file held pump yields from earlier rules of the game, an eighth of what the pumps give now. The listed facilities were placed with the game's construction tools on open, unzoned ground, with pipes under existing streets, lots and open ground. Nothing was removed or replaced; the date, treasury, population, names and history are as before, the yields of the pumps it already had were worked out again, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 29,
+        "by_zone": {
+          "Light Residential": 12,
+          "Dense Residential": 9,
+          "Dense Commercial": 2,
+          "Light Industrial": 2,
+          "Dense Industrial": 4
+        },
+        "by_ground": {
+          "bare ground": 16,
+          "rubble": 2,
+          "natural trees": 5,
+          "power line": 6
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     },
     {
       "name": "Valle del Mar",
       "file": "Valle del Mar.sc2d",
-      "bytes": 205823,
-      "sha256": "0fd4aed7141d7a61d9fdf9581b1d8812f38726414afa950621571555a7a9d8a2",
+      "bytes": 210467,
+      "sha256": "578c76851184e150905af425ef029bf77e48dc636328a7c175b1e173d90102ed",
       "source": {
         "file": "Valle del Mar.sc2",
         "bytes": 110142,
@@ -261,6 +556,33 @@
         "changes": "Themed continuous street names, classic signs removed, 4x4 resort variety; original terrain and simulation history retained.",
         "street_naming_policy": "Distinct base names within each city, across street types and languages",
         "naming_followup": "2026-11-08: suffix-only repeats replaced with unused locally themed base names"
+      },
+      "water_supply": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "recipe": "tools/bundled_city_water.json",
+        "added": "41 water pumps, 5 water treatment plants, 2 power line tiles, 1453 tiles of water pipe",
+        "where": "Forty-one pumps: fifteen on open ground around the city, seven where trees stood in the outer neighborhoods, and nineteen in the two groves beside the lake in the central park, seven of them on the lake shore. All five treatment plants stand in those groves, three north of the lake and two south of it, because the city has no other level ground of that size. Mains run under the streets. Forty-six of the city's 93 flat tree tiles were cleared; the trees around the monument were left standing.",
+        "trees_cleared": 46,
+        "changes": "The city was built without a water supply. The listed facilities were placed with the game's construction tools on open ground and on 46 flat tiles of natural trees, which were cleared, with pipes under existing streets, lots and open ground. Nothing else was removed or replaced; the date, treasury, population, names and history are as before, and the saved water status was refreshed without a day passing."
+      },
+      "dezoned": {
+        "date": "2026-12-07",
+        "tool": "tools/build_bundled_cities.py",
+        "tiles": 26,
+        "by_zone": {
+          "Dense Residential": 5,
+          "Dense Commercial": 3,
+          "Dense Industrial": 4,
+          "Airport": 13,
+          "Seaport": 1
+        },
+        "by_ground": {
+          "bare ground": 14,
+          "natural trees": 4,
+          "power line": 8
+        },
+        "changes": "The zoning was taken off every zoned tile that held nothing developed: bare ground, rubble, natural trees or a standalone power line. The player's De-zone tool was used on each tile. Trees, rubble and power lines stand as they did, the tiles of farm parcels and everything built kept their zoning, the treasury was put back and no day passed. Nothing else in the file changed but the power status of the dezoned tiles: one without a power line no longer carries power between its neighbors."
       }
     }
   ],

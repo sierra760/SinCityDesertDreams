@@ -156,6 +156,11 @@ func test_main_picker_opens_every_included_city_as_new_paused_playable_city() ->
 		check_eq(host.speed_before_modal, saved_speed if saved_speed != GameClock.Speed.PAUSED else GameClock.Speed.SLOW, "resume speed")
 		check_eq(host.modal_depth, 0)
 		check(not host.is_input_blocked())
+		# The status bar reads the opened city before a day passes: the cities
+		# given a water supply show no water warning.
+		var warnings := host.status_bar.alert_label.text
+		if city_name in ["Adaven", "Aliso Niguel", "Bonanza Gap", "Foothills Ranch", "Grant Pass - Soledad", "Harbor Palms", "Juniper Basin", "La Presa", "Oro Canyon", "Salton Shores", "Silver Ridge", "Valle del Mar"]:
+			check(not warnings.to_lower().contains("water"), "%s opens with its water running: %s" % [city_name, warnings])
 	host.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://bundled-cities-test.cfg"))
 	await process_frame

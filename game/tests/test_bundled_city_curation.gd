@@ -91,9 +91,32 @@ func test_classic_terrain_dates_and_funds_are_preserved() -> void:
 		var city: City = loaded.city
 		check_eq(city.terrain.data, original.terrain.data, name + " terrain")
 		check_eq(city.altitude.data, original.altitude.data, name + " altitude")
-		check_eq(city.zone.data, original.zone.data, name + " original lot corners")
+		check_eq(_changed_lot_corners(city, original), 0, name + " original lot corners")
 		check_eq(city.day, original.day, name + " date")
 		check_eq(city.funds, original.funds, name + " treasury")
+
+
+## Tiles whose zone or lot corners differ from the classic city. Two
+## differences are allowed. The corners of a water pump or treatment plant
+## added since, and only on unzoned ground that the classic city left open or
+## that held natural trees or a pocket park. And zoning taken off land the
+## classic city had zoned and not built on, which still holds nothing built.
+static func _changed_lot_corners(city: City, original: City) -> int:
+	var changed := 0
+	for y in City.HEIGHT:
+		for x in City.WIDTH:
+			if city.zone.at(x, y) == original.zone.at(x, y): continue
+			var waterworks := city.building_at(x, y) in [Buildings.WATER_PUMP, Buildings.WATER_TREATMENT]
+			var held := original.building_at(x, y)
+			var open := (held == Buildings.NONE or Buildings.is_tree(held)) and original.zone.at(x, y) == 0
+			# A pocket park is a lot of one tile, so the classic city holds its corners.
+			var park := held == Buildings.SMALL_PARK and original.zone_kind_at(x, y) == Zones.NONE
+			var zoned := original.zone_kind_at(x, y) != Zones.NONE and original.zone_kind_at(x, y) != Zones.MILITARY
+			var dezoned := city.zone.at(x, y) == 0 and zoned and ZoneParams.is_open_ground(held) \
+				and ZoneParams.is_open_ground(city.building_at(x, y))
+			if not dezoned and (not waterworks or not (open or park)):
+				changed += 1
+	return changed
 
 func test_streets_do_not_repeat_base_names_with_different_types() -> void:
 	var suffix := RegEx.new()
