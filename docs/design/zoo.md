@@ -70,4 +70,4 @@ In Explore, stand at a pen's plaque on the promenade. The prompt reads
 screen for nine seconds while its animal does a trick: the Saguaroo leaps and
 spins, the Flamingoat pirouettes on one leg, the Periscope Tortoise raises its
 neck and looks all the way round, and the Tumbleweasel bounces down the track.
-A vehicle within reach still takes precedence, as do mod interactions.
+A vehicle within reach still takes precedence, as does a pack interaction in range when no vehicle is nearer.

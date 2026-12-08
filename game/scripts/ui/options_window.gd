@@ -396,6 +396,7 @@ func set_values(values: Dictionary) -> void:
 		quality_button.select(maxi(0, QUALITY_VALUES.find(values.render_quality)))
 	if values.has("render_scale"):
 		resolution_button.select(maxi(0, RESOLUTION_VALUES.find(values.render_scale)))
+	if values.has("autosave_minutes"): set_autosave_minutes(int(values.autosave_minutes))
 	for key in checks:
 		if values.has(String(key)) or values.has(key):
 			var v: Variant = values.get(String(key), values.get(key, false))

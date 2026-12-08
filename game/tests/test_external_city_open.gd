@@ -168,3 +168,48 @@ func test_first_city_file_named_at_startup_is_chosen() -> void:
 	check_eq(GameHost.startup_city_argument(PackedStringArray(["-s", "res://tests/test_save_format.gd", ProjectSettings.globalize_path(NOT_A_CITY)])), "", "other files are ignored")
 	check_eq(GameHost.startup_city_argument(PackedStringArray([ProjectSettings.globalize_path(FOLDER.path_join("Gone.sc2d"))])), "", "a file that is not there is ignored")
 	check_eq(GameHost.startup_city_argument(PackedStringArray(["res://assets/cities/Oro Canyon.sc2d"])), "", "a packaged path is not a file handed over")
+
+
+func _remove_tree(path: String) -> void:
+	var absolute := ProjectSettings.globalize_path(path)
+	if not DirAccess.dir_exists_absolute(absolute): return
+	for folder: String in DirAccess.get_directories_at(path): _remove_tree(path.path_join(folder))
+	for file: String in DirAccess.get_files_at(path): DirAccess.remove_absolute(absolute.path_join(file))
+	DirAccess.remove_absolute(absolute)
+
+
+# Guards against: a city sent to the game on an iPhone or iPad (AirDrop, Mail,
+# "Open in") staying unseen in the system's Inbox folder.
+func test_city_sent_on_ios_opens_at_the_title_and_waits_while_a_city_is_open() -> void:
+	if not _supported(): return
+	var arrivals := FOLDER.path_join("arrivals")
+	var folders := {"os_name": "iOS", "inbox_dir": arrivals.path_join("Inbox"), "saves_dir": arrivals.path_join("saves"), "received_dir": arrivals.path_join("received")}
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folders.inbox_dir))
+	check_eq(DirAccess.copy_absolute(ProjectSettings.globalize_path(VISITOR), ProjectSettings.globalize_path(String(folders.inbox_dir).path_join("Sent City.sc2d"))), OK)
+	# On any other system the folder is not looked at.
+	var desktop := folders.duplicate()
+	desktop.os_name = "macOS"
+	host.incoming_environment = desktop
+	host.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	await _settle()
+	check(not host.in_game and FileAccess.file_exists(String(folders.inbox_dir).path_join("Sent City.sc2d")), "only iOS has an Inbox to collect from")
+	host.incoming_environment = folders
+	host.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	await _settle()
+	check(host.in_game and not host.title_screen.visible, "a city that arrives at the title opens")
+	if not host.in_game:
+		_remove_tree(arrivals)
+		return
+	check_eq(host.sim.city.name, "Visitor Springs")
+	check(FileAccess.file_exists(String(folders.saves_dir).path_join("Sent City.sc2d")), "the city has joined the player's cities")
+	check(not FileAccess.file_exists(String(folders.inbox_dir).path_join("Sent City.sc2d")), "the Inbox is emptied")
+	check(not host.notice_dialog.is_open())
+	# A second city arrives while the first is open: it waits in the list.
+	host.sim.city.name = "Still Open"
+	check_eq(DirAccess.copy_absolute(ProjectSettings.globalize_path(VISITOR), ProjectSettings.globalize_path(String(folders.inbox_dir).path_join("Later.sc2d"))), OK)
+	host.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	await _settle()
+	check_eq(host.sim.city.name, "Still Open", "an open city is never replaced by an arrival")
+	check(not host.choice_dialog.visible and not host.notice_dialog.is_open(), "and nothing asks about it")
+	check(FileAccess.file_exists(String(folders.saves_dir).path_join("Later.sc2d")), "the later city waits under Load City")
+	_remove_tree(arrivals)

@@ -37,6 +37,8 @@ const DEFAULTS := {
 	"explore_sensitivity": 1.0,
 	"explore_invert_y": false,
 	"pause_in_background": true,
+	## Whether a newly founded city shows the getting-started list.
+	"getting_started": true,
 	## Minutes between autosaves; 0 turns the timed autosave off.
 	"autosave_minutes": 5,
 	"explore_character": "woman",
@@ -72,7 +74,7 @@ static func sanitize(settings: Dictionary) -> Dictionary:
 	var resolution: Variant = settings.get("render_scale", 100)
 	if typeof(resolution) == TYPE_INT and resolution in [50, 75, 100]:
 		clean["render_scale"] = resolution
-	for flag: String in ["icloud_saves", "water_animation", "tile_grid", "night_mode", "labels", "button_labels", "vehicles", "minimap", "fullscreen", "maximized", "explore_invert_y", "pause_in_background", "music_enabled", "effects_enabled"]:
+	for flag: String in ["icloud_saves", "water_animation", "tile_grid", "night_mode", "labels", "button_labels", "vehicles", "minimap", "fullscreen", "maximized", "explore_invert_y", "pause_in_background", "getting_started", "music_enabled", "effects_enabled"]:
 		var value: Variant = settings.get(flag, clean[flag])
 		if typeof(value) == TYPE_BOOL:
 			clean[flag] = value

@@ -162,3 +162,27 @@ func test_select_keeps_a_manual_pause_and_waits_behind_a_dialog() -> void:
 	for i in 2: await process_frame
 	await _tap(JOY_BUTTON_BACK)
 	check(not navigation.expanded, "Select does not open the map under a dialog")
+
+
+# Guards against: a controller player being told to press a key or turn a
+# mouse wheel when a weapon is switched or swung with empty hands.
+func test_weapon_messages_name_the_bumpers_with_a_controller() -> void:
+	if not await _enter(): return
+	var exploration := host.exploration
+	var swing := ExploreInputFrame.new()
+	swing.attack = true
+	var switch := ExploreInputFrame.new()
+	switch.next_weapon = true
+	exploration._handle_mayhem_input(swing)
+	check(exploration._message.contains("turn the wheel"), "fixture: the keyboard wording comes first: " + exploration._message)
+	await _use_pad()
+	check(exploration._gamepad_hint_device != -1, "fixture: the controller is in use")
+	exploration._handle_mayhem_input(swing)
+	check_eq(exploration._message, "Empty hands. Press the left bumper to pick a weapon.")
+	exploration._handle_mayhem_input(switch)
+	check_eq(exploration._message, "Rubber Chicken: right bumper to swing, left bumper to switch.")
+	for text: String in [exploration._message]:
+		check(not text.contains("click") and not text.contains("wheel") and not text.contains("Tap"), text)
+	await _press_key(KEY_W)
+	exploration._handle_mayhem_input(switch)
+	check(exploration._message.contains("or click to swing"), "the keyboard wording returns with the keyboard: " + exploration._message)

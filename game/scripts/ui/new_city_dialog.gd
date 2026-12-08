@@ -89,7 +89,7 @@ func _build() -> void:
 	panel.name = "Panel"
 	(chrome["close_button"] as Button).pressed.connect(close)
 	var body: VBoxContainer = chrome["body"]
-	var guide := UIFactory.make_label("Choose your landscape. Shape it for free, then select Found City to start the clock.", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
+	var guide := UIFactory.make_label("Choose your landscape. Shape it for free, then select Found City to open your treasury.", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(guide)
 	var columns := GridContainer.new()
@@ -235,7 +235,7 @@ func _build() -> void:
 	cancel_button = UIFactory.make_button("Cancel")
 	cancel_button.pressed.connect(close)
 	row.add_child(cancel_button)
-	start_button = UIFactory.make_primary_button("Shape City", "Shape the land for free. Found City starts the clock.")
+	start_button = UIFactory.make_primary_button("Shape City", "Shape the land for free. Found City opens your treasury; the clock waits until you start it.")
 	start_button.pressed.connect(func() -> void:
 		if run_loading.is_valid(): run_loading.call("Preparing new city…","Preparing the land for your city.",start)
 		else: start())

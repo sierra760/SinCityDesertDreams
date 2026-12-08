@@ -818,10 +818,13 @@ func _handle_mayhem_input(frame: ExploreInputFrame) -> void:
 	if frame.next_weapon:
 		var weapon_name := mayhem.cycle_weapon()
 		if mayhem.weapon == ExploreWeapons.Kind.NONE: _message = "Weapon put away."
+		elif _gamepad_hint_device != -1: _message = "%s: %s to swing, %s to switch." % [weapon_name,InputDevice.pad_label(&"attack").to_lower(),InputDevice.pad_label(&"next_weapon").to_lower()]
 		elif _touch_enabled: _message = "%s: tap Attack to swing, Weapon to switch." % weapon_name
 		else: _message = "%s: %s or click to swing, %s or the wheel to switch." % [weapon_name,_key_name(&"attack"),_key_name(&"next_weapon")]
 	if frame.attack and not mayhem.attack(camera_rig.yaw) and mayhem.weapon == ExploreWeapons.Kind.NONE:
-		_message = "Empty hands. Tap Weapon to pick one." if _touch_enabled else "Empty hands. Press %s or turn the wheel to pick a weapon." % _key_name(&"next_weapon")
+		if _gamepad_hint_device != -1: _message = "Empty hands. Press the %s to pick a weapon." % InputDevice.pad_label(&"next_weapon").to_lower()
+		elif _touch_enabled: _message = "Empty hands. Tap Weapon to pick one."
+		else: _message = "Empty hands. Press %s or turn the wheel to pick a weapon." % _key_name(&"next_weapon")
 
 func _key_name(action: StringName) -> String:
 	return controls.caption(action,0)

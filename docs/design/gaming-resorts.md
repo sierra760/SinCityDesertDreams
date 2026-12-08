@@ -154,10 +154,11 @@ segment on the money wheel. The bet bar says where the next chip goes
 ("Chips go on Red · pays 1 to 1"). After a result, **Same bet** (or `R`)
 starts the next round with the same bets on the felt.
 
-A round that would stake more than half of the treasury asks first: the
-dealer says, for example, "Bet $8,000 of the city's $8,000? Press Enter or
-Deal again to confirm." Pressing Enter or the button again plays it; changing
-the bets cancels the question.
+A bet, a double or a split that would put more than half of the treasury at
+risk in one round asks first: the dealer asks, for example, "Bet $8,000 of
+the city's $8,000?" and states the recall rule, and the action buttons give
+way to **Cancel** and **Confirm bet** (N and Y). Pressing the first button or
+Enter again never confirms; changing the bets cancels the question.
 
 ## The games
 

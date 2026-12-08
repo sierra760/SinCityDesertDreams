@@ -60,6 +60,8 @@ func _host_city(funds: int = 20000) -> City:
 	city.founded_year = 2000
 	host.start_new_city({"name": "Flowtown", "seed": 9, "founded_year": 2000}, city)
 	host.found_city()
+	# A founded city waits paused; these tests build in a running one.
+	host.toggle_pause()
 	city.funds = funds
 	return city
 

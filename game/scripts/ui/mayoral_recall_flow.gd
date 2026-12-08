@@ -78,8 +78,9 @@ func answer(choice: StringName) -> void:
 	if not active: return
 	match choice:
 		&"reload":
-			# The existing loader validates before replacing the active city.
-			if not _host.session.load_city(reload_path): return
+			# The existing loader validates before replacing the active city;
+			# an autosave opened this way keeps its named save as the destination.
+			if not _host.load_city(reload_path): return
 		&"load": _host.files.open_load_dialog()
 		&"title":
 			if not _host.files.finish_cloud_session(): return

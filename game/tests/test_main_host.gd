@@ -27,10 +27,12 @@ func after_each() -> void:
 	host = null
 
 
-## Start a city and found it at once: the map goes straight into play.
+## Start a city, found it and start its clock: the map goes straight into
+## play. A founded city waits paused until the player resumes it.
 func _play(params: Dictionary) -> City:
 	var city := host.start_new_city(params)
 	host.found_city()
+	host.toggle_pause()
 	return city
 
 

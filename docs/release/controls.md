@@ -49,6 +49,7 @@ The face button names describe their positions on the controller.
 | Fly | Left stick moves horizontally. Right trigger climbs, left trigger descends. |
 | Explore in any vehicle or on foot | Bottom face button interacts or exits a stopped vehicle. Top face button cycles the camera. Select opens and closes the map. Start or the right face button opens or closes the Explore menu. |
 | Explore map | Move the right stick to point. Hold the bottom button and move the stick to pan, and use the on-screen buttons to zoom. Select or the right face button closes the map. |
+| Casino tables | The D-pad or the left stick moves between the table, the chips and the buttons; hold a direction on the table to keep moving. On the table it chooses a betting spot or a poker card; the bottom face button puts the chosen chip there or holds the card. On a button, the bottom face button presses it. The right face button answers no to a question, finishes an animation, then leaves the table between rounds. |
 | Zorvek | Left stick or D-pad aims or defends, bottom face button charges and releases a shot or dives, and right face button leaves. |
 
 Stick input uses a deadzone to reduce drift. The Explore look sensitivity and

@@ -331,6 +331,8 @@ func _build() -> void:
 	_sync_counts()
 	_demand_caption = UIFactory.make_label("R / C / I / A",UITheme.FONT_SMALL)
 	_demand_caption.name = "DemandCaption"
+	_demand_caption.mouse_filter = Control.MOUSE_FILTER_PASS
+	_demand_caption.tooltip_text = "What the city wants more of: R homes, C shops and offices, I industry, A farms.\nA bar above the line asks you to zone more; a bar below it means there is too much."
 	_metrics_row.add_child(_demand_caption)
 	demand_meter = DemandMeter.new()
 	_metrics_row.add_child(demand_meter)
@@ -577,7 +579,7 @@ func _sync_speed_hint() -> void:
 		_phone_pause.pressed.connect(_on_pause_pressed)
 		_phone_face.add_child(_phone_pause)
 		_phone_face.move_child(_phone_pause,_details_button.get_index())
-	if _editing: speed_label.tooltip_text = "Found City to start the simulation clock."
+	if _editing: speed_label.tooltip_text = "Found City before the simulation clock can run."
 	elif _pad_hints: speed_label.tooltip_text = "Simulation speed. %s pauses or resumes; the left and right triggers change the speed." % InputDevice.pad_label(&"pause")
 	elif _phone: speed_label.tooltip_text = "Simulation speed. Tap to pause or resume. Change the speed from Menu → Speed."
 	elif not key_hints: speed_label.tooltip_text = "Simulation speed. Tap to pause or resume. Change the speed from the Speed menu."
@@ -656,7 +658,7 @@ func show_editing(city_name: String) -> void:
 	date_label.tooltip_text = ""
 	population_label.text = city_name
 	# No earlier city's summary while the land is shaped.
-	population_label.tooltip_text = "The city's name. Found the city to start its clock and treasury."
+	population_label.tooltip_text = "The city's name. Found the city to open its treasury and clock."
 	set_demand(Vector3i.ZERO)
 	set_agricultural_demand(0)
 	set_speed(GameClock.Speed.PAUSED)

@@ -53,7 +53,7 @@ func test_editor_clock_stays_stopped_through_modal_speed_updates() -> void:
 
 func test_founding_enables_menu_clock_then_new_editor_stops_it() -> void:
 	check(host.found_city())
-	check_eq(host.status_bar.speed_label.text, "Slow")
+	check_eq(host.status_bar.speed_label.text, "Paused", "a founded city waits paused")
 	check(not host.status_bar.speed_label.tooltip_text.contains("Found City"), "founding hint clears")
 	for speed: int in GameClock.Speed.values():
 		check(host.menu_bar.is_enabled(&"speed", speed), "founded city can select menu speed")

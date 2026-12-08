@@ -146,9 +146,11 @@ func begin_editing(city: City, settings: Dictionary) -> bool:
 
 
 ## Found the city on the shaped land: fix the founding year and difficulty
-## from the settings, open the treasury at the difficulty's starting funds,
-## set the simulation up on day zero and start the clock. Returns false
-## outside the editing stage.
+## from the settings, open the treasury at the difficulty's starting funds
+## and set the simulation up on day zero. The clock stays paused, so the
+## player can build before time runs; resuming starts it at the speed chosen
+## for the city (Slow unless the settings name another). Returns false outside
+## the editing stage.
 func found_city() -> bool:
 	var sim := _host.sim
 	if _host.stage != GameHost.Stage.EDITING or sim.city == null:
@@ -170,9 +172,10 @@ func found_city() -> bool:
 		stats.disasters_enabled = bool(options["disasters_enabled"])
 		stats.auto_budget = bool(options["auto_budget"])
 	if not begin_city(city, {}, _simulation_seed(settings), stats): return false
-	sim.set_speed(speed)
-	_host.speed_before_modal = sim.speed
-	_host.show_message("Welcome to %s, founded %d." % [city.name, city.founded_year])
+	_host.speed_before_modal = GameClock.Speed.PAUSED
+	_host._last_running_speed = speed
+	_host.show_message("Welcome to %s, founded %d. The city is paused; build first, then start the clock." % [city.name, city.founded_year])
+	_host.getting_started.begin()
 	return true
 
 

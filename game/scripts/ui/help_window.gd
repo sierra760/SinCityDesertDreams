@@ -16,11 +16,16 @@ signal closed
 ## window opens (see `fill_keys`), so the guide stays right after rebinding.
 const ROWS: Array = [
 	["#Your first city"],
-	["Shape, then found", "Choose terrain and edit the land for free. Found City starts the clock and opens your treasury."],
+	["Shape, then found", "Choose terrain and edit the land for free. Found City opens your treasury and leaves the city paused, so you can build before time runs."],
+	["Getting started", "A new city shows a short list of first steps: a power plant, a water pump, a power line between them, a road, zones beside the road, then the clock. Each step ticks itself as you build. Close the list when you like; {help_menu} → Getting Started brings it back while the city is young."],
 	["Build a neighborhood", "Zone level land; provide power, water and road access. Watch demand and review your budget."],
-	["Choose a speed", "A new city starts running at Slow; a loaded or included city opens paused. Pick a speed from the Speed menu; {pause} pauses and resumes at the same speed. Fastest runs as quickly as your device allows.", "desktop"],
-	["Choose a speed", "A new city starts running at Slow; a loaded or included city opens paused. Pick a speed from {speed_menu}. Fastest runs as quickly as your device allows.", "touch"],
-	["Save and recover", "Save your city or an unfounded map from {city_menu}{save_key}. Load City also lists yearly automatic backups and recovery copies; save a recovered city under a name to keep it. A city opened with Load City → Browse joins your saved cities the first time you save it."],
+	["Taxes by the day", "Tax rates, service funding and ordinance bills count for each day they are in force. A month's income and bills, how keen people are to build, and the March approval vote all reflect the whole month, so a rate changed for a day or two counts for a day or two. What an ordinance does takes hold once it has been in force for most of a month, and wears off the same way. The treasury itself changes at the January settlement."],
+	["Power and water", "Power lines carry power, and so do zoned land and buildings; roads do not. A water pump runs only while it has power, and gives more beside fresh water. Water travels through pipes, which you lay in the Underground view, and through buildings. Zoned land needs a road or station within three tiles."],
+	["Choose a speed", "A new city starts paused, and so does a loaded or included city. Click the speed readout in the footer to start the clock, and again to pause; {pause} pauses and resumes at the same speed too. Pick another speed from the Speed menu. Fastest runs as quickly as your device allows.", "desktop"],
+	["Choose a speed", "A new city starts paused, and so does a loaded or included city. Tap {footer_pause} to start the clock, and again to pause. Pick another speed from {speed_menu}. Fastest runs as quickly as your device allows.", "touch"],
+	["Save and recover", "Save your city or an unfounded map from {city_menu}{save_key}. The game also autosaves a changed city every few minutes (Settings → General → Autosave) and each January, keeping three copies per city. If the game closes before you save, the title offers Continue with the latest copy. Load City lists autosaves under their own heading; opening one never replaces your save until you choose Save. A city opened with Load City → Browse joins your saved cities the first time you save it."],
+	["Open a city file", "On Windows or Linux, open a .sc2d city with the game from your file manager and the game starts with that city. On a Mac, use City → Load City → Browse.", "desktop"],
+	["Open a city file", "Send a .sc2d city to the game with AirDrop or from Mail. It opens when the title screen is showing, and it is always listed under Load City.", "ios"],
 	["#Agriculture"],
 	["Zone a farm", "Choose low-density ($2/tile) or high-density Agriculture ($5/tile) on dry, level land near a road or station. Low-density farmland forms fields and pastures automatically. Each parcel stays on one flat ground height and spans at most 12 tiles in either direction; a pasture needs at least four connected tiles with room for its animals. Olive shades identify both densities on the maps."],
 	["Edit farmland", "Bulldozing or building a road on one cell of a new field or pasture removes that cell. Its remaining pieces may become separate parcels. Older square farms keep their original whole-lot demolition behavior."],
@@ -42,6 +47,8 @@ const ROWS: Array = [
 	["Explore map", "Tap Map for a larger map. Drag to pan, pinch or use the zoom buttons, and tap Find me to return to your position. Close returns to Explore. Markers identify people, vehicles and objectives.", "touch"],
 	["Slapstick weapons", "On foot, {next_weapon} or the mouse wheel switches between a Rubber Chicken, a Custard Pie, a Foam Mallet and empty hands; {attack} or a click swings toward where you look. Anyone you hit, or run into with a vehicle at speed, pops apart, then hops back together about fifteen seconds later. The weapons work on a casino floor too.", "desktop"],
 	["Slapstick weapons", "On foot, tap Weapon to switch between a Rubber Chicken, a Custard Pie, a Foam Mallet and empty hands, and Attack to swing toward where you look. Anyone you hit, or run into with a vehicle at speed, pops apart, then hops back together about fifteen seconds later. The weapons work on a casino floor too.", "touch"],
+	["Mission packs", "Missions, races and other extras for Explore come as packs, and every pack starts turned off. Open Explore Mods from the Explore menu or from Settings → General, tick the packs you want, and they start when you resume Explore: deliveries with Desert Dispatch, races with Neon Rally, helicopter calls with Desert Air Patrol, long courier runs with Silver State Express and a search for the Crooner."],
+	["Playing a mission", "Stand at a vehicle and use Interact to get in; walk right up to a mission character to talk. The prompt always names what Interact will do. With several packs on, the objective line follows the job you started last. If a pack stops, a message names it; it starts again the next time you enter Explore, or sooner with Restart beside the pack in Explore Mods."],
 	["Ride transit", "Walk through open train doors to board or leave. Use the station lift to reach subway platforms. Pick a destination in the Explore menu before boarding."],
 	["Recover or return", "Recover always returns you to the nearest outdoor road. Return to Build restores your aerial view. Your Explore position is not saved; loading returns to Build."],
 	["#Tourism"],
@@ -60,12 +67,17 @@ const ROWS: Array = [
 	["Play a table", "Walk up to a table or machine and press {interact_touch} to sit down. On a phone, choose a denomination and betting spot, then tap + to add that chip or − to remove it; selecting alone does not bet. Tablets keep individual chip buttons. Rules explains the game; Leave returns you to the floor between rounds.", "touch"],
 	["Virtual funds", "Casino funds are virtual city money. They cannot be purchased with real money, withdrawn, exchanged or redeemed for prizes. Wins and losses affect only your simulated city treasury."],
 	["Limits and the treasury", "Each resort has its own table minimum and maximum, and a bet can never exceed the treasury. The city treasury pays every bet and collects every win; the Desert Dispatch notices big nights."],
+	["Big bets", "A bet, a double or a split that puts more than half of the treasury at risk in one round asks first. Choose Confirm bet or Cancel; pressing the same button again never confirms."],
+	["Recall elections", "Leave a casino having lost more than half of what the city had when you walked in, and voters get a recall election six months later. Win it back before you step outside and nothing happens; the table warns you when you cross the line. On election day your approval decides it: the lower it is, the likelier you are removed from office, with a little luck either way. Only one recall can be pending at a time."],
+	["Tables with a controller", "The D-pad or the left stick moves between the table, the chips and the buttons; hold a direction on the table to keep moving. On the table it chooses a betting spot or a poker card, and the bottom face button puts the chosen chip there or holds the card. The right face button answers no to a question, finishes an animation, then leaves the table between rounds."],
 	["#Where to find things"],
 	["Settings → Controls", "Change keyboard bindings, look sensitivity and vertical inversion."],
-	["Gamepad in Build", "Left stick pans, bumpers zoom, and the left face button rotates. Right stick points, and the bottom face button clicks or drags. D-pad navigates menus, the bottom button confirms, and the right button goes back."],
-	["Gamepad in Explore", "Left stick moves, right stick looks, and the bottom face button interacts. Press the left stick to sprint. The left face button jumps or brakes. Triggers accelerate and reverse on the ground, and climb and descend in flight. The top face button cycles the camera. Start or the right face button opens the Explore menu."],
+	["Gamepad in Build", "Left stick pans, bumpers zoom, and the left face button rotates, even while a tool button is highlighted. Start pauses the city and resumes it at its last speed. The right trigger speeds the city up and the left trigger slows it down. Right stick points, and the bottom face button clicks or drags. D-pad moves between tools and through menus, the bottom button confirms, and the right button goes back."],
+	["Gamepad in Explore", "Left stick moves, right stick looks, and the bottom face button interacts. Press the left stick to sprint. The left face button jumps or brakes. The left bumper switches weapons and the right bumper swings. Triggers accelerate and reverse on the ground, and climb and descend in flight. The top face button cycles the camera. Select opens and closes the map. Start or the right face button opens the Explore menu."],
+	["Gamepad and names", "No step needs typing. New City, Save As and Rename City open with a name filled in, and Another Name picks a new city name. Sign text, street names, the mayor name and place search are optional and need a keyboard to change. The D-pad leaves a text field and the right button closes it."],
 	["Reports", "Review your budget, graphs, population, industries, ordinances, newspaper, maps and neighbors."],
 	["Reports → Advisors", "Hear what the city needs most right now, urgent problems first, with the evidence behind each recommendation and what to try."],
+	["Disasters → Next Damaged Site", "When an emergency is over, a Damage Report lists what the city lost. Next Damaged Site, on the report and in the Disasters menu, shows each damaged place in turn until you have seen them all."],
 	["View", "Choose zoom and overlays; show or hide traffic, labels and the minimap."],
 	["View → Night Mode", "See the city after dark under a full moon: lit windows, glowing neon, street lamps and headlights. Works in the city view and Explore; it changes only how the city looks.{night_mode_shortcut}"],
 	["View → Vegetation Zones", "See your city's ground by elevation and set where desert palms give way to piñon-juniper woodland and then pines. Drag a boundary, switch zones on or off, or choose Automatic to follow the terrain."],
@@ -80,6 +92,8 @@ var panel: PanelContainer
 var body: VBoxContainer
 var sources_dialog: TerrainSourcesDialog
 var sources_button: Button
+## Brings back a young city's list of first steps; hidden otherwise.
+var getting_started_button: Button
 ## The player's live bindings. Unset, the window uses the host's bindings
 ## (an ancestor's `controls`) when it opens, else the defaults.
 var controls: ControlBindings
@@ -104,6 +118,10 @@ func _build() -> void:
 	panel.name = "Panel"
 	(chrome["close_button"] as Button).pressed.connect(close)
 	body = chrome["body"]
+	getting_started_button = UIFactory.make_button("Show the Getting Started List")
+	getting_started_button.pressed.connect(_show_getting_started)
+	getting_started_button.hide()
+	body.add_child(getting_started_button)
 	var grid := UIFactory.ResponsiveTable.new()
 	grid.columns = 2
 	grid.has_headers = false
@@ -144,7 +162,25 @@ func refresh() -> void:
 
 func open() -> void:
 	_fill_rows()
+	var list := _getting_started()
+	getting_started_button.visible = list != null and list.available()
 	visible = true
+
+
+## The game's list of first steps (an ancestor's `getting_started`), or null.
+func _getting_started() -> GettingStarted:
+	var node := get_parent()
+	while node != null:
+		var value: Variant = node.get("getting_started")
+		if value is GettingStarted: return value
+		node = node.get_parent()
+	return null
+
+
+func _show_getting_started() -> void:
+	var list := _getting_started()
+	close()
+	if list != null: list.offer()
 
 
 ## Fill the guide's rows with the current key bindings: built once, then
@@ -223,6 +259,8 @@ static func fill_keys(text: String, bindings: ControlBindings, touch: bool = fal
 	var mac := os_name == "macOS"
 	out = out.replace("{speed_menu}", "Menu → Speed" if phone else "the Speed menu")
 	out = out.replace("{city_menu}", "Menu → City" if phone else "the City menu")
+	out = out.replace("{help_menu}", "Menu → Help" if phone else "Help")
+	out = out.replace("{footer_pause}", "the pause button in the footer" if phone else "the speed readout in the footer")
 	out = out.replace("{swipe_pan}", "or a two-finger trackpad swipe" if mac else "or a sideways two-finger touchpad swipe")
 	out = out.replace("{swipe_zoom}", "" if mac else " (or a vertical two-finger touchpad swipe)")
 	out = out.replace("{save_key}", "" if touch else (" (Cmd+S)" if mac else " (Ctrl+S)"))
