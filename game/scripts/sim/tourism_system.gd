@@ -498,7 +498,8 @@ func _forecast(occupancy_rate: int, gaming_rate: int, summary_only: bool, budget
 		_month_id(),TourismEconomy.workers(stats),stats.jobs,stats.tourism_jobs,
 		stats.population,stats.neighbor_populations,stats.economy_phase,
 		stats.average_land_value,stats.average_crime,stats.average_pollution,stats.average_traffic,
-		stats.ordinances,_features.reputation,_features.calendar,_calendar_supported_beds,
+		stats.ordinances,BudgetSystem.ordinance_in_force(_ctx, &"tourist_advertising"),
+		_features.reputation,_features.calendar,_calendar_supported_beds,
 		_access.version,city.building.data,city.zone.data,city.flags.data,
 		city.land_value.data,city.crime.data,city.pollution.data,fires]
 	if budgets.is_empty() and signature==_forecast_signature and not _forecast_cache.is_empty():
@@ -518,7 +519,7 @@ func _forecast(occupancy_rate: int, gaming_rate: int, summary_only: bool, budget
 		"economy_phase": stats.economy_phase, "average_land_value": stats.average_land_value,
 		"average_crime": stats.average_crime, "average_pollution": stats.average_pollution,
 		"average_traffic": stats.average_traffic,
-		"tourist_advertising": stats.ordinances.get(&"tourist_advertising", false),
+		"tourist_advertising": BudgetSystem.ordinance_in_force(_ctx, &"tourist_advertising"),
 		"season_percent":calendar.season_percent,"event_factors":calendar.event_factors,
 		"reputation_factor_milli":TourismReputation.demand_factor(_features.reputation,_month_id())},
 		stats.tax_occupancy if occupancy_rate < 0 else occupancy_rate,

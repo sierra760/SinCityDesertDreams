@@ -283,14 +283,18 @@ static func scaled(raw: float) -> float:
 # ── Opening and closing ──────────────────────────────────────────────────
 
 ## Sit down at `game_kind` in `resort_key`. `rng` seeds the game (tests);
-## null draws a fresh seed. The host has already checked the city can play.
+## null plays from the luck the city keeps and saves, so a reload does not
+## deal again. The host has already checked the city can play.
 func open(table_sim: Simulation, resort_key: StringName, game_kind: StringName, rng: CasinoRng = null) -> void:
 	sim = table_sim
 	resort = resort_key
 	kind = game_kind
 	palette = CasinoPalette.for_resort(resort)
-	_rng = rng if rng != null else CasinoRng.new()
-	_line_rng = CasinoRng.new(posmod(_rng.state() * 7 + 11, 2147483647))
+	var casino := sim.casino() if sim != null else null
+	_rng = rng if rng != null else (casino.luck() if casino != null else CasinoRng.new())
+	# Table talk never draws from the city's luck: it follows a seeded game's
+	# seed and is otherwise fresh each time the player sits down.
+	_line_rng = CasinoRng.new(posmod(_rng.state() * 7 + 11, 2147483647) if rng != null else -1)
 	game = ResortThemes.make_game(kind)
 	game.begin(_rng, _limits())
 	_retire_stage()

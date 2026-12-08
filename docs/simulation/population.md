@@ -35,7 +35,8 @@ Read on the scheduled day:
 - `CityStats.ordinances`: `&"pro_reading_campaign"`, `&"free_clinics"`,
   `&"anti_drug_campaign"`, `&"public_smoking_ban"`, `&"cpr_training"`,
   `&"junior_sports"`, `&"parking_fines"`, `&"homeless_shelters"` (the ordinance
-  catalog keys).
+  catalog keys), each taken as in force for the month (ordinances rule 5;
+  parking fines count by the day in the taxes complaint).
 - `CityStats.average_pollution`: dirty air shortens lives.
 - The water system's `treatment_adequate()`: untreated drinking water is
   unhealthy once treatment plants have been invented.
@@ -119,6 +120,7 @@ Numbers in capitals are parameters listed below.
 
 1. `school_places = schools × SCHOOL_PLACES × funding(schools) / 100`.
 2. `college_places = colleges × COLLEGE_PLACES × funding(colleges) / 100`.
+   Funding in these three is the month's funding (budget rule 2a).
 3. `hospital_places = hospitals × HOSPITAL_PLACES × funding(health) / 100`;
    `&"free_clinics"` adds `residents / FREE_CLINIC_DIVISOR`.
 4. `culture_places = libraries × LIBRARY_PLACES + museums × MUSEUM_PLACES`.
@@ -242,7 +244,8 @@ residents as leavers.
 2. Complaint weights, in order: traffic (`average_traffic`), pollution
    (`average_pollution`), crime (`average_crime`), taxes
    (felt residential rate × `VOTE_TAX_WEIGHT`, plus
-   `VOTE_PARKING_FINES_WEIGHT` while `&"parking_fines"` is enabled),
+   `VOTE_PARKING_FINES_WEIGHT` while `&"parking_fines"` is enabled, averaged
+   over the days of the month the budget keeps and rounded up),
    unemployment (`unemployment`),
    education (`100 − education_quotient` when at or below 100, else 0),
    health (`VOTE_HEALTH_TARGET − life_expectancy` when at or below it, else 0).

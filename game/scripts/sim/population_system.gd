@@ -205,16 +205,16 @@ static func _lot_capacity(zones: SimSystem, asks_zones: bool, id: int) -> int:
 func _service_capacity(ctx: SimContext) -> Dictionary:
 	var stats := ctx.stats
 	var people := residents()
-	var hospital := int(_census["hospitals"]) * PopulationParams.HOSPITAL_PLACES * stats.funding_of(&"health") / 100
-	if _ordinance(stats, PopulationParams.ORDINANCE_FREE_CLINICS):
+	var hospital := int(_census["hospitals"]) * PopulationParams.HOSPITAL_PLACES * BudgetSystem.funding_in_force(ctx, &"health") / 100
+	if BudgetSystem.ordinance_in_force(ctx, PopulationParams.ORDINANCE_FREE_CLINICS):
 		hospital += people / PopulationParams.FREE_CLINIC_DIVISOR
 	var newborn_health := PopulationParams.NEWBORN_HEALTH_SERVED
 	var health_ordinances := 0
 	for o in [PopulationParams.ORDINANCE_ANTI_DRUG, PopulationParams.ORDINANCE_SMOKING_BAN]:
-		if _ordinance(stats, o):
+		if BudgetSystem.ordinance_in_force(ctx, o):
 			newborn_health += PopulationParams.HEALTH_ORDINANCE_BONUS
 			health_ordinances += 1
-	if _ordinance(stats, PopulationParams.ORDINANCE_FREE_CLINICS):
+	if BudgetSystem.ordinance_in_force(ctx, PopulationParams.ORDINANCE_FREE_CLINICS):
 		health_ordinances += 1
 	var health_index := 0
 	if people > 0:
@@ -222,8 +222,8 @@ func _service_capacity(ctx: SimContext) -> Dictionary:
 	elif hospital > 0:
 		health_index = 100
 	return {
-		"school": int(_census["schools"]) * PopulationParams.SCHOOL_PLACES * stats.funding_of(&"schools") / 100,
-		"college": int(_census["colleges"]) * PopulationParams.COLLEGE_PLACES * stats.funding_of(&"colleges") / 100,
+		"school": int(_census["schools"]) * PopulationParams.SCHOOL_PLACES * BudgetSystem.funding_in_force(ctx, &"schools") / 100,
+		"college": int(_census["colleges"]) * PopulationParams.COLLEGE_PLACES * BudgetSystem.funding_in_force(ctx, &"colleges") / 100,
 		"hospital": hospital,
 		"culture": int(_census["libraries"]) * PopulationParams.LIBRARY_PLACES
 			+ int(_census["museums"]) * PopulationParams.MUSEUM_PLACES,
@@ -233,9 +233,9 @@ func _service_capacity(ctx: SimContext) -> Dictionary:
 			stats.average_pollution / PopulationParams.POLLUTION_PENALTY_DIVISOR)
 			+ (PopulationParams.UNTREATED_WATER_PENALTY if _untreated_water(ctx) else 0),
 		"health_index": health_index,
-		"pro_reading": _ordinance(stats, PopulationParams.ORDINANCE_PRO_READING),
-		"junior_sports": _ordinance(stats, PopulationParams.ORDINANCE_JUNIOR_SPORTS),
-		"cpr": _ordinance(stats, PopulationParams.ORDINANCE_CPR),
+		"pro_reading": BudgetSystem.ordinance_in_force(ctx, PopulationParams.ORDINANCE_PRO_READING),
+		"junior_sports": BudgetSystem.ordinance_in_force(ctx, PopulationParams.ORDINANCE_JUNIOR_SPORTS),
+		"cpr": BudgetSystem.ordinance_in_force(ctx, PopulationParams.ORDINANCE_CPR),
 	}
 
 
@@ -585,12 +585,17 @@ func _update_status(ctx: SimContext) -> void:
 # ── March vote ───────────────────────────────────────────────────────────
 
 ## The March vote's weights: `complaints` in `COMPLAINT_KEYS` order and the
-## `content` weight that counts as approval.
-static func vote_weights(stats: CityStats) -> Dictionary:
+## `content` weight that counts as approval. `month_tax_weight` is the tax
+## complaint over the days of the month as the budget kept them, and
+## `month_shelters` (0 or 1) whether homeless shelters ran for most of it;
+## without them the current rate and ordinances stand for the month.
+static func vote_weights(stats: CityStats, month_tax_weight: int = -1, month_shelters: int = -1) -> Dictionary:
 	# Residents complain about the rate they feel, ordinances included.
-	var tax_weight := OrdinanceSystem.effective_rates(stats).x * PopulationParams.VOTE_TAX_WEIGHT
-	if _ordinance(stats, PopulationParams.ORDINANCE_PARKING_FINES):
-		tax_weight += PopulationParams.VOTE_PARKING_FINES_WEIGHT
+	var tax_weight := month_tax_weight
+	if tax_weight < 0:
+		tax_weight = OrdinanceSystem.effective_rates(stats).x * PopulationParams.VOTE_TAX_WEIGHT
+		if _ordinance(stats, PopulationParams.ORDINANCE_PARKING_FINES):
+			tax_weight += PopulationParams.VOTE_PARKING_FINES_WEIGHT
 	var complaints: Array[int] = [
 		stats.average_traffic,
 		stats.average_pollution,
@@ -601,7 +606,7 @@ static func vote_weights(stats: CityStats) -> Dictionary:
 		PopulationParams.VOTE_HEALTH_TARGET - stats.life_expectancy if stats.life_expectancy <= PopulationParams.VOTE_HEALTH_TARGET else 0,
 	]
 	var content := stats.average_land_value + PopulationParams.VOTE_CONTENT_BASE
-	if _ordinance(stats, PopulationParams.ORDINANCE_SHELTERS):
+	if _ordinance(stats, PopulationParams.ORDINANCE_SHELTERS) if month_shelters < 0 else month_shelters > 0:
 		content += PopulationParams.VOTE_SHELTER_CONTENT
 	return {"complaints": complaints, "content": content}
 
@@ -610,7 +615,9 @@ func _hold_vote(ctx: SimContext) -> void:
 	var stats := ctx.stats
 	if residents() < PopulationParams.VOTE_MIN_POPULATION:
 		return
-	var weighed := vote_weights(stats)
+	var books := BudgetSystem.keeping(ctx)
+	var weighed := vote_weights(stats, books.month_vote_tax_weight() if books != null else -1,
+		int(books.month_ordinance(PopulationParams.ORDINANCE_SHELTERS)) if books != null else -1)
 	var weights: Array[int] = weighed["complaints"]
 	var total := int(weighed["content"])
 	for w in weights:

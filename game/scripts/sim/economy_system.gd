@@ -106,6 +106,9 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 	var player_rate := ctx.stats.tax_industrial
 	_publish_industrial_rate(ctx.stats)
 	_share_drift += ctx.stats.tax_industrial - player_rate
+	var books := BudgetSystem.keeping(ctx)
+	if books != null:
+		books.industrial_rate_drifted(ctx.stats.tax_industrial - player_rate)
 	_assess_city(ctx)
 	_announce_inventions(ctx)
 
@@ -402,7 +405,7 @@ func _advance_sectors(ctx: SimContext) -> void:
 	var growing := _previous_residents >= 0 and stats.population > _previous_residents
 	_previous_residents = stats.population
 	var units := _industrial_units(ctx)
-	var pollution_controls := bool(stats.ordinances.get(&"pollution_controls", false))
+	var pollution_controls := BudgetSystem.ordinance_in_force(ctx, &"pollution_controls")
 	var eq := stats.education_quotient
 
 	# Demand wanders around the era baseline; weights add the city's influence.
@@ -426,8 +429,12 @@ func _advance_sectors(ctx: SimContext) -> void:
 		_scale(weights, EconomyParams.TECH_SECTORS, EconomyParams.TECH_SCALE)
 	elif eq < EconomyParams.EQ_LOW:
 		_scale(weights, EconomyParams.HIGH_TECH_SECTORS, EconomyParams.LOW_EQ_SCALE)
+	# An industry weighs the rate it paid over the month's days, as the budget kept them.
+	var books := BudgetSystem.keeping(ctx)
 	for i in EconomyParams.SECTOR_COUNT:
 		var tax := stats.sector_taxes[i] if i < stats.sector_taxes.size() else 0
+		if books != null and i < stats.sector_taxes.size():
+			tax = books.month_sector_rate(i)
 		weights[i] = maxi(0, weights[i] - tax)
 		denominator += weights[i]
 	_weights = weights

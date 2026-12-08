@@ -21,7 +21,8 @@ and the facility records of power plants.
 - `city.facilities`: plant records (`age_years`).
 - `city.funds`, `stats.disasters_enabled`: automatic replacement of a retired
   plant.
-- `stats.ordinances[&"energy_conservation"]`: stretches every network budget.
+- `stats.ordinances[&"energy_conservation"]`, as in force for the month at
+  the scheduled pass (ordinances rule 5): stretches every network budget.
 - Weather: precipitation and wind speed. Read from a system that exposes
   `precipitation()` and `wind_speed()` (looked up under the keys `environment`,
   `weather`, `disasters`). The environment system rolls both each month

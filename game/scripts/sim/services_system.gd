@@ -210,8 +210,9 @@ func _build_coverage(ctx: SimContext) -> void:
 	var city := ctx.city
 	city.police.fill(0)
 	city.fire_cover.fill(0)
-	var police_funding := ctx.stats.funding_of(&"police")
-	var fire_funding := ctx.stats.funding_of(&"fire")
+	# Stations work at the funding they had over the month, not on one day.
+	var police_funding := BudgetSystem.funding_in_force(ctx, &"police")
+	var fire_funding := BudgetSystem.funding_in_force(ctx, &"fire")
 	@warning_ignore("integer_division")
 	var police_strength := police_funding * (Params.POLICE_BASE_EFFECT + _police_modifier) / 2
 	@warning_ignore("integer_division")
@@ -222,7 +223,7 @@ func _build_coverage(ctx: SimContext) -> void:
 	var fire_list: Array = _scan.get(Buildings.FIRE_STATION, [])
 	for entry in fire_list:
 		_stamp(city.fire_cover, entry, Buildings.FIRE_STATION, fire_strength, fire_funding)
-	if bool(ctx.stats.ordinances.get(&"volunteer_fire", false)):
+	if BudgetSystem.ordinance_in_force(ctx, &"volunteer_fire"):
 		for cy in CELLS:
 			for cx in CELLS:
 				city.fire_cover.put(cx, cy, mini(255,
@@ -301,7 +302,7 @@ func _update_prisons(ctx: SimContext) -> void:
 	_last_arrests = crime_total / Params.CRIME_PER_ARREST
 	@warning_ignore("integer_division")
 	var share := _last_arrests / found.size()
-	var funding := ctx.stats.funding_of(&"police")
+	var funding := BudgetSystem.funding_in_force(ctx, &"police")
 	var guards := funding * Params.GUARDS_PER_FUNDING_POINT
 	var capacity := maxi(guards, Params.MIN_GUARDS) * Params.INMATES_PER_GUARD
 	var utilization_sum := 0

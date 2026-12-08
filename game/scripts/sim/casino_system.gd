@@ -6,8 +6,9 @@
 ## resort and the Dispatch stories about it.
 ##
 ## The only writer of `city.funds` for play. Game logic lives in
-## scripts/casino/ and never touches the city; it draws from its own
-## CasinoRng, so the simulation's random stream is untouched.
+## scripts/casino/ and never touches the city; it draws from the city's
+## casino luck, a CasinoRng kept here and saved with the city, so the
+## simulation's random stream is untouched and a reload does not deal again.
 ## See docs/simulation/casino.md.
 class_name CasinoSystem
 extends SimSystem
@@ -15,10 +16,17 @@ extends SimSystem
 const LEDGER_FIELDS: Array[String] = ["rounds", "staked", "returned", "best_win", "worst_loss",
 	"month_net", "year_net", "last_day"]
 
+## Mixed with the city's seed and name for the first casino luck of a city
+## that has none.
+const LUCK_SALT := 0x4c55434b
+
 ## resort key -> ledger (see LEDGER_FIELDS)
 var _ledgers: Dictionary = {}
 var _debut_reported := false
 var recall := MayoralRecall.new()
+var _ctx: SimContext
+## The city's casino luck, made on first need (see `luck`).
+var _luck: CasinoRng
 
 
 func _init() -> void:
@@ -27,6 +35,7 @@ func _init() -> void:
 
 
 func setup(ctx: SimContext) -> void:
+	_ctx = ctx
 	recall.setup(ctx)
 
 
@@ -45,6 +54,28 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 func yearly(_ctx: SimContext) -> void:
 	for resort in _ledgers:
 		_ledgers[resort]["year_net"] = 0
+
+
+# ── Luck ─────────────────────────────────────────────────────────────────
+
+## The one random source every table in this city plays from. Reels, wheels,
+## dice and cards all draw from it and move it on, and every save writes
+## where it stands, so loading a save and making the same bets and choices
+## plays out the same way. Sitting down draws nothing; a round draws once its
+## bets are in. A city without one (new, or saved before luck was kept) takes
+## its first from the city's own seed and name: every load of that save then
+## starts from the same place, and cities founded from the same seed under
+## different names start apart. It is saved from then on, so renaming the
+## city later changes nothing.
+func luck() -> CasinoRng:
+	if _luck == null:
+		var first := (_ctx.rng.seed_value() if _ctx != null and _ctx.rng != null else 0) ^ LUCK_SALT
+		if _ctx != null and _ctx.city != null:
+			for byte in _ctx.city.name.to_utf8_buffer():
+				first = (first * 131 + byte) & 0x7fffffffffffffff
+		_luck = CasinoRng.new(first & 0x7fffffffffffffff)
+		_luck.stirs = true
+	return _luck
 
 
 # ── Limits ───────────────────────────────────────────────────────────────
@@ -153,7 +184,11 @@ func save() -> Dictionary:
 	for resort in _ledgers:
 		var row: Dictionary = _ledgers[resort]
 		rows[String(resort)] = row.duplicate()
-	return {"ledgers": rows, "debut": _debut_reported, "recall": recall.save()}
+	var out := {"ledgers": rows, "debut": _debut_reported, "recall": recall.save()}
+	if _luck != null:
+		# A 64-bit value goes through JSON as a string; a double would round it.
+		out["luck"] = str(_luck.state())
+	return out
 
 
 func load(data: Dictionary) -> void:
@@ -171,6 +206,12 @@ func load(data: Dictionary) -> void:
 				row[field] = int(source.get(field, 0))
 	_debut_reported = bool(data.get("debut", false))
 	recall.load(data.get("recall", {}))
+	_luck = null
+	var saved_luck := str(data.get("luck", ""))
+	if saved_luck.is_valid_int():
+		_luck = CasinoRng.new(0)
+		_luck.stirs = true
+		_luck.set_state(int(saved_luck))
 
 
 func _reset_ledgers() -> void:

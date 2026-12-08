@@ -13,7 +13,8 @@ Layers: `building`, `zone` (footprint corner flags locate anchors), `flags`
 (powered bit), `crime` (half) for arrests.
 
 Stats: `funding` for `police`, `fire`, `health`, `schools`, `colleges`;
-`ordinances` for `volunteer_fire`.
+`ordinances` for `volunteer_fire`, as in force for the month (ordinances
+rule 5).
 
 Facilities: prison records in `city.facilities` are updated in place when
 present.
@@ -57,7 +58,9 @@ north-west corner flag sits on another corner of the lot.
 1. Both maps are cleared and rebuilt every pass.
 2. A police station's strength is `funding_police × (POLICE_BASE_EFFECT +
    police modifier) / 2`; a fire station's is `funding_fire ×
-   FIRE_BASE_EFFECT / 2`. An unpowered station has half strength.
+   FIRE_BASE_EFFECT / 2`. An unpowered station has half strength. Funding
+   here, for the ring count and for prison guards is the month's funding: the
+   mean of the last `DAYS_PER_MONTH` days, rounded down (budget rule 2a).
 3. Strength is stamped on the quarter cell under the station's center and
    spreads outward in rings: the center cell at `RING_PERCENT[0]`, the four
    cardinal neighbors at `RING_PERCENT[1]`, the four diagonals at

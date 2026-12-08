@@ -217,6 +217,7 @@ func _advance() -> void:
 
 
 func _finish() -> void:
+	_turn_hole_card()
 	_reveal()
 	var live := false
 	for hand in _hands:
@@ -287,6 +288,20 @@ func _give_dealer(face_up: bool) -> void:
 	var c := _shoe.draw()
 	_dealer.append(c)
 	_emit({"kind": "card", "to": "dealer", "hand": -1, "card": _card_view(c, face_up), "face_up": face_up})
+
+
+## The hole card lay face down through the player's turn. At a table
+## playing from a city's luck it is drawn again as it is turned over, from
+## the cards not yet shown (its first self among them), leaving out any that
+## would make the dealer blackjack already ruled out at the deal. That is
+## exactly as likely as the card first dealt, and playing the same hand
+## another way does not show it in advance.
+func _turn_hole_card() -> void:
+	if not _hole_hidden or _dealer.size() != 2:
+		return
+	var up := _dealer[0]
+	_dealer[1] = _shoe.exchange(_dealer[1], func(c: Dictionary) -> bool:
+		return int(total_of([up, c])["total"]) != 21)
 
 
 func _reveal() -> void:

@@ -166,6 +166,14 @@ func act(action: StringName, payload: Dictionary = {}) -> Dictionary:
 			return _accept()
 	var committing := state == BETTING and action == commit_action()
 	var staked := total_staked()
+	if committing:
+		# A city's saved luck takes the bets in before the round draws.
+		_rng.stir(_bets_digest())
+	elif state == PLAYING:
+		# And each choice of the round before anything follows from it.
+		var chosen := _choice(action, payload)
+		if not chosen.is_empty():
+			_rng.stir(_digest("%s|%s" % [kind, chosen]))
 	var result := _act(action, payload)
 	if not result.has("reason"):
 		result["reason"] = ""
@@ -175,6 +183,23 @@ func act(action: StringName, payload: Dictionary = {}) -> Dictionary:
 		result["stake"] = staked
 		_last_bets = _bets.duplicate()
 	return result
+
+
+## One number for this table and the bets on it: the same spots and amounts
+## always give the same number, whatever order the chips went down in.
+func _bets_digest() -> int:
+	var parts: Array[String] = []
+	for spot in _bets:
+		parts.append("%s=%d" % [spot, int(_bets[spot])])
+	parts.sort()
+	return _digest("%s|%s" % [kind, "|".join(parts)])
+
+
+static func _digest(text: String) -> int:
+	var digest := 7
+	for byte in text.to_utf8_buffer():
+		digest = (digest * 131 + byte) % 36028797018963913
+	return digest
 
 
 ## Drain the animation log.
@@ -236,6 +261,15 @@ func _playing_actions() -> Array[Dictionary]:
 
 func _act(_action: StringName, _payload: Dictionary) -> Dictionary:
 	return _refuse(CasinoLines.ACTION_UNAVAILABLE)
+
+
+## What the player decides with `action` during a round, as text: a city's
+## luck takes it in before the action plays, so what one choice brings says
+## nothing about what another would have. "" for an action that decides
+## nothing by itself (marking a card to hold) or that a game takes in on its
+## own terms.
+func _choice(action: StringName, _payload: Dictionary) -> String:
+	return String(action)
 
 
 func _view() -> Dictionary:

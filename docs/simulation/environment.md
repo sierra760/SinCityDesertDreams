@@ -19,7 +19,7 @@ Metadata: `sea_level`.
 
 Stats: `ordinances` for `pollution_controls`, `tree_planting`,
 `legalized_gambling`, `neighborhood_watch`, `anti_drug_campaign` and
-`junior_sports`.
+`junior_sports`, each taken as in force for the month (ordinances rule 5).
 
 The clock month and `ctx.rng` for the weather.
 
