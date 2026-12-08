@@ -530,3 +530,39 @@ func test_reboard_a_helicopter_landed_on_the_stadium_field() -> void:
 	session._publish_status()
 	check(host.explore_hud._prompt_label.text.contains("Zorvek"), "the gate still offers the match")
 	check(session.request_interaction() and is_instance_valid(host._bankline))
+
+
+func test_a_vehicle_nearer_than_the_stadium_is_entered_from_the_apron() -> void:
+	var gate := await _at_gate()
+	if not gate.is_finite(): return
+	var session := host.exploration
+	var traffic := host.city_view_3d.traffic
+	session.car.global_position += Vector3(4, 0, 0)
+	session.helicopter.global_position += Vector3(-4, 0, 0)
+	# A car stopped in the lane beside the stadium.
+	var record := {}
+	for heading: int in [1, -1]:
+		var candidate := {"id": 7022, "type": &"road", "kind": &"compact", "domain": &"road", "cell": Vector2i(22, 24),
+			"previous": Vector2i(22 - heading, 24), "next": Vector2i(22 + heading, 24), "lane": 0, "t": 0.5, "variant": 0,
+			"turns": 0, "side": 1.0, "speed": 1.05, "length": CityTrafficCatalog.dimensions(&"compact").z, "stopped": true}
+		if record.is_empty() or traffic.actor_pose(candidate).origin.z < traffic.actor_pose(record).origin.z: record = candidate
+	traffic.actors.append(record)
+	var pose: Transform3D = traffic.actor_pose(record)
+	var near_edge: float = pose.origin.z - CityTrafficCatalog.dimensions(&"compact").x * 0.5
+	# Standing at the car's door, the car is nearer than the stadium lot.
+	var at_car := Vector3(pose.origin.x, pose.origin.y, near_edge - 0.05)
+	session.pedestrian.place(Transform3D(Basis.IDENTITY, at_car))
+	check(not StadiumAccess.nearby(host.sim.city, at_car).is_empty(), "the car stands on the stadium apron")
+	session._publish_status()
+	var prompt: String = host.explore_hud._prompt_label.text
+	check(prompt.contains("enter") and not prompt.contains("Zorvek"), "the prompt offers the car the walker stands at: " + prompt)
+	# At the edge of the lot, with the car still in reach, the match is nearer.
+	var at_lot := Vector3(pose.origin.x, pose.origin.y, maxf(24.01, near_edge - 0.2))
+	session.pedestrian.place(Transform3D(Basis.IDENTITY, at_lot))
+	check(not session._vehicle_in_reach().is_empty(), "the car is still within entry reach")
+	session._publish_status()
+	check(host.explore_hud._prompt_label.text.contains("Zorvek"), "nearer the stadium, the match is offered: " + host.explore_hud._prompt_label.text)
+	session.pedestrian.place(Transform3D(Basis.IDENTITY, at_car))
+	check(session.request_interaction(), "Interact gets into the car")
+	check_eq(session.mode, 1, "the walker is now driving")
+	check(not is_instance_valid(host._bankline), "the match stays closed")

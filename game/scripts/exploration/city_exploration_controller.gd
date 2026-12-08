@@ -1049,8 +1049,8 @@ func request_interaction() -> bool:
 		if not stadium.is_empty() and bool(stadium_requested.call(stadium.anchor)): return true
 		# Otherwise a vehicle within reach wins over doors, lifts and marinas, so a
 		# building entrance beside the street never stops the player getting in.
-		# Mod interactions keep their precedence over vehicles.
-		if not vehicle.is_empty() and not _mod_interaction_nearby(): return _enter_vehicle(vehicle)
+		# A pack's interaction answers first only when it is the nearer of the two.
+		if not vehicle.is_empty() and _mod_interaction(vehicle).is_empty(): return _enter_vehicle(vehicle)
 		if is_instance_valid(transit_service) and transit_service.interact_elevator():
 			_publish_status()
 			return true
@@ -1174,8 +1174,18 @@ func _vehicle_in_reach() -> Dictionary:
 		if not ambient.is_empty() and (best.is_empty() or float(ambient.gap) < gap): best = {"traffic":ambient,"gap":ambient.gap}
 	return best
 
-func _mod_interaction_nearby() -> bool:
-	return mod_service != null and not mod_service.api.interactions.nearby(mod_service.queries.player).is_empty()
+## The pack interaction Interact goes to ahead of `vehicle`, or {}. With no
+## vehicle in reach, the nearest interaction in range answers. At a vehicle it
+## answers only when its point is nearer the walker than the vehicle's body,
+## so standing at a vehicle gets in and walking up to a character talks. An
+## interaction a pack placed on that same vehicle always answers there.
+func _mod_interaction(vehicle: Dictionary) -> Dictionary:
+	if mod_service == null: return {}
+	var entry := mod_service.api.interactions.nearby(mod_service.queries.player)
+	if entry.is_empty() or vehicle.is_empty(): return entry
+	var target: Dictionary = entry.target
+	if vehicle.has("traffic") and target.has("id") and mod_service.actors._actors.has(target.id) and int(mod_service.actors._actors[target.id].record.id) == int(vehicle.traffic.id): return entry
+	return entry if float(entry.distance)-ExploreActorProfile.WALK_RADIUS < float(vehicle.gap) else {}
 
 func _enter_vehicle(target: Dictionary) -> bool:
 	if target.has("traffic"): return _board_traffic(target.traffic)
@@ -1197,8 +1207,9 @@ func _enter_vehicle(target: Dictionary) -> bool:
 	_publish_status()
 	return true
 
-## Offer boarding beside the player's own vehicle. The rest of the grounds
-## still offer the match, including approaches beside ambient traffic.
+## Offer boarding beside the player's own vehicle, and beside any other
+## vehicle that is nearer the walker than the stadium lot. The rest of the
+## grounds still offer the match.
 func _nearby_stadium(vehicle: Dictionary) -> Dictionary:
 	if vehicle.has("actor"): return {}
 	if not stadium_requested.is_valid() or not stadium_available.is_valid() or not stadium_available.call(): return {}
@@ -1207,6 +1218,10 @@ func _nearby_stadium(vehicle: Dictionary) -> Dictionary:
 	if stadium.is_empty(): return {}
 	if is_instance_valid(traversal) and traversal.inside_road_tunnel(feet): return {}
 	if is_instance_valid(transit_service) and transit_service.indoors(feet): return {}
+	if not vehicle.is_empty():
+		var lot := Rect2(Vector2(stadium.anchor),Vector2(Buildings.size(Buildings.STADIUM)))
+		var point := Vector2(feet.x,feet.z)
+		if float(vehicle.gap) < point.distance_to(point.clamp(lot.position,lot.end))-ExploreActorProfile.WALK_RADIUS: return {}
 	return stadium
 
 
@@ -1360,10 +1375,12 @@ func _publish_status(transit_status: Dictionary = {}) -> void:
 	var prompt := "F to exit" if mode != 0 else ""
 	var inside_resort := mode == 0 and is_instance_valid(resort_service) and resort_service.is_inside()
 	# Same precedence as request_interaction: a vehicle in reach before doors,
-	# lifts and marinas; a mod interaction before the vehicle.
+	# lifts and marinas; a pack's interaction before the vehicle only when it
+	# is the nearer of the two.
 	var vehicle := _vehicle_in_reach() if mode == 0 and not inside_resort else {}
 	var stadium := _nearby_stadium(vehicle) if mode == 0 and not inside_resort else {}
-	if not stadium.is_empty() or (not vehicle.is_empty() and _mod_interaction_nearby()): vehicle = {}
+	var talk := _mod_interaction(vehicle) if mode == 0 and not inside_resort else {}
+	if not stadium.is_empty() or not talk.is_empty(): vehicle = {}
 	var resort_door: Dictionary = ResortAccess.nearby(view.city,pedestrian.global_position) if mode == 0 and not inside_resort and vehicle.is_empty() and stadium.is_empty() else {}
 	if inside_resort: prompt = resort_service.prompt(pedestrian.global_position)
 	elif not stadium.is_empty(): prompt = "F to play Zorvek"
@@ -1385,8 +1402,7 @@ func _publish_status(transit_status: Dictionary = {}) -> void:
 		status["resort"] = resort_service.status()
 		if not _casino_table.is_empty(): status["table_camera"] = casino_table_pose(_casino_table)
 	if mod_service != null:
-		var entry := mod_service.api.interactions.nearby(mod_service.queries.player)
-		if mode == 0 and not inside_resort and resort_door.is_empty() and stadium.is_empty() and String(transit_status.get("elevator_prompt","")).is_empty() and MarinaAccess.nearby(view.city,pedestrian.global_position).is_empty() and not entry.is_empty(): status["prompt"] = "F to "+String(entry.label)
+		if not talk.is_empty() and resort_door.is_empty() and stadium.is_empty() and String(transit_status.get("elevator_prompt","")).is_empty() and MarinaAccess.nearby(view.city,pedestrian.global_position).is_empty(): status["prompt"] = "F to "+String(talk.label)
 		status["objectives"] = mod_service.api.objectives.journal()
 	hud.set_status(status)
 	if is_instance_valid(transit_service):
