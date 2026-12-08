@@ -81,7 +81,7 @@ func test_empty_purpose_strings_are_removed_and_the_rest_is_kept() -> void:
 	for key: String in removed: check(not cleaned.contains(key), key + " leaves the plist")
 	check(cleaned.contains("<key>NSMicrophoneUsageDescription</key>\n\t<string>Does not record.</string>"), "a written purpose string stays")
 	check(cleaned.contains("<key>NSLocalNetworkUsageDescription</key>\n\t<string>Pairs with a headset.</string>"))
-	check(cleaned.contains("<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n\t<key>NSMicrophoneUsageDescription</key>"), "the neighbours of a removed key stay whole")
+	check(cleaned.contains("<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n\t<key>NSMicrophoneUsageDescription</key>"), "the neighbors of a removed key stay whole")
 	check(cleaned.contains("<key>UIRequiresFullScreen</key>\n\t<true/>\n</dict>"))
 	check_eq(Array(AppleExport.empty_purpose_strings(cleaned)), [])
 	check_eq(Array(AppleExport.empty_purpose_strings(GENERATED_PLIST.replace("MICROPHONE", " "))).size(), 4, "a blank purpose string counts as empty")
@@ -177,12 +177,18 @@ func test_apple_presets_declare_the_city_document_types() -> void:
 					if depth < 0: balanced = false
 		check(balanced and depth == 0, preset_name + " plist content is well formed")
 		check(not fragment.contains("\n"), preset_name + " plist content stays on one line for the preset checks")
-		for key: String in ["CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations", "LSItemContentTypes", "LSHandlerRank", "UTTypeConformsTo"]:
+		for key: String in ["UTExportedTypeDeclarations", "UTImportedTypeDeclarations", "UTTypeConformsTo"]:
 			check(key in keys, "%s declares %s" % [preset_name, key])
-		check_eq(strings.count(CITY_TYPE), 2, preset_name + " exports the city type and opens it")
-		check_eq(strings.count(CLASSIC_TYPE), 2, preset_name + " imports the classic city type and opens it")
 		check("sc2d" in strings and "sc2" in strings, preset_name + " names both file extensions")
-		check("Owner" in strings and "Alternate" in strings, preset_name + " owns its own format only")
+		# A Mac that is asked to open a document while the game is running
+		# starts a second copy of the game on the same saved cities, so the
+		# Mac builds describe the file types without offering to open them.
+		var opens := preset_name == "iOS"
+		for key: String in ["CFBundleDocumentTypes", "LSItemContentTypes", "LSHandlerRank"]:
+			check_eq(key in keys, opens, "%s %s %s" % [preset_name, "declares" if opens else "leaves out", key])
+		check_eq(strings.count(CITY_TYPE), 2 if opens else 1, preset_name + " exports the city type" + (" and opens it" if opens else ""))
+		check_eq(strings.count(CLASSIC_TYPE), 2 if opens else 1, preset_name + " imports the classic city type" + (" and opens it" if opens else ""))
+		check_eq("Owner" in strings and "Alternate" in strings, opens, preset_name + " owns its own format only")
 		check(fragment.find("UTExportedTypeDeclarations") < fragment.find(">sc2d<") and fragment.find(">sc2d<") < fragment.find("UTImportedTypeDeclarations"), preset_name + " exports .sc2d, not .sc2")
 		check(fragment.find("UTImportedTypeDeclarations") < fragment.find(">sc2<"), preset_name + " imports .sc2")
 

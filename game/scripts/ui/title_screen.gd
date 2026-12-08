@@ -251,7 +251,7 @@ func _build_actions() -> void:
 	_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_actions.add_theme_constant_override("separation", 12)
 	_actions_scroll.add_child(_actions)
-	_small_brand = UIFactory.make_heading("SIN CITY · DESERT DREAMS", UITheme.FONT_SMALL)
+	_small_brand = UIFactory.make_heading("SIN CITY: DESERT DREAMS", UITheme.FONT_SMALL)
 	_small_brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_small_brand.hide()
 	_actions.add_child(_small_brand)

@@ -20,6 +20,32 @@ Android) while someone explores that city at street level on a VR headset.
   path) and VR on a Mac (macOS has no OpenXR runtime). A Mac can still be the
   Build device. WebXR in the Quest browser is possible later but slower.
 
+## Which builds offer it
+
+Explore in VR is in a build only when the game runs from the editor or the
+build was exported with the `vr_host` feature
+(`CompanionLinkHost.supported()`). Without it the View menu has no
+**Explore in VR…** item, the window cannot be opened and the game never
+listens on or announces itself to the local network.
+
+- The Android preset carries `vr_host`, so the phone build hosts a headset.
+- The Meta Quest preset carries `vr`. It is the headset companion and never
+  hosts.
+- The store presets (macOS, Windows x64, Linux, iOS and macOS App Store) and
+  the Web preset do not carry it. Their builds do not ask for local-network
+  access, and the macOS App Store build has no incoming-connections
+  entitlement.
+
+To put Explore in VR back in a preset, add `vr_host` to its
+**Features → Custom** field in the Export window (`custom_features="vr_host"`
+in `game/export_presets.cfg`). An Apple preset also needs its local-network
+sentence again: add
+`<key>NSLocalNetworkUsageDescription</key><string>Sin City: Desert Dreams uses your local network to send your city to a VR headset you pair with a code.</string>`
+to **Additional Plist Content**. The macOS App Store preset needs
+**App Sandbox → Network Server** on as well. `game/tests/test_vr_store_builds.gd`
+and `game/tests/test_quest_export_preset.gd` state which presets carry what;
+update them with the preset.
+
 ## Decisions taken
 
 | Question | Decision |
@@ -183,9 +209,10 @@ memory) with `adb`.
   The Quest needs Android arm64 builds of both (the Android NDK is installed);
   without them, Explore preparation falls back to the much slower GDScript
   physics and missions are unavailable.
-- **Apple hosts.** iOS, iPadOS and the Mac App Store build need the local
-  network usage text, and the sandboxed Mac build needs the network server
-  entitlement.
+- **Apple hosts.** An iOS, iPadOS or Mac build that hosts needs the local
+  network usage text, and a sandboxed Mac build needs the network server
+  entitlement. The store presets leave both out with the feature; see "Which
+  builds offer it".
 - **Privacy text.** `legal/PRIVACY.txt` gains a section: the city is sent
   only to a headset on the same network that knows the pairing code; nothing
   goes to the publisher.

@@ -338,7 +338,7 @@ static func _discard_staged_save(staging: String) -> void:
 ## Player-facing reasons a city file cannot be opened.
 const MESSAGE_MISSING := "The file couldn't be found."
 const MESSAGE_UNREADABLE := "The file couldn't be read. Check that it is still available."
-const MESSAGE_NOT_A_CITY := "This file isn't a Sin City - Desert Dreams city."
+const MESSAGE_NOT_A_CITY := "This file isn't a Sin City: Desert Dreams city."
 const MESSAGE_NEWER := "This city was saved by a newer version of the game."
 const MESSAGE_DAMAGED := "This city file is damaged and can't be opened."
 

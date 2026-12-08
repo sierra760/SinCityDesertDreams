@@ -22,6 +22,14 @@ const FONT_NOTICES := [
 ]
 ## godot-cpp ships inside the native extensions of Apple and Windows builds.
 const GODOT_CPP_NOTICE := "res://addons/scdd_geometry/GODOT-CPP-LICENSE.md"
+## The public source repository. Each released version is tagged "v<version>".
+const SOURCE_REPOSITORY := "https://github.com/sierra760/SinCityDesertDreams"
+## Shown wherever the non-commercial asset license is stated.
+const PUBLISHER_RIGHTS := "Bristlecone Artists LLC, the copyright holder, distributes the store builds under its own rights; the non-commercial terms are the license others receive."
+## The additional permission attached to the code license. LICENSE,
+## LICENSING.md and the bundled NOTICE.txt carry the same words.
+const PERMISSION_TITLE := "Additional permission under GNU GPL version 3 section 7"
+const PERMISSION := "To the extent Bristlecone Artists LLC holds the necessary copyright rights in the project-authored code of Sin City: Desert Dreams, it grants additional permission under section 7 of GNU GPL version 3 to distribute that code in object-code form through Apple's App Store, including Apple's signing, platform access controls and standard Usage Rules. This permission does not reduce any recipient's rights under GNU GPL version 3 or later to the corresponding source code distributed separately. The corresponding source and all build scripts necessary under the GPL will be supplied at a publicly accessible release-specific URL alongside the applicable GPL notices.\n\nThis permission applies only to code whose copyright holders have authorized it. It grants no rights in third-party code, fonts, engine components, trademarks or assets. Their existing licenses and notices remain applicable. It does not authorize commercial use of project-owned assets under CC BY-NC-SA 4.0."
 
 var panel: PanelContainer
 var license_text: RichTextLabel
@@ -37,9 +45,17 @@ func _init() -> void:
 	panel.name = "Panel"
 	(chrome["close_button"] as Button).pressed.connect(close)
 	var body: VBoxContainer = chrome["body"]
-	var notice := UIFactory.make_label("Developed by Sierra Burkhart (sierra760)\n© 2026 Bristlecone Artists LLC\n\nProject-authored code is free software under GNU GPL version 3 or later. You may redistribute and modify it under that license. It comes with no warranty.\n\nArt, models and included cities are licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0): share and adapt them non-commercially, with credit, under the same license. Fonts, the Godot Engine and its third-party components have separate terms, listed under Engine licenses below.")
+	var version := String(ProjectSettings.get_setting("application/config/version", ""))
+	var notice := UIFactory.make_label("Developed by Sierra Burkhart (sierra760)\n© 2026 Bristlecone Artists LLC\n\nProject-authored code is free software under GNU GPL version 3 or later, with the additional permission below. You may redistribute and modify it under that license. It comes with no warranty.\n\nArt, models and included cities are licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0): share and adapt them non-commercially, with credit, under the same license. %s\n\nFonts, the Godot Engine and its third-party components have separate terms, listed under Engine licenses below.\n\nSource code for this version: %s" % [PUBLISHER_RIGHTS, source_url(version)])
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(notice)
+	var permission_header := UIFactory.make_section_header(PERMISSION_TITLE)
+	permission_header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(permission_header)
+	var permission := UIFactory.make_label(PERMISSION)
+	permission.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(permission)
+	body.add_child(UIFactory.make_section_header("GNU General Public License"))
 	license_text = RichTextLabel.new()
 	license_text.name = "GPLText"
 	license_text.bbcode_enabled = false
@@ -78,6 +94,10 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	WindowDrag.enable(chrome["title_bar"], panel)
 	visible = false
+
+## Where the source of a released version is: the repository at that version's tag.
+static func source_url(version: String) -> String:
+	return "%s/tree/v%s" % [SOURCE_REPOSITORY, version]
 
 func open() -> void:
 	visible = true

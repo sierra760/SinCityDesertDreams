@@ -52,6 +52,13 @@ const STOP_TIMEOUT_MSEC := 3000
 const MAX_PENDING := 4
 ## A join request nobody answers is turned down after this long.
 const APPROVAL_TIMEOUT_MSEC := 60000
+## The export feature that puts Explore in VR in a build. The store presets
+## leave it out, so their builds never offer hosting or touch the local network.
+const HOST_FEATURE := "vr_host"
+
+## Platform readings for `supported()`: "web", "editor" and "vr_host". Tests
+## supply a store build's.
+static var environment: Dictionary = {}
 
 var pairing_code := ""
 var port := CompanionLinkCodec.PORT
@@ -117,8 +124,13 @@ var _pending_since := 0
 var _pending_id := 0
 
 
+## Whether this build offers Explore in VR. A browser cannot accept the
+## headset's connection. Elsewhere the game offers it when run from the editor
+## or exported with the "vr_host" feature.
 static func supported() -> bool:
-	return not OS.has_feature("web")
+	if bool(environment.get("web", OS.has_feature("web"))): return false
+	return bool(environment.get("editor", OS.has_feature("editor"))) \
+		or bool(environment.get(HOST_FEATURE, OS.has_feature(HOST_FEATURE)))
 
 
 func is_hosting() -> bool:

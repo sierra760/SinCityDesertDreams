@@ -52,7 +52,7 @@ static func _success(path: String, city_name: String, mayor: String) -> Dictiona
 	# The default "Mayor" credit adds nothing; name only a chosen mayor.
 	var visit := "Visit %s" % city_name if mayor.is_empty() or mayor == DEFAULT_MAYOR else "Visit %s, a city by %s," % [city_name,mayor]
 	return {"ok":true,"path":path,"name":city_name,"mayor":mayor,
-		"message":"%s in Sin City - Desert Dreams. Open the attached .sc2d file with Load City → Browse." % visit}
+		"message":"%s in Sin City: Desert Dreams. Open the attached .sc2d file with Load City → Browse." % visit}
 
 
 ## Each share gets its own folder, so a copy a share sheet still holds is never

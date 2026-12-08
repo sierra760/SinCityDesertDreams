@@ -243,7 +243,7 @@ func test_file_titles_use_title_case_and_the_brand_uses_a_dot() -> void:
 	var loading := GameLoadingScreen.new()
 	var labels := loading.find_children("*", "Label", true, false)
 	var brands := labels.filter(func(label: Label) -> bool: return label.text.contains("DESERT DREAMS"))
-	check(not brands.is_empty() and (brands[0] as Label).text == "SIN CITY · DESERT DREAMS")
+	check(not brands.is_empty() and (brands[0] as Label).text == "SIN CITY: DESERT DREAMS")
 	loading.free()
 
 

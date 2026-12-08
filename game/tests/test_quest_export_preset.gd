@@ -37,7 +37,7 @@ func test_quest_preset_is_an_openxr_gradle_build_with_its_own_package() -> void:
 	check_eq(presets.get_value(options, "gradle_build/use_gradle_build", false), true, "OpenXR needs the Gradle build (its loader is a Gradle dependency)")
 	check_eq(presets.get_value(options, "gradle_build/min_sdk", ""), "29", "standalone headsets run Android 10 or later")
 	check_eq(presets.get_value(options, "package/unique_name", ""), "org.sincitydesertdreams.vr")
-	check_eq(presets.get_value(options, "package/name", ""), "Sin City - Desert Dreams VR")
+	check_eq(presets.get_value(options, "package/name", ""), "Sin City: Desert Dreams VR")
 	check_eq(presets.get_value(options, "architectures/arm64-v8a", false), true)
 	for abi: String in ["armeabi-v7a", "x86", "x86_64"]:
 		check_eq(presets.get_value(options, "architectures/" + abi, true), false, abi + " is not built")
@@ -53,12 +53,12 @@ func test_quest_preset_is_an_openxr_gradle_build_with_its_own_package() -> void:
 		check_eq(presets.get_value(quest, key, ""), presets.get_value(phone, key, ""), "the headset ships the phone's files: " + key)
 
 
-func test_phone_preset_is_unchanged() -> void:
+func test_phone_preset_hosts_without_becoming_a_headset_build() -> void:
 	var presets := _presets()
 	var phone := _section(presets, "Android")
 	check(not phone.is_empty())
 	var options := phone + ".options"
-	check_eq(presets.get_value(phone, "custom_features", "x"), "")
+	check_eq(presets.get_value(phone, "custom_features", "x"), "vr_host", "the phone build offers Explore in VR and nothing of the headset's")
 	check_eq(presets.get_value(options, "xr_features/xr_mode", -1), 0)
 	check_eq(presets.get_value(options, "gradle_build/use_gradle_build", true), false)
 	check_eq(presets.get_value(options, "package/unique_name", ""), "org.sincitydesertdreams.game")
@@ -98,17 +98,19 @@ func test_headset_manifest_entries_apply_only_to_vr_presets() -> void:
 	check(Array(project.get_value("editor_plugins", "enabled", PackedStringArray())).has("res://addons/scdd_qr/plugin.cfg"), "the QR reader exporter is enabled")
 
 
-func test_apple_hosts_explain_local_network_use_and_the_store_build_may_host() -> void:
+func test_store_apple_builds_do_not_host_and_the_phone_build_can() -> void:
 	var presets := _presets()
 	var apple := 0
 	for section: String in presets.get_sections():
 		if section.ends_with(".options") or not presets.get_value(section, "platform", "") in ["macOS", "iOS"]: continue
 		apple += 1
+		check(not String(presets.get_value(section, "custom_features", "")).contains("vr_host"),
+			"%s leaves Explore in VR out" % presets.get_value(section, "name", section))
 		var fragment := String(presets.get_value(section + ".options", "application/additional_plist_content", ""))
-		check(fragment.contains("<key>NSLocalNetworkUsageDescription</key><string>Sin City - Desert Dreams uses your local network to send your city to a VR headset you pair with a code.</string>"),
-			"%s explains local network use" % presets.get_value(section, "name", section))
+		check(not fragment.contains("NSLocalNetworkUsageDescription"),
+			"%s asks for no local network access" % presets.get_value(section, "name", section))
 	check_eq(apple, 3, "Developer ID, Mac App Store and iOS")
 	var store := _section(presets, "macOS App Store")
-	check_eq(presets.get_value(store + ".options", "codesign/entitlements/app_sandbox/network_server", false), true, "the sandboxed build can host the headset link")
-	check_eq(presets.get_value(store + ".options", "codesign/entitlements/app_sandbox/network_client", false), true, "and reach it")
+	check_eq(presets.get_value(store + ".options", "codesign/entitlements/app_sandbox/network_server", true), false, "the sandboxed build accepts no incoming connections")
+	check_eq(presets.get_value(store + ".options", "codesign/entitlements/app_sandbox/network_client", false), true, "and still downloads real-world terrain")
 	check_eq(presets.get_value(_section(presets, "Android") + ".options", "permissions/internet", false), true, "a phone can host")

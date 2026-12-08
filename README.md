@@ -1,13 +1,13 @@
-# Sin City - Desert Dreams
+# Sin City: Desert Dreams
 
 Build a city in the Mojave. Shape the land, zone neighborhoods and industry,
 connect power and water, balance the budget, and guide a desert town through
 booms, busts and disasters. Then step out of the mayor's office and walk, drive,
 fly, sail or ride the train through the city you built.
 
-Sin City - Desert Dreams (SC2D) is a free, open-source city builder that plays like SimCity 2000.
+Sin City: Desert Dreams is an open-source city builder that plays like SimCity 2000.
 Every model, icon, illustration, line of writing and line of code is its own.
-It runs on Godot 4.8 (beta 3 or newer) and is written in GDScript.
+It is written in GDScript for Godot 4.8; the 0.9.0 builds use Godot 4.8 RC 2.
 
 ## Build and Explore, Day and Night
 
@@ -33,7 +33,7 @@ The current version is 0.9.0. It is an early release; expect rough edges.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| macOS 13 or later on Apple silicon, macOS 12 or later on Intel | `.dmg`, universal (Apple silicon and Intel) | Drag the app to Applications. If macOS says it can't verify the app, open **System Settings → Privacy & Security** and choose **Open Anyway**. |
+| macOS 13 or later on Apple silicon, macOS 12 or later on Intel | `.dmg`, universal (Apple silicon and Intel) | Drag the app to Applications and open it. The app is signed and notarized by Apple. macOS checks it online the first time it opens, so be connected to the internet for that first launch. |
 | Windows 10/11, 64-bit (x64) | `.zip` holding the `.exe` and three `.dll` files | Unzip everything into one folder and run the `.exe`. The game data is built into the `.exe`. Keep `SCDDGeometry.windows.x86_64.dll`, `SCDDExploreLua.windows.x86_64.dll` and `SCDDQr.windows.x86_64.dll` beside it: without them the game still starts, but it uses slower fallback code, Explore missions do not run and QR codes cannot be read. If SmartScreen appears, choose **More info → Run anyway**. A GPU with Vulkan support is recommended. |
 
 The game works offline. It has no game accounts, telemetry, ads or in-app
@@ -113,8 +113,8 @@ Choose **View → Explore at Street Level** to leave the aerial view:
 Exploring never changes city data, funds or the simulation's random numbers.
 Playing at a casino table does reach the city, through the treasury and the
 newspaper.
-Pause the city to explore without time passing. Vehicle and walker positions
-last only for the session.
+The city waits while you explore, so no time passes. Vehicle and walker
+positions last only for the session.
 
 **Cities and saves**
 
@@ -126,8 +126,10 @@ last only for the session.
   to `.sc2` is not supported; progress saves as native `.sc2d`.
 - **Share City** makes a playable copy to send to a friend. On macOS this opens
   the system Share menu; on Windows it shows the copy in File Explorer.
-- Annual automatic backups, and a Save, Don't Save or Cancel prompt before
-  you lose changes.
+- Autosaves every few minutes (**Settings → General → Autosave**) and each
+  January, three copies per city. If the game closes before you save, the
+  title screen offers **Continue**. A Save, Don't Save or Cancel prompt comes
+  before you lose changes.
 - Set your mayor's name in Settings; it greets you and travels with your cities.
 
 ## Controls
@@ -188,8 +190,8 @@ See the [performance notes](docs/design/performance.md).
 
 ## Playing from source
 
-Install the standard build of [Godot 4.8 beta 3](https://godotengine.org/article/dev-snapshot-godot-4-8-beta-3/)
-or newer (no .NET needed), then open `game/project.godot` and press Play, or run:
+Install the standard build of [Godot 4.8](https://godotengine.org/download/archive/),
+RC 2 or newer (no .NET needed), then open `game/project.godot` and press Play, or run:
 
 ```sh
 godot --path game
@@ -253,15 +255,21 @@ Developed by **Sierra Burkhart (sierra760)**.
 Copyright © 2026 **Bristlecone Artists LLC**.
 
 Project-authored code is licensed under the **GNU GPL, version 3 or later**,
-and comes with no warranty. See [LICENSE](LICENSE) and the
-[licensing scope](LICENSING.md). The project's own art, models and included
+and comes with no warranty. An additional permission under section 7 of the
+GPL allows its distribution through Apple's App Store; it follows the GPL text
+in [LICENSE](LICENSE). See also the [licensing scope](LICENSING.md). The
+project's own art, models and included
 cities are licensed under **Creative Commons Attribution-NonCommercial-ShareAlike
 4.0** (CC BY-NC-SA 4.0): share and adapt them non-commercially, with credit, under
 the same license. See [LICENSE-ASSETS](LICENSE-ASSETS).
+Bristlecone Artists LLC, the copyright holder, distributes the store builds
+under its own rights; the non-commercial terms are the license others receive.
+The source for each released version is at its tag in this repository, for
+example `v0.9.0`.
 The bundled BioRhyme, BioRhyme Expanded, Barlow Semi Condensed, Atomic Age and
 Overpass fonts are under the SIL Open Font License. Fontdiner Swanky is under
-the Apache License 2.0. The main menu's **License** button shows the full GPL
-offline.
+the Apache License 2.0. The main menu's **License** button shows the
+additional permission and the full GPL offline.
 
 Real-world terrain uses elevation from the Mapzen/Joerd terrain tiles (USGS,
 NOAA and other providers) and water from ESA WorldCover 2021 (CC BY 4.0). The
