@@ -3,9 +3,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check or clean the Info.plist of an iOS export.
 
-Godot writes empty camera, microphone and photo-library purpose strings into
-the exported Info.plist. The game uses none of those, and App Store Connect
-rejects an upload that carries an empty purpose string.
+Godot writes camera, microphone and photo-library purpose strings into the
+exported Info.plist, empty when the preset field is empty, and App Store
+Connect rejects an upload that carries an empty purpose string. The game's
+iOS export removes the empty ones itself (game/addons/apple_share). This
+script is the independent check of what was exported or built, and the
+manual clean-up for a project exported without that step.
 
 PATH may be:
   an Info.plist file;
@@ -13,14 +16,15 @@ PATH may be:
   a built .app, an .xcarchive or an .ipa.
 
 --check (the default) changes nothing. It exits 1 and names each purpose
-string that is empty and each required key that is missing or empty. It also
-prints the version and build number as a reminder: every upload to App Store
-Connect needs a build number that has not been used before.
+string that is empty, each required key that is missing or empty, and a build
+number that is the same as the version (the build number was left blank; set
+it with tools/set_apple_build_number.py). It also prints the version and
+build number as a reminder: every upload to App Store Connect needs a build
+number that has not been used before.
 
---apply removes the three empty, unused purpose strings from an exported
-project's plist. Populated descriptions are kept. Run it after every Godot iOS
-export and before archiving. It refuses built products (.app, .xcarchive,
-.ipa); export again and clean the project instead.
+--apply removes the three purpose strings Godot always writes when they are
+empty. Populated descriptions are kept. It refuses built products (.app,
+.xcarchive, .ipa); export again and clean the project instead.
 """
 from __future__ import annotations
 import argparse
@@ -122,6 +126,13 @@ def empty_purpose_strings(data: dict) -> list[str]:
             if key.endswith("UsageDescription") and isinstance(value, str) and not value.strip()]
 
 
+def resolved_values(value: object, settings: dict[str, list[str]]) -> list[str]:
+    """The literal value, or every value its build setting has in the project."""
+    text = "" if value is None else str(value).strip()
+    name = BUILD_SETTINGS.get(text)
+    return settings.get(name, []) if name else ([text] if text else [])
+
+
 def check(target: Target) -> int:
     data = plistlib.loads(target.data)
     settings = build_settings(target.project)
@@ -131,6 +142,10 @@ def check(target: Target) -> int:
             problems.append(f"{key} is missing")
         elif not str(data[key]).strip():
             problems.append(f"{key} is empty")
+    versions = resolved_values(data.get("CFBundleShortVersionString"), settings)
+    same = sorted(set(versions) & set(resolved_values(data.get("CFBundleVersion"), settings)))
+    if same:
+        problems.append(f"CFBundleVersion is the version ({same[0]}), not a separate build number")
     print(f"Checked {target.label}")
     version = resolve(data.get("CFBundleShortVersionString"), settings)
     build = resolve(data.get("CFBundleVersion"), settings)

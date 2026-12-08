@@ -144,8 +144,10 @@ prove installation. Notarization is retained for Developer ID, not this route.
 
 ### iOS Xcode project
 
-Keep arm64, iOS 17, iPhone+iPad and the existing Files/share behavior. The export
-plugin links and embeds `SCDDAppleCloud.framework` outside the PCK. The public
+Keep arm64, iOS 17, iPhone+iPad and the existing Files/share behavior. With
+`apple_cloud/enabled` true, the export plugin links and embeds
+`SCDDAppleCloud.framework` outside the PCK (an export of the public project,
+where the setting is false, leaves the library out). The public
 preset uses automatic signing, empty profile specifiers, and Apple Development
 for both Debug and Release. Archive with Xcode, then let Organizer re-sign for
 distribution when exporting the archive.

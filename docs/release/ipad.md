@@ -119,13 +119,13 @@ set your Apple Team ID, and verify the bundle identifier against that
 account. The preset exports to `releases/SC2D-ios-v0.9.0/SC2D.xcodeproj` beside `game/`
 and keeps files from earlier exports there (`delete_old_export_files_unconditionally` is
 off); to start clean, choose a new empty directory in the export dialog
-instead. After every export, run
-`python3 tools/clean_ios_usage_descriptions.py <export directory> --apply` to
-remove the empty camera, microphone and photo-library permission descriptions
-Godot writes. App Store Connect rejects a build that keeps them; the same
-script with `--check` verifies a project, `.xcarchive` or `.ipa` and prints its
-version and build number. Raise the build number in the Xcode target for each
-upload. Open the Xcode project, configure development
+instead. The export removes the empty camera and photo-library permission
+descriptions Godot writes, and the preset supplies the microphone one; App
+Store Connect rejects a build that keeps an empty one.
+`python3 tools/clean_ios_usage_descriptions.py <export directory> --check`
+verifies a project, `.xcarchive` or `.ipa` and prints its version and build
+number. Raise the build number before each export you will upload with
+`python3 tools/set_apple_build_number.py --next`. Open the Xcode project, configure development
 signing and select a connected iPad. This follows the
 [Godot iOS export workflow](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_ios.html).
 

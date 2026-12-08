@@ -13,6 +13,9 @@ func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _fl
 	add_file(config,FileAccess.get_file_as_bytes(config),false)
 	var notice := "res://addons/apple_cloud/GODOT-CPP-LICENSE.md"
 	add_file(notice,FileAccess.get_file_as_bytes(notice),false)
+	# The loader script reads the configuration and stays inert without the
+	# library, so a build that cannot use iCloud carries no CloudKit code.
+	if not ships_library(ProjectSettings.get_setting("apple_cloud/enabled", false)): return
 	if "ios" in features:
 		add_apple_embedded_platform_embedded_framework("res://addons/apple_cloud/bin/SCDDAppleCloud.framework")
 	else:
@@ -27,6 +30,11 @@ func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _fl
 				add_shared_object(profile, PackedStringArray(["macos"]), "Contents")
 			else:
 				push_error("Cloud profile must be an existing private absolute path named embedded.provisionprofile")
+
+## The native library is embedded only when the project setting
+## apple_cloud/enabled is exactly true, the same test the game makes at startup.
+static func ships_library(setting: Variant) -> bool:
+	return setting is bool and setting == true
 
 func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
 	# Native binaries belong beside the executable, never inside the PCK.
