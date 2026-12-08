@@ -32,6 +32,8 @@ var _body: BoxContainer
 var _side: VBoxContainer
 var _actions: GridContainer
 var _markers: Array[Dictionary] = []
+## True while the buttons carry controller names instead of keys.
+var _pad_captions := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -146,6 +148,7 @@ func apply_layout(usable: Rect2, status_rect: Rect2, touch: bool) -> void:
 	_status_rect = status_rect
 	_touch = touch
 	if _compact == null: return
+	_sync_captions()
 	_shade.position = usable.position
 	_shade.size = usable.size
 	var compact_margin := 4.0 if touch and usable.size.y < 360 else float(UITheme.MARGIN)
@@ -209,10 +212,23 @@ func apply_layout(usable: Rect2, status_rect: Rect2, touch: bool) -> void:
 	_large_map.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_expanded.size = Vector2(width,0)
 	_expanded.position = usable.position+Vector2((usable.size.x-width)*.5,8)
-	if is_instance_valid(controller):
-		var key := controller.controls.caption(&"explore_map",0)
-		_open_button.text = "Map" if touch else "Map (%s)" % key
-		_close_button.text = "Close" if touch else "Close (%s / Esc)" % key
+
+## The Map and Close buttons name the control that works them on the device
+## in use: a controller's button, the bound key, or nothing on touch. The
+## phone's small Map button has no room for a name.
+func _sync_captions() -> void:
+	_pad_captions = InputDevice.is_gamepad()
+	if not is_instance_valid(controller): return
+	if _pad_captions:
+		var select := InputDevice.pad_label(&"explore_map")
+		_open_button.text = "Map" if phone_layout else "Map (%s)" % select
+		_close_button.text = "Close (%s)" % select
+		_caption.text = "Explore paused · Right stick points, hold the %s to pan" % InputDevice.pad_label(&"interact").to_lower()
+		return
+	var key := controller.controls.caption(&"explore_map",0)
+	_open_button.text = "Map" if _touch else "Map (%s)" % key
+	_close_button.text = "Close" if _touch else "Close (%s / Esc)" % key
+	_caption.text = "Explore paused · Drag to pan"
 
 func owns_touch(point: Vector2) -> bool:
 	return _active and (expanded or (_compact.visible and _compact.get_global_rect().has_point(point)))
@@ -230,6 +246,7 @@ func whole_city() -> void:
 
 func _process(_delta: float) -> void:
 	if not _active or not is_instance_valid(controller) or not controller.is_active(): return
+	if _pad_captions != InputDevice.is_gamepad(): apply_layout(_usable,_status_rect,_touch)
 	var player := controller.minimap_marker()
 	if player.is_empty(): return
 	_markers = controller.navigation_markers()

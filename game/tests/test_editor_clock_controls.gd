@@ -32,9 +32,11 @@ func _check_editing_controls() -> void:
 	check_eq(host.stage, GameHost.Stage.EDITING)
 	check_eq(host.status_bar.speed_label.text, "Stopped")
 	check(host.status_bar.speed_label.tooltip_text.contains("Found City"), "clock explains how to start time")
+	# The speed readout is there, but it is plain text until the city is founded.
 	var clock_buttons: Array[Node] = host.status_bar.find_children("*", "Button", true, false).filter(func(button: Node) -> bool:
-		return button != host.status_bar.emergency_button and button != host.status_bar.get("_details_button"))
-	check(clock_buttons.is_empty(), "footer has no clock controls")
+		return button != host.status_bar.emergency_button and button != host.status_bar.get("_details_button") \
+			and not ((button as Button).disabled and (button as Button).focus_mode == Control.FOCUS_NONE))
+	check(clock_buttons.is_empty(), "footer has no working clock controls")
 	for speed: int in GameClock.Speed.values():
 		host.menu_bar.press(&"speed", speed)
 		check_eq(host.sim.speed, GameClock.Speed.PAUSED, "menu cannot start the editor clock")

@@ -305,7 +305,7 @@ func test_critical_hud_clears_actual_main_city_footer_without_scrolling() -> voi
 		host.display_layout.logical_rect().size.y-host.menu_bar.size.y-host.status_bar.size.y)
 	print("MAIN_HUD menu=",host.menu_bar.get_rect()," footer=",host.status_bar.get_rect()," usable=",usable)
 	check_lt(host.status_bar.size.y,171.0,"compact footer shrinks after duplicate speed row removal")
-	check_eq(host.status_bar.find_children("*","Button",true,false), [host.status_bar.emergency_button], "Explore footer keeps emergency navigation without duplicate speed controls")
+	check_eq(host.status_bar.find_children("*","Button",true,false), [host.status_bar.speed_label, host.status_bar.emergency_button], "Explore footer keeps one speed readout and emergency navigation without a row of speed buttons")
 	var hud := host.explore_hud
 	var status_panel := hud.get_node("ExploreStatus") as PanelContainer
 	for suspended in [false,true]:

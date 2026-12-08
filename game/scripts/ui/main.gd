@@ -324,6 +324,8 @@ func _build_chrome() -> void:
 	toolbar.found_requested.connect(func() -> void: run_loading("Founding city…","Preparing your city for play.",session.found_city))
 	toolbar.regenerate_requested.connect(func() -> void: files.request_city_action(&"regenerate"))
 	status_bar.emergency_requested.connect(go_to_emergency)
+	status_bar.pause_requested.connect(toggle_pause)
+	status_bar.set_gamepad_hints(InputDevice.is_gamepad())
 	query_panel.demolish_requested.connect(construction._on_demolish_requested)
 	query_panel.rename_requested.connect(construction.prompt_rename)
 	query_panel.sign_edit_requested.connect(construction.prompt_sign)
@@ -981,6 +983,8 @@ func cancel_map_gesture() -> void:
 
 ## Release cleanup must run before focused controls can consume the key-up.
 func _input(event: InputEvent) -> void:
+	# Hints follow the device in use: keys, touch or a controller's buttons.
+	if InputDevice.note(event): status_bar.set_gamepad_hints(InputDevice.is_gamepad())
 	if is_instance_valid(_gamepad_navigation) and _gamepad_navigation.handle_event(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1194,6 +1198,27 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			select_tool(Tools.Kind.BULLDOZE, true)
 	else: return
 	get_viewport().set_input_as_handled()
+
+
+## Pause the city, or resume it at the speed it last ran at, as the pause
+## key does. The footer's speed control and a controller's Start button land
+## here; they act through the Speed menu's own path, so the January review
+## and Explore answer them the same way.
+func toggle_pause() -> void:
+	_request_speed(_last_running_speed if sim.speed == GameClock.Speed.PAUSED else GameClock.Speed.PAUSED)
+
+
+## One speed slower or faster, for a controller's triggers.
+func step_speed(change: int) -> void:
+	_request_speed(sim.speed + change)
+
+
+func _request_speed(speed: int) -> void:
+	if not in_game or stage == Stage.NONE or (is_input_blocked() and not _review_alone_holds_input()): return
+	if is_exploring():
+		show_message(EXPLORE_HELD_MESSAGE)
+		return
+	_on_menu_action(&"speed", speed)
 
 
 ## Escape: close the front-most thing, otherwise drop the tool. Android Back
