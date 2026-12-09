@@ -365,6 +365,7 @@ func _build_dialogs() -> void:
 	load_dialog.load_requested.connect(files.load_selected_path)
 	load_dialog.bundled_city_requested.connect(func(path: String) -> void: run_loading("Opening included city…",path.get_file().get_basename(),session.load_during_loading.bind(path, CitySession.LoadSource.INCLUDED)))
 	load_dialog.share_requested.connect(files.request_city_share)
+	load_dialog.delete_requested.connect(files.request_save_deletion)
 	load_dialog.closed.connect(pop_modal)
 	load_dialog.browse_requested.connect(files.open_native_load_dialog)
 	modal_layer.add_child(load_dialog)

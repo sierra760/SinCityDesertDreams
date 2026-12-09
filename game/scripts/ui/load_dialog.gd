@@ -8,6 +8,7 @@ class_name LoadDialog
 extends Control
 
 signal share_requested(path: String)
+signal delete_requested(entry: Dictionary)
 signal browse_requested
 signal load_requested(path: String)
 signal bundled_city_requested(path: String)
@@ -21,6 +22,7 @@ var load_button: Button
 var cancel_button: Button
 var browse_button: Button
 var share_button: Button
+var delete_button: Button
 var empty_label: Label
 var details_label: Label
 var sync_label: Label
@@ -109,6 +111,12 @@ func _build() -> void:
 		var path := selected_path()
 		if not share_button.disabled and not path.is_empty(): share_requested.emit(path))
 	row.add_child(share_button)
+	delete_button = UIFactory.make_button("Delete…", "Permanently delete the selected local save")
+	delete_button.name = "DeleteSave"
+	delete_button.disabled = true
+	delete_button.pressed.connect(func() -> void:
+		if not delete_button.disabled: delete_requested.emit(selected_entry()))
+	row.add_child(delete_button)
 	cancel_button = UIFactory.make_button("Cancel")
 	cancel_button.pressed.connect(close)
 	row.add_child(cancel_button)
@@ -190,6 +198,7 @@ func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void
 	empty_label.visible = _saves.is_empty()
 	load_button.disabled = true
 	share_button.disabled = true
+	delete_button.disabled = true
 	manual_button.hide()
 	if not _saves.is_empty():
 		var next := 1 if _saves[0].has("list_heading") else 0
@@ -280,15 +289,20 @@ func _show_details(index: int) -> void:
 	if index < 0 or index >= _saves.size(): return
 	var header := _saves[index]
 	if header.has("list_heading"): return
+	var included := bool(header.get("included_city", false))
+	var cloud := bool(header.get("cloud_owned", false))
+	delete_button.disabled = _waiting or included or cloud or String(header.get("path", "")).is_empty()
+	if included: delete_button.tooltip_text = "Included cities are part of the game."
+	elif cloud: delete_button.tooltip_text = "Delete is available for local saves. This copy is in the iCloud library."
+	else: delete_button.tooltip_text = "Permanently delete the selected local save"
 	if bool(header.get("damaged", false)):
 		_show_damaged(header)
 		return
-	var cloud := bool(header.get("cloud_owned", false))
-	share_button.disabled = _waiting or bool(header.get("included_city",false)) or String(header.get("path", "")).is_empty()
+	share_button.disabled = _waiting or included or String(header.get("path", "")).is_empty()
 	manual_button.visible = cloud and _different_manual(header)
 	manual_button.disabled = _waiting
 	var filename := String(header.get("path", "")).get_file()
-	if bool(header.get("included_city", false)):
+	if included:
 		details_label.text = "Included city — make it your own, then save a personal copy.\nFile: %s" % filename
 		details_label.show()
 		load_button.disabled = _waiting
