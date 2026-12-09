@@ -7,7 +7,7 @@
 Run after importing classic cities with build_bundled_cities.py. Themes live in
 bundled_city_themes.json. The actual engine exports structural road connections;
 this tool fills unnamed connections, gives streets distinct base names within
-each city, and diversifies existing 4x4 resort lots.
+each city, diversifies existing 4x4 resort lots, and applies authored vegetation zones.
 Every candidate is loaded and its station names reconciled before publication.
 """
 from __future__ import annotations
@@ -330,6 +330,8 @@ def curate(doc, topology, theme):
     old_name = city['name']
     city['name'] = theme.get('name', old_name)
     result['header']['name'] = city['name']
+    if 'vegetation' in theme:
+        city['vegetation'] = copy.deepcopy(theme['vegetation'])
     all_lots = copy.deepcopy(topology['lots'])
     changes, lots = diversify_resorts(result, all_lots)
     repeats = []

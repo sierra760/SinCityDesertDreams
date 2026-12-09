@@ -212,6 +212,7 @@
     },
     "Foothills Ranch": {
       "theme": "Mountain-front suburb combining Colorado’s Front Range and the San Gabriel Valley.",
+      "vegetation": {"version": 1, "enabled": [false, true, true], "cutoffs": [0, 7]},
       "roots": [
         "San Gabriel",
         "Sierra Madre",
@@ -319,6 +320,7 @@
     },
     "La Presa": {
       "theme": "California coast below an immense dam: reservoir engineering, marine life and coastal hills.",
+      "vegetation": {"version": 1, "enabled": [true, true, false], "cutoffs": [13, 32]},
       "roots": [
         "La Mesa",
         "Lago",
@@ -875,6 +877,7 @@
     },
     "Magnolia Township": {
       "theme": "Hillside mining towns linked by ridge roads, with ore, rail and timber names.",
+      "vegetation": {"version": 1, "enabled": [false, true, true], "cutoffs": [0, 14]},
       "roots": [
         "Magnolia",
         "Silver Lode",
@@ -994,6 +997,7 @@
     },
     "Grant Pass - Soledad": {
       "theme": "Arizona–Sonora border cities; dams mark x=67, Sonora west and Arizona east.",
+      "vegetation": {"version": 1, "enabled": [false, true, false], "cutoffs": [0, 32]},
       "border_x": 67,
       "sonora": {
         "primary": [

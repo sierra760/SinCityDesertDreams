@@ -56,6 +56,35 @@ func test_every_requested_city_is_a_loadable_native_save() -> void:
 		check_eq(city.altitude.data, original.altitude.data, "altitude: " + NAMES[index])
 
 
+func test_included_city_vegetation_zones() -> void:
+	var expected := {
+		"Foothills Ranch": [VegetationZones.Zone.PINYON_JUNIPER, VegetationZones.Zone.PINE],
+		"Grant Pass - Soledad": [VegetationZones.Zone.PINYON_JUNIPER],
+		"La Presa": [VegetationZones.Zone.PALM, VegetationZones.Zone.PINYON_JUNIPER],
+		"Silver Ridge": [VegetationZones.Zone.PINYON_JUNIPER, VegetationZones.Zone.PINE],
+	}
+	for city_name: String in expected:
+		var result := SaveFormat.load(_path(city_name))
+		check(bool(result["ok"]), "native load: " + city_name)
+		if not result["ok"]: continue
+		var city: City = result["city"]
+		var settings := VegetationZones.resolve(city)
+		var zones: Array = expected[city_name]
+		check(not settings.automatic, city_name + " uses its saved vegetation zones")
+		check_eq(VegetationZones.enabled_zones(settings), zones, city_name + " enabled zones")
+		var table := VegetationZones.level_table(settings)
+		if zones.size() == 1:
+			check_eq(table.count(zones[0]), table.size(), city_name + " woodland at every elevation")
+			continue
+		var land: PackedInt32Array = VegetationZones.histogram(city)[0]
+		var total := 0
+		var lower := 0
+		for level in land.size():
+			total += land[level]
+			if table[level] == zones[0]: lower += land[level]
+		check_between(float(lower) / total, 0.48, 0.52, city_name + " splits dry ground near the median")
+
+
 func test_provenance_records_every_shipped_save() -> void:
 	var provenance: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cities/provenance.json"))
 	check_eq(String(provenance.get("format", "")), "sc2d")
