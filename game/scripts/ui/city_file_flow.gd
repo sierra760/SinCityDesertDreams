@@ -231,6 +231,58 @@ func load_selected_path(path: String) -> void:
 	_load_entry(_host.load_dialog.selected_entry(), path)
 
 
+func request_save_deletion(entry: Dictionary) -> void:
+	if not _host.load_dialog.is_open() or _host.notice_dialog.is_open(): return
+	if entry.get("included_city", false) or entry.get("cloud_owned", false): return
+	var path := String(entry.get("path", ""))
+	if not valid_recovery_destination(path) and not is_managed_recovery_path(path): return
+	var digest := FileAccess.get_sha256(path)
+	if digest.is_empty():
+		_refresh_after_save_deletion()
+		_host.notices.show("Cannot Delete Save", "This file is missing or could not be read.")
+		return
+	var body := "Permanently delete this local save of %s?\n\n%s\n\nOther copies are kept." % [String(entry.get("name", "this city")), path.get_file()]
+	if _is_open_save(path): body += "\nThe open city will stay in play as an unsaved city."
+	_host.notices.queue("Delete Saved City?", body, [["Cancel", &"cancel"], ["Delete", &"delete"]],
+		func(choice: StringName) -> void:
+			if choice == &"delete" and _host.load_dialog.is_open(): _delete_save(path, digest))
+
+
+func _delete_save(path: String, digest: String) -> void:
+	var problem := ""
+	if FileAccess.get_sha256(path) != digest:
+		problem = "The file changed or was removed. Select it again to delete the current copy."
+	elif DirAccess.remove_absolute(path) != OK:
+		problem = "The file could not be deleted. Check its permissions and try again."
+	else:
+		if _is_open_save(path):
+			_host.save_path = ""
+			forget_saved()
+		_autosave_written.erase(path)
+		if _last_autosave == path: _last_autosave = ""
+		if _recovery_path == path:
+			_recovery_path = ""
+			_recovery_city = null
+			_unsaved_recovery_city = null
+		if is_tracked_application_recovery_path(path):
+			clear_recovery_destination()
+			_host.cloud_saves.store.clear_application_recovery()
+	_refresh_after_save_deletion()
+	if not problem.is_empty(): _host.notices.show("Cannot Delete Save", problem)
+
+
+func _is_open_save(path: String) -> bool:
+	return _host.in_game and not _host.save_path.is_empty() \
+		and CloudSaveStore.path_key(_host.save_path) == CloudSaveStore.path_key(path)
+
+
+func _refresh_after_save_deletion() -> void:
+	refresh_continue_offer()
+	var dialog := _host.load_dialog
+	dialog.refresh(_load_entries(), BundledCities.entries())
+	UIFactory.contain_modal_focus(dialog, dialog.browse_button if dialog.paths.is_empty() else dialog.item_list)
+
+
 ## Open one Load City row, or the copy the title offers to continue.
 func _load_entry(entry: Dictionary, path: String) -> void:
 	if entry.get("cloud_owned", false):
