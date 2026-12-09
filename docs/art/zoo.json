@@ -5,11 +5,11 @@
   "lot": {
     "code": 218,
     "name": "mirage-menagerie-walkthrough-zoo",
-    "master_blend_sha256": "b879c2037b487d056009a39d29e9ab4720bc16371fdda72c8f90e677b84b7a30",
-    "standalone_glb_sha256": "b6d15ad4729e2493e4893cb391f3c7c88b3cb4955d564fa53edd9bcfe468c5df",
-    "runtime_glb_sha256": "6b46747f502ba2e39407c7308c569ffce95c652fd8eaea66f5fc9dad9ee2b59d",
+    "master_blend_sha256": "506544d949f36803f228d2e5c8952e4b4c27f8ab03a17216261f5ce47cd3fe1d",
+    "standalone_glb_sha256": "283e8f70f5fb8014c6c42dc5e485921482434442b1464734f434f895a2d0dd1f",
+    "runtime_glb_sha256": "c596ecbda8128da0a5ae836537c7eb415bab5fe4603e5ad42fec3a483b58ab7f",
     "textured_materials": 5,
-    "runtime_bytes": 608592
+    "runtime_bytes": 614444
   },
   "animals": [
     {

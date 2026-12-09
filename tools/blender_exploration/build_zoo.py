@@ -216,13 +216,17 @@ def plaza(a):
     g.cylinder(a,'water',(0,GRADE+1.57,0),.88,.02,16,smooth=False)
     ellipsoid(a,'copper',(0,GRADE+2.65,0),(.3,.32,.3),12,7)
     a.collider_lathe('Zoo fountain',[(0,GRADE),(2.75,GRADE),(2.75,GRADE+.62),(0,GRADE+.62)],(0,0,0),12)
-    # Four planters with a cactus each, at the plaza's corners on the path.
+    # Four low shrub planters at the plaza's corners on the path.
     for sx in (-1,1):
         for sz in (-1,1):
             x,z=sx*3.55,sz*3.55
             g.cylinder(a,'adobe',(x,GRADE+.3,z),.5,.6,10)
             g.cylinder(a,'dirt',(x,GRADE+.61,z),.44,.02,12)
-            ribbed(a,'cactus',[(0,GRADE+.6),(.13,GRADE+.62),(.15,GRADE+1.2),(.12,GRADE+1.5),(0,GRADE+1.58)],(x,0,z),8,.1,12)
+            soil = GRADE + .62
+            ellipsoid(a,'foliage',(x,soil+.19,z),(.32,.24,.29),8,5,floor=soil)
+            for offset in (-1,1):
+                ellipsoid(a,'foliage',(x+offset*.21,soil+.11,z+offset*.09),
+                          (.16,.15,.17),7,4,floor=soil)
             a.collider('Zoo planter',(x,GRADE+.3,z),(1.0,.6,1.0))
 
 def snack_stand(a):
