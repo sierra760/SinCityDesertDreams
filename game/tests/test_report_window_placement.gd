@@ -10,7 +10,7 @@ extends "res://tests/exploration/async_test_case.gd"
 
 const HostFixture := preload("res://tests/helpers/host_fixture.gd")
 const WINDOWS: Array[String] = ["budget", "population", "graphs", "industries", "ordinances", "advisors",
-	"newspaper", "city_maps", "neighbors", "tourism", "options", "help", "vegetation"]
+	"newspaper", "city_maps", "neighbors", "tourism", "options", "help", "vegetation", "privacy", "license"]
 
 var host: GameHost
 
@@ -40,6 +40,7 @@ func _usable() -> Rect2:
 
 
 func test_windows_open_centred_on_first_show() -> void:
+	var usable := _usable()
 	for window_name: String in WINDOWS:
 		var w := host.window_manager.open(window_name)
 		check(w != null, window_name)
@@ -47,17 +48,21 @@ func test_windows_open_centred_on_first_show() -> void:
 		var panel := _panel(w)
 		check(panel != null, "%s has a panel" % window_name)
 		var rect := panel.get_global_rect()
-		var full := host.display_layout.logical_rect()
-		check(full.grow(0.5).encloses(rect), "%s stays on screen: %s" % [window_name, rect])
-		# A window shorter than the usable height is centred in it; a taller one
-		# is held inside the display and so cannot be.
-		var usable := _usable() if window_name != "options" and window_name != "help" and window_name != "vegetation" else full
+		check(usable.grow(0.5).encloses(rect), "%s fits below the menu: %s" % [window_name, rect])
 		if rect.size.x < usable.size.x - 2.0:
 			check(absf(rect.get_center().x - usable.get_center().x) <= 2.0, "%s is centred horizontally: %s in %s" % [window_name, rect, usable])
 		if rect.size.y < usable.size.y - 2.0:
 			check(absf(rect.get_center().y - usable.get_center().y) <= 2.0, "%s is centred vertically: %s in %s" % [window_name, rect, usable])
 		host.window_manager.close_all()
 		await HostFixture.settle(self, 2)
+
+
+func test_terrain_sources_dialog_opened_from_help_clears_the_menu() -> void:
+	var help := host.open_window("help") as HelpWindow
+	help.sources_button.pressed.emit()
+	await HostFixture.settle(self, 8)
+	var rect := help.sources_dialog.panel.get_global_rect()
+	check(_usable().grow(-8.0).grow(0.5).encloses(rect), "terrain sources fit below the menu: %s" % rect)
 
 
 func test_budget_leaves_the_footer_uncovered_on_desktop() -> void:
