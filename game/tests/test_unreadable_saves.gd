@@ -108,7 +108,7 @@ func test_save_cut_short_stays_listed_as_damaged_and_points_to_its_autosave() ->
 	check(index >= 0 and _row(copy) >= 0, "the damaged save and the autosave are both listed")
 	if index >= 0:
 		dialog.select(index)
-		check(dialog.details_label.text.contains("An autosave of this city is listed under Autosaves"), dialog.details_label.text)
+		check(dialog.details_label.text.contains("Look for an Autosave entry with this city's name"), dialog.details_label.text)
 	dialog.close()
 	# The autosave opens and keeps the damaged save's name as its destination.
 	check(host.load_city(copy))

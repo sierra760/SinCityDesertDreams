@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## Load City: personal saves, newest first, then the autosaves under their
-## own heading, followed by included cities.
+## Load City lists personal saves and automatic copies, followed by included cities.
 class_name LoadDialog
 extends Control
 
@@ -34,8 +33,6 @@ var _saves: Array[Dictionary] = []
 const DEFAULT_MAYOR := "Mayor"
 ## How the background recovery copy is named in the list and its details.
 const RECOVERY_LABEL := "Recovery copy (saved when the app went to the background)"
-## The row that separates the autosaves from the player's own saves.
-const AUTOSAVE_HEADING := "Autosaves"
 const DAMAGED_LABEL := "Damaged save"
 const NEWER_LABEL := "Saved by a newer version of the game"
 var panel: PanelContainer
@@ -134,14 +131,7 @@ func _build() -> void:
 
 ## Fill personal save headers and optionally append included-city entries.
 func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void:
-	var rows: Array[Dictionary] = []
-	var autosaves: Array[Dictionary] = []
-	for entry: Dictionary in saves:
-		if bool(entry.get("autosave", false)) or bool(entry.get("automatic_backup", false)): autosaves.append(entry.duplicate(true))
-		else: rows.append(entry.duplicate(true))
-	if not autosaves.is_empty():
-		rows.append({"list_heading": AUTOSAVE_HEADING})
-		rows.append_array(autosaves)
+	var rows: Array[Dictionary] = saves.duplicate(true)
 	for entry: Dictionary in included:
 		var header := entry.duplicate(true)
 		header["included_city"] = true
@@ -158,13 +148,6 @@ func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void
 	details_label.hide()
 	paths = PackedStringArray()
 	for h: Dictionary in _saves:
-		if h.has("list_heading"):
-			# A divider, not a city: it cannot be selected or loaded.
-			item_list.add_item("— %s —" % String(h["list_heading"]), null, false)
-			item_list.set_item_disabled(item_list.item_count - 1, true)
-			item_list.set_item_tooltip(item_list.item_count - 1, "Copies the game keeps while you play. Loading one never replaces your own save until you choose Save.")
-			paths.append("")
-			continue
 		if bool(h.get("damaged", false)):
 			item_list.add_item("%s · %s" % [String(h.get("name", "?")), NEWER_LABEL if bool(h.get("newer", false)) else DAMAGED_LABEL])
 			item_list.set_item_tooltip(item_list.item_count - 1, String(h.get("path", "")).get_file())
@@ -201,9 +184,9 @@ func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void
 	delete_button.disabled = true
 	manual_button.hide()
 	if not _saves.is_empty():
-		var next := 1 if _saves[0].has("list_heading") else 0
+		var next := 0
 		for i in _saves.size():
-			if not _saves[i].has("list_heading") and _entry_identity(_saves[i]) == identity: next = i
+			if _entry_identity(_saves[i]) == identity: next = i
 		if browsing:
 			item_list.select(next)
 			_show_details(next)
@@ -236,7 +219,7 @@ func is_open() -> bool:
 
 
 func select(index: int) -> void:
-	if index >= 0 and index < item_list.item_count and not _saves[index].has("list_heading"):
+	if index >= 0 and index < item_list.item_count:
 		item_list.select(index)
 		_show_details(index)
 		# Keep programmatically selected saves reachable in a long list.
@@ -288,7 +271,6 @@ static func saved_text(header: Dictionary) -> String:
 func _show_details(index: int) -> void:
 	if index < 0 or index >= _saves.size(): return
 	var header := _saves[index]
-	if header.has("list_heading"): return
 	var included := bool(header.get("included_city", false))
 	var cloud := bool(header.get("cloud_owned", false))
 	delete_button.disabled = _waiting or included or cloud or String(header.get("path", "")).is_empty()
@@ -350,7 +332,7 @@ func _show_damaged(header: Dictionary) -> void:
 		details_label.text = "%s. Update the game to open this city.\nFile: %s" % [NEWER_LABEL, filename]
 	else:
 		details_label.text = "This saved city can't be read. The file may have been cut short by a crash or a full disk.\n%s\nFile: %s" % [
-			"An autosave of this city is listed under %s." % AUTOSAVE_HEADING if bool(header.get("autosave_hint", false)) else "No autosave of this city was found.", filename]
+			"Look for an Autosave entry with this city's name." if bool(header.get("autosave_hint", false)) else "No autosave of this city was found.", filename]
 	details_label.show()
 
 
