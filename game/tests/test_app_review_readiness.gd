@@ -107,7 +107,20 @@ func test_public_search_does_not_escape_ios_guard() -> void:
 func test_policy_fits_rotations_and_failed_browser_open() -> void:
 	var previous: Variant = ProjectSettings.get_setting(PrivacyWindow.URL_SETTING,null)
 	ProjectSettings.set_setting(PrivacyWindow.URL_SETTING,"https://privacy.example.org/policy")
-	var policy := host.window_manager.open("privacy") as PrivacyWindow
+	root.size = Vector2i(1838, 1149)
+	host.display_layout.refresh_with_metrics(Vector2i(3676, 2298), 2.0)
+	await Fixture.settle(self, 8)
+	host._on_menu_action(&"privacy", null)
+	var policy := host.window_manager.front() as PrivacyWindow
+	await Fixture.settle(self, 8)
+	var menu_bottom := host.menu_bar.get_global_rect().end.y
+	check_ge(policy.panel.get_global_rect().position.y, menu_bottom + 8.0, "Privacy clears the menu rule on a Retina display")
+	var license := host.open_window("license") as LicenseWindow
+	await Fixture.settle(self, 8)
+	license.close()
+	policy.panel.position.y = 0.0
+	await Fixture.settle(self, 8)
+	check_ge(policy.panel.get_global_rect().position.y, menu_bottom + 8.0, "moving Privacy up still clears the menu after another window opens")
 	var visited: Array[String] = []
 	policy.url_opener=func(url: String) -> int:
 		visited.append(url)
@@ -121,8 +134,11 @@ func test_policy_fits_rotations_and_failed_browser_open() -> void:
 		await Fixture.settle(self,8)
 		var bounds := host.display_layout.logical_rect()
 		check(bounds.grow(.1).encloses(policy.panel.get_global_rect()),"policy fits usable display")
+		check_ge(policy.panel.get_global_rect().position.y, host.menu_bar.get_global_rect().end.y + 8.0, "Privacy clears the menu after resizing to %s" % dimensions)
 		check(bounds.grow(.1).encloses(policy.done_button.get_global_rect()),"Done stays reachable")
 		check(policy.done_button.size.y>=44,"Done retains touch target")
+		var scroll_bar := policy.policy_scroll.get_v_scroll_bar()
+		check_gt(scroll_bar.max_value, scroll_bar.page, "long policy remains scrollable")
 	policy.policy_scroll.scroll_vertical=200
 	policy.close()
 	policy.open()

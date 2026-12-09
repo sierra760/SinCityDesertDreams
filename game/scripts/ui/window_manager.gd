@@ -34,8 +34,7 @@ var windows: Dictionary = {}
 ## Open windows, front-most last.
 var open_windows: Array[Control] = []
 var _host: GameHost
-var _report_bounds_bound := false
-var _focus_bound := false
+var _bounds_pending := false
 
 
 func _init(host: GameHost) -> void:
@@ -73,7 +72,7 @@ func open(window_name: String) -> Control:
 	if w.get_parent() != layer: w.reparent(layer)
 	_place(w)
 	layer.move_child(w, layer.get_child_count() - 1)
-	_schedule_report_bounds(w)
+	_fit_window_bounds(w)
 	UIFactory.contain_window_focus(w)
 	return w
 
@@ -87,14 +86,15 @@ func window(window_name: String) -> Control:
 		return null
 	var w: Control = SCRIPTS[window_name].new()
 	w.set_meta("nonmodal_window", true)
-	w.set_meta("city_report", GameMenuBar.WINDOW_NAMES.has(window_name))
 	w.visible = false
 	_host.ui_layer.add_child(w)
-	if not _focus_bound:
-		_focus_bound = true
+	if windows.is_empty():
 		var viewport := _host.get_viewport()
 		viewport.gui_focus_changed.connect(_on_gui_focus_changed)
 		_host.tree_exiting.connect(func() -> void: viewport.gui_focus_changed.disconnect(_on_gui_focus_changed))
+		_host.display_layout.metrics_changed.connect(func(_metrics: Dictionary) -> void: _schedule_window_bounds())
+		_host.menu_bar.item_rect_changed.connect(_schedule_window_bounds)
+		_host.menu_bar.visibility_changed.connect(_schedule_window_bounds)
 	_place(w)
 	w.connect("closed", _on_window_closed.bind(w))
 	if w.has_signal("report_requested"):
@@ -115,12 +115,9 @@ func window(window_name: String) -> Control:
 		(w as HelpWindow).sources_dialog.visibility_changed.connect(_host.sync_help_sources_hold)
 	_host.shell.register_chrome(w)
 	_host.shell.apply_popups(w)
-	if not _report_bounds_bound and bool(w.get_meta("city_report", false)):
-		_report_bounds_bound = true
-		_host.display_layout.metrics_changed.connect(func(_metrics: Dictionary) -> void: _schedule_all_report_bounds())
-		_host.menu_bar.item_rect_changed.connect(_schedule_all_report_bounds)
-		_host.menu_bar.visibility_changed.connect(_schedule_all_report_bounds)
 	windows[window_name] = w
+	# Registering chrome reapplies the display bounds to existing panels.
+	_schedule_window_bounds()
 	return w
 
 
@@ -139,22 +136,27 @@ func _open_report(window_name: String, page: String) -> void:
 	if target is OrdinancesWindow and not page.is_empty(): target.call("select_group", page)
 
 
-func _schedule_report_bounds(w: Control) -> void:
-	if is_instance_valid(w) and bool(w.get_meta("city_report", false)):
-		_fit_report_bounds.call_deferred(w)
+func _schedule_window_bounds() -> void:
+	if _bounds_pending: return
+	_bounds_pending = true
+	_fit_all_window_bounds.call_deferred()
 
-func _schedule_all_report_bounds() -> void:
-	for w: Control in windows.values(): _schedule_report_bounds(w)
+func _fit_all_window_bounds() -> void:
+	_bounds_pending = false
+	for w: Control in windows.values():
+		if is_instance_valid(w): _fit_window_bounds(w)
 
-func _fit_report_bounds(w: Control) -> void:
-	if not is_instance_valid(w): return
-	var panel := w.get("_root") as Control
+## The menu rule draws over windows on the city UI layer. Keep those panels,
+## including dialogs nested in Help, in the usable area below the menu.
+func _fit_window_bounds(w: Control) -> void:
 	var bounds := _host.display_layout.logical_rect()
-	if _host.menu_bar.visible:
+	if w.get_parent() == _host.ui_layer and _host.menu_bar.is_visible_in_tree():
 		var top := maxf(bounds.position.y, _host.menu_bar.get_global_rect().end.y)
 		bounds = Rect2(Vector2(bounds.position.x, top), Vector2(bounds.size.x, maxf(0.0, bounds.end.y - top)))
-	panel.set_meta("display_usable_rect", bounds)
-	panel.call("_schedule_fit")
+	for panel: PanelContainer in w.find_children("*", "PanelContainer", true, false):
+		if panel is UIFactory.ResponsivePanel:
+			panel.set_meta("display_usable_rect", bounds)
+			panel._schedule_fit()
 
 
 ## Give a window the whole layer when it asked for full-rect anchors (its
