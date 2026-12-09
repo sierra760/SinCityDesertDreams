@@ -253,7 +253,7 @@ func _build() -> void:
 	for g in GROUP_ORDER:
 		if not tools_by_group.has(g):
 			continue
-		var header := UIFactory.make_section_header(String(GROUP_NAMES.get(g, "Tools")))
+		var header := UIFactory.make_label(String(GROUP_NAMES.get(g, "Tools")), UITheme.FONT_HEADER, UITheme.HEADER)
 		header.name = "Header%d" % g
 		column.add_child(header)
 		_headers[g] = header

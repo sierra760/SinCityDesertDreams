@@ -89,12 +89,14 @@ func test_nuclear_free_zone_locks_the_nuclear_plant() -> void:
 	check(not toolbar.is_locked(Tools.Kind.NUCLEAR_PLANT), "repealing unlocks it")
 
 
-func test_groups_appear_in_order() -> void:
+func test_group_headings_use_the_sidebar_font_and_appear_in_order() -> void:
 	var column: VBoxContainer = toolbar.get_node("Shell/Scroll/Column")
 	var headers: Array[String] = []
 	for child in column.get_children():
 		if child is Label:
-			headers.append((child as Label).text)
+			var heading := child as Label
+			headers.append(heading.text)
+			check_eq(heading.get_theme_font("font"), UITheme.BODY_FONT, heading.text)
 	check_eq(headers.size(), Toolbar.GROUP_ORDER.size())
 	check_eq(headers[0], "Inspect")
 	check_eq(headers.back(), "Emergency")
