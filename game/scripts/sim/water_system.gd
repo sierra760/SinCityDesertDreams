@@ -164,6 +164,9 @@ func is_shortage() -> bool:
 ## ran but reached none of them, &"" otherwise. Networks short of supply are
 ## is_shortage(), not this.
 func unserved_cause() -> StringName:
+	# An older save can still report demand for a now-exempt building.
+	if _consumers.is_empty() and _visitors.units == 0:
+		return &""
 	if _consumed > 0 or int(_summary.get("demand", 0)) <= 0:
 		return &""
 	return &"no_source" if int(_summary.get("capacity", 0)) <= 0 else &"unconnected"

@@ -373,8 +373,12 @@ static func describe(city: City, sim: Simulation, at: Vector2i, underground_laye
 	if city.signs.has(at):
 		out["Sign"] = String(city.signs[at])
 	out["#Services"] = ""
-	out["Power"] = "Yes" if city.is_powered(at.x, at.y) else ("No — carries power" if city.conducts_power(at.x, at.y) else "No")
-	out["Water"] = "Yes" if city.is_watered(at.x, at.y) else ("No — carries water" if city.conducts_water(at.x, at.y) else "No")
+	if id == Buildings.MONUMENT:
+		out["Power"] = "Not required"
+		out["Water"] = "Not required"
+	else:
+		out["Power"] = "Yes" if city.is_powered(at.x, at.y) else ("No — carries power" if city.conducts_power(at.x, at.y) else "No")
+		out["Water"] = "Yes" if city.is_watered(at.x, at.y) else ("No — carries water" if city.conducts_water(at.x, at.y) else "No")
 	out["#Neighborhood"] = ""
 	out["Land Value"] = level_text(city.land_value_at(at.x, at.y))
 	out["Pollution"] = level_text(city.pollution_at(at.x, at.y))

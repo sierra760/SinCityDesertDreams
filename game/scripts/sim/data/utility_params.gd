@@ -182,8 +182,7 @@ static func subway_code(mask: int) -> int:
 
 # ── Building classification ──────────────────────────────────────────────
 
-## A lot that carries and consumes utilities: anything built on a lot, including
-## sites under construction and abandoned buildings.
+## A built lot, including sites under construction and abandoned buildings.
 static func is_lot(id: int) -> bool:
 	return Buildings.is_developed(id) or Buildings.is_construction(id) or Buildings.is_abandoned(id)
 
@@ -218,7 +217,7 @@ static func water_load(id: int) -> int:
 static func _compute_water_load(id: int) -> int:
 	if Buildings.is_agricultural(id):
 		return AgricultureParams.water_load(id)
-	return LOAD_PER_TILE if is_lot(id) and not is_water_facility(id) else 0
+	return LOAD_PER_TILE if is_lot(id) and id != Buildings.MONUMENT and not is_water_facility(id) else 0
 
 
 static func power_load(id: int) -> int:
@@ -229,7 +228,7 @@ static func power_load(id: int) -> int:
 static func _compute_power_load(id: int) -> int:
 	if Buildings.is_agricultural(id):
 		return AgricultureParams.power_load(id)
-	return LOAD_PER_TILE if is_lot(id) and not Buildings.is_power_plant(id) else 0
+	return LOAD_PER_TILE if is_lot(id) and id != Buildings.MONUMENT and not Buildings.is_power_plant(id) else 0
 
 
 ## Pure allocation in flood order, shared by distribution and lot preflight.
