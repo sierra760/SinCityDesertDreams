@@ -7,29 +7,29 @@ fly, sail or ride the train through the city you built.
 
 Sin City: Desert Dreams is an open-source city builder that plays like SimCity 2000.
 Every model, icon, illustration, line of writing and line of code is its own.
-It is written in GDScript for Godot 4.8; the 0.9.0 builds use Godot 4.8 RC 2.
+It is written in GDScript for Godot 4.8.
 
 ## Build and Explore, Day and Night
 
-Build and Explore show the same city, by day or under a full desert moon.
+Juniper Basin is shown below by day and under a full desert moon.
 **View → Night Mode** (`N`) fades the city to night: lit windows, neon signs,
 casino searchlights, street lamps and headlights. Drive-in theaters fill with
 parked cars and show The Great Train Robbery (1903); in Explore you can steal
 any of those cars.
 
-**Build:** the aerial view with the city tools.
+**Build** gives you an aerial view with the city tools.
 
-![The Build view of a desert city, wiping between day and night: lit windows, neon casino towers and searchlights appear after dark.](images/day-night-build.webp)
+![Aerial Build view of Juniper Basin wiping between day and night. Casino towers light up with neon and rooftop searchlights after dark.](images/day-night-build.webp)
 
-**Explore:** flying the helicopter over the same downtown.
+**Explore** lets you fly a helicopter over the same downtown.
 
-![Explore mode from a helicopter, split diagonally: daylight on the left, the same street at night with neon and searchlights on the right.](images/day-night-explore.jpg)
+![Helicopter view along Juniper Basin's casino strip with a diagonal day-to-night wipe. Neon lights up the rocket-shaped casino tower and searchlights sweep the sky.](images/day-night-explore.webp)
 
 ## Download
 
 Builds for **macOS** and **Windows** are on the
 [Releases page](https://github.com/sierra760/SinCityDesertDreams/releases).
-The current version is 0.9.0. It is an early release; expect rough edges.
+The project version is 1.0.0.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ The current version is 0.9.0. It is an early release; expect rough edges.
 
 The game works offline. It has no game accounts, telemetry, ads or in-app
 purchases. Saves and settings stay on your device. Optional **iCloud saves**
-for Apple builds are in the source but are switched off in the 0.9.0 builds; see
+are disabled by default in Apple builds. See
 [cloud saves](docs/design/cloud-saves.md).
 
 The optional real-world terrain chooser contacts its configured street-map
@@ -264,8 +264,7 @@ cities are licensed under **Creative Commons Attribution-NonCommercial-ShareAlik
 the same license. See [LICENSE-ASSETS](LICENSE-ASSETS).
 Bristlecone Artists LLC, the copyright holder, distributes the store builds
 under its own rights; the non-commercial terms are the license others receive.
-The source for each released version is at its tag in this repository, for
-example `v0.9.0`.
+The source for each release is available under its version tag in this repository.
 The bundled BioRhyme, BioRhyme Expanded, Barlow Semi Condensed, Atomic Age and
 Overpass fonts are under the SIL Open Font License. Fontdiner Swanky is under
 the Apache License 2.0. The main menu's **License** button shows the
