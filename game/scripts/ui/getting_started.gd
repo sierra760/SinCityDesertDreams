@@ -23,7 +23,7 @@ const STEP_TEXT: Array[String] = [
 	"Build a power plant (Power).",
 	"Build a water pump (Utilities).",
 	"Join them with a power line. Pipes, laid in the Underground view, carry the pump's water.",
-	"Lay a road (Transport).",
+	"Lay a road (Transportation).",
 	"Zone land within three tiles of the road (Zones).",
 	"",
 ]
