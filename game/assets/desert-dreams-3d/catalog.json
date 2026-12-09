@@ -57,9 +57,9 @@
         1,
         1
       ],
-      "triangles": 2544,
+      "triangles": 2304,
       "source_kind": "authored_blender",
-      "glb_sha256": "997f616a7af29119f6c62821701d7b8d42607ce9cea891f0f15a37eada66f37b",
+      "glb_sha256": "7a3c5ab8fe6ef0678c75f3b632e5d829af16308b6abd7e47526a467a075f2d49",
       "meters_per_tile": 16
     },
     {
@@ -417,9 +417,9 @@
         1,
         1
       ],
-      "triangles": 1466,
+      "triangles": 1406,
       "source_kind": "authored_blender",
-      "glb_sha256": "c6d7f3ae22c3a75c49041e2eeceb99943f106b36ad010cde45657d7035fd6186",
+      "glb_sha256": "6e46d4561594151056aa2ab26dad9221b1df8d52c883149b5d9e4164895ba8f9",
       "meters_per_tile": 16
     },
     {
@@ -637,9 +637,9 @@
         2,
         2
       ],
-      "triangles": 6310,
+      "triangles": 6010,
       "source_kind": "authored_blender",
-      "glb_sha256": "3b2e0ab24e8f505709d2ba0b89d8016099db012b14bd0d19a0f51223858e778f",
+      "glb_sha256": "c0fe68269826b48c126fcae2aaf33fe2b741dbf6288e118122a5182565d21faf",
       "meters_per_tile": 16
     },
     {
@@ -2137,9 +2137,9 @@
         4,
         4
       ],
-      "triangles": 16651,
+      "triangles": 16955,
       "source_kind": "authored_blender",
-      "glb_sha256": "6b46747f502ba2e39407c7308c569ffce95c652fd8eaea66f5fc9dad9ee2b59d",
+      "glb_sha256": "c596ecbda8128da0a5ae836537c7eb415bab5fe4603e5ad42fec3a483b58ab7f",
       "meters_per_tile": 16
     },
     {

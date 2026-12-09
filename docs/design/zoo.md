@@ -12,17 +12,18 @@ a civic recreation venue for growth limits, tourism and amenity.
   street touches it and otherwise turns to the side with the most street.
 - A terrazzo promenade runs from the gate to a snack stand at the back and
   across to benches at each side wall. A two-tier fountain stands at the
-  crossing, with four cactus planters around it.
+  crossing, with four low shrub planters around it.
 - Four railed pens fill the corners. Each has its own ground and furnishings:
-  sandstone boulders, saguaros and a shade sail; a pond with reeds, a rocky
-  hill and a feeding trough; a meadow with a burrow mound, log and lookout
-  pole; a packed-dirt racetrack with a log tunnel and a finish flag.
+  sandstone boulders, saguaros and a shade sail in the Saguaroo enclosure;
+  a pond with reeds, a rocky hill and a feeding trough; a meadow with a burrow
+  mound, log and lookout pole; a packed-dirt racetrack with a log tunnel and a
+  finish flag.
 - Each pen has a lettered plaque above its rail on the north–south promenade.
 - Lot trees are ordinary planting rows, so they follow the city's vegetation
   zones like every other lot.
 
 The model is original procedural Blender geometry from
-`tools/blender_exploration/build_zoo.py` (about 16,700 visible triangles). Its
+`tools/blender_exploration/build_zoo.py` (about 17,000 visible triangles). Its
 textured surfaces reuse the shared desert sand, stucco, limestone and terrazzo
 images already in the catalog. Collision shells cover the ground slab, walls,
 gate, rails, fountain, planters, benches and snack stand. The rails stand

@@ -118,6 +118,8 @@ those triangles and appends a planting row for it (trunk base, trunk height,
 crown radius). All other geometry, materials and collision keep their bytes;
 shrubs, shade trees and roof planters stay in the model. New models should
 leave palms out and list their spots in `landscaping.json` instead.
+Use ordinary shrubs for low landscaping. The zoo's Saguaroo enclosure is the
+only lot planting that uses saguaros.
 
     python3 tools/split_model_palms.py status
     python3 tools/split_model_palms.py apply all | CODE ...
