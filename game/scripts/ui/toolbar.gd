@@ -35,16 +35,16 @@ const ICON_ONLY_BUTTON_SIZE := 44
 
 ## Section order and titles.
 const GROUP_ORDER: Array[int] = [
-	Tools.Group.INSPECT, Tools.Group.DEMOLISH, Tools.Group.TRANSPORT, Tools.Group.TRANSIT,
+	Tools.Group.INSPECT, Tools.Group.DEMOLISH, Tools.Group.TRANSPORTATION,
 	Tools.Group.UTILITY, Tools.Group.ZONE, Tools.Group.NATURE, Tools.Group.CIVIC,
 	Tools.Group.PLANT, Tools.Group.ARCOLOGY, Tools.Group.REWARD, Tools.Group.TERRAIN,
 	Tools.Group.EMERGENCY,
 ]
 const GROUP_NAMES := {
 	Tools.Group.INSPECT: "Inspect", Tools.Group.DEMOLISH: "Demolish",
-	Tools.Group.TRANSPORT: "Transport", Tools.Group.UTILITY: "Utilities",
+	Tools.Group.TRANSPORTATION: "Transportation", Tools.Group.UTILITY: "Utilities",
 	Tools.Group.ZONE: "Zones", Tools.Group.NATURE: "Parks",
-	Tools.Group.CIVIC: "Civic", Tools.Group.TRANSIT: "Transit",
+	Tools.Group.CIVIC: "Civic",
 	Tools.Group.PLANT: "Power", Tools.Group.ARCOLOGY: "Gaming Resorts",
 	Tools.Group.REWARD: "Rewards", Tools.Group.EMERGENCY: "Emergency",
 	Tools.Group.TERRAIN: "Terrain",

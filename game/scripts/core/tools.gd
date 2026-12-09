@@ -37,8 +37,8 @@ enum Kind {
 ## tools act on the whole map as soon as their button is pressed.
 enum Mode { POINT, LINE, RECT, BLOCK_LINE, GLOBAL }
 
-## Toolbar grouping, for the UI.
-enum Group { INSPECT, DEMOLISH, TRANSPORT, UTILITY, ZONE, NATURE, CIVIC, TRANSIT, PLANT, ARCOLOGY, REWARD, EMERGENCY, TERRAIN }
+## Toolbar grouping, for the UI. The former Transit group used ID 7.
+enum Group { INSPECT, DEMOLISH, TRANSPORTATION, UTILITY, ZONE, NATURE, CIVIC, PLANT = 8, ARCOLOGY, REWARD, EMERGENCY, TERRAIN }
 
 const NO_BUILDING := -1
 
@@ -53,13 +53,13 @@ const _TABLE := {
 	Kind.BULLDOZE: ["Bulldoze", 1, NO_BUILDING, -1, Vector2i.ONE, &"bulldoze", Mode.RECT, Group.DEMOLISH],
 	Kind.DEZONE: ["Remove zone", 1, NO_BUILDING, Zones.NONE, Vector2i.ONE, &"dezone", Mode.RECT, Group.DEMOLISH],
 	Kind.SIGN: ["Sign", 0, NO_BUILDING, -1, Vector2i.ONE, &"sign", Mode.POINT, Group.INSPECT],
-	Kind.ROAD: ["Road", 10, NO_BUILDING, -1, Vector2i.ONE, &"road", Mode.LINE, Group.TRANSPORT],
-	Kind.HIGHWAY: ["Highway", 100, NO_BUILDING, -1, Vector2i(2, 2), &"highway", Mode.BLOCK_LINE, Group.TRANSPORT],
-	Kind.ONRAMP: ["Highway Ramp", 25, NO_BUILDING, -1, Vector2i.ONE, &"onramp", Mode.POINT, Group.TRANSPORT],
-	Kind.TUNNEL: ["Tunnel", 150, NO_BUILDING, -1, Vector2i.ONE, &"tunnel", Mode.POINT, Group.TRANSPORT],
-	Kind.RAIL: ["Rail", 25, NO_BUILDING, -1, Vector2i.ONE, &"rail", Mode.LINE, Group.TRANSPORT],
-	Kind.SUBWAY: ["Subway", 100, NO_BUILDING, -1, Vector2i.ONE, &"subway", Mode.LINE, Group.TRANSPORT],
-	Kind.SUBWAY_PORTAL: ["Subway Portal", 500, NO_BUILDING, -1, Vector2i.ONE, &"subway_portal", Mode.POINT, Group.TRANSPORT],
+	Kind.ROAD: ["Road", 10, NO_BUILDING, -1, Vector2i.ONE, &"road", Mode.LINE, Group.TRANSPORTATION],
+	Kind.HIGHWAY: ["Highway", 100, NO_BUILDING, -1, Vector2i(2, 2), &"highway", Mode.BLOCK_LINE, Group.TRANSPORTATION],
+	Kind.ONRAMP: ["Highway Ramp", 25, NO_BUILDING, -1, Vector2i.ONE, &"onramp", Mode.POINT, Group.TRANSPORTATION],
+	Kind.TUNNEL: ["Tunnel", 150, NO_BUILDING, -1, Vector2i.ONE, &"tunnel", Mode.POINT, Group.TRANSPORTATION],
+	Kind.RAIL: ["Rail", 25, NO_BUILDING, -1, Vector2i.ONE, &"rail", Mode.LINE, Group.TRANSPORTATION],
+	Kind.SUBWAY: ["Subway", 100, NO_BUILDING, -1, Vector2i.ONE, &"subway", Mode.LINE, Group.TRANSPORTATION],
+	Kind.SUBWAY_PORTAL: ["Subway Portal", 500, NO_BUILDING, -1, Vector2i.ONE, &"subway_portal", Mode.POINT, Group.TRANSPORTATION],
 	Kind.POWER_LINE: ["Power Line", 2, NO_BUILDING, -1, Vector2i.ONE, &"power_line", Mode.LINE, Group.UTILITY],
 	Kind.WATER_PIPE: ["Water Pipe", 3, NO_BUILDING, -1, Vector2i.ONE, &"water_pipe", Mode.LINE, Group.UTILITY],
 	Kind.ZONE_RES_LOW: ["Light Residential", 5, NO_BUILDING, Zones.RES_LOW, Vector2i.ONE, &"zone_res_low", Mode.RECT, Group.ZONE],
@@ -70,8 +70,8 @@ const _TABLE := {
 	Kind.ZONE_IND_HIGH: ["Dense Industrial", 10, NO_BUILDING, Zones.IND_HIGH, Vector2i.ONE, &"zone_ind_high", Mode.RECT, Group.ZONE],
 	Kind.ZONE_AGR_LOW: ["Low-density Agriculture", 2, NO_BUILDING, Zones.AGR_LOW, Vector2i.ONE, &"zone_agr_low", Mode.RECT, Group.ZONE],
 	Kind.ZONE_AGR_HIGH: ["High-density Agriculture", 5, NO_BUILDING, Zones.AGR_HIGH, Vector2i.ONE, &"zone_agr_high", Mode.RECT, Group.ZONE],
-	Kind.AIRPORT: ["Airport", 250, NO_BUILDING, Zones.AIRPORT, Vector2i.ONE, &"airport", Mode.RECT, Group.TRANSIT],
-	Kind.SEAPORT: ["Seaport", 150, NO_BUILDING, Zones.SEAPORT, Vector2i.ONE, &"seaport", Mode.RECT, Group.TRANSIT],
+	Kind.AIRPORT: ["Airport", 250, NO_BUILDING, Zones.AIRPORT, Vector2i.ONE, &"airport", Mode.RECT, Group.TRANSPORTATION],
+	Kind.SEAPORT: ["Seaport", 150, NO_BUILDING, Zones.SEAPORT, Vector2i.ONE, &"seaport", Mode.RECT, Group.TRANSPORTATION],
 	Kind.SMALL_PARK: ["Pocket Park", 10, Buildings.SMALL_PARK, -1, Vector2i.ONE, &"small_park", Mode.POINT, Group.NATURE],
 	Kind.LARGE_PARK: ["City Park", 150, Buildings.LARGE_PARK, -1, Vector2i(3, 3), &"large_park", Mode.POINT, Group.NATURE],
 	Kind.WATER_PUMP: ["Water Pump", 100, Buildings.WATER_PUMP, -1, Vector2i.ONE, &"water_pump", Mode.POINT, Group.UTILITY],
@@ -89,9 +89,9 @@ const _TABLE := {
 	Kind.MARINA: ["Marina", 1000, Buildings.MARINA, -1, Vector2i(3, 3), &"marina", Mode.POINT, Group.CIVIC],
 	Kind.ZOO: ["Zoo", 3000, Buildings.ZOO, -1, Vector2i(4, 4), &"zoo", Mode.POINT, Group.CIVIC],
 	Kind.PRISON: ["Prison", 3000, Buildings.PRISON, -1, Vector2i(4, 4), &"prison", Mode.POINT, Group.CIVIC],
-	Kind.BUS_DEPOT: ["Bus Depot", 250, Buildings.BUS_DEPOT, -1, Vector2i(2, 2), &"bus_depot", Mode.POINT, Group.TRANSIT],
-	Kind.RAIL_STATION: ["Rail Station", 500, Buildings.RAIL_STATION, -1, Vector2i(2, 2), &"rail_station", Mode.POINT, Group.TRANSIT],
-	Kind.SUBWAY_STATION: ["Subway Station", 250, Buildings.SUBWAY_STATION, -1, Vector2i.ONE, &"subway_station", Mode.POINT, Group.TRANSIT],
+	Kind.BUS_DEPOT: ["Bus Depot", 250, Buildings.BUS_DEPOT, -1, Vector2i(2, 2), &"bus_depot", Mode.POINT, Group.TRANSPORTATION],
+	Kind.RAIL_STATION: ["Rail Station", 500, Buildings.RAIL_STATION, -1, Vector2i(2, 2), &"rail_station", Mode.POINT, Group.TRANSPORTATION],
+	Kind.SUBWAY_STATION: ["Subway Station", 250, Buildings.SUBWAY_STATION, -1, Vector2i.ONE, &"subway_station", Mode.POINT, Group.TRANSPORTATION],
 	Kind.COAL_PLANT: ["Coal Power Plant", 4000, Buildings.COAL_PLANT, -1, Vector2i(4, 4), &"coal_plant", Mode.POINT, Group.PLANT],
 	Kind.HYDRO_PLANT: ["Hydroelectric Dam", 400, Buildings.HYDRO_PLANT_A, -1, Vector2i.ONE, &"hydro_plant", Mode.POINT, Group.PLANT],
 	Kind.WIND_PLANT: ["Wind Turbine", 100, Buildings.WIND_PLANT, -1, Vector2i.ONE, &"wind_plant", Mode.POINT, Group.PLANT],

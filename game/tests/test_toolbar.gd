@@ -100,3 +100,21 @@ func test_groups_appear_in_order() -> void:
 	check_eq(headers.back(), "Emergency")
 	check_eq(toolbar.section_picker.get_item_id(1), Tools.Group.EMERGENCY,
 		"Emergency is the first shortcut in Find tools")
+
+
+func test_transportation_combines_networks_ports_and_stations() -> void:
+	var tools := [Tools.Kind.ROAD, Tools.Kind.HIGHWAY, Tools.Kind.ONRAMP, Tools.Kind.TUNNEL,
+		Tools.Kind.RAIL, Tools.Kind.SUBWAY, Tools.Kind.SUBWAY_PORTAL, Tools.Kind.AIRPORT,
+		Tools.Kind.SEAPORT, Tools.Kind.BUS_DEPOT, Tools.Kind.RAIL_STATION, Tools.Kind.SUBWAY_STATION]
+	var grid := toolbar.button_for(Tools.Kind.ROAD).get_parent()
+	var heading := grid.get_parent().get_child(grid.get_index() - 1) as Label
+	check_eq(heading.text, "Transportation")
+	check_eq(grid.get_child_count(), tools.size())
+	for tool in tools:
+		check_eq(toolbar.button_for(tool).get_parent(), grid, "%s is under Transportation" % Tools.display_name(tool))
+
+	var shortcuts: Array[String] = []
+	for index in toolbar.section_picker.item_count:
+		shortcuts.append(toolbar.section_picker.get_item_text(index))
+	check_eq(shortcuts.count("Transportation"), 1)
+	check(not shortcuts.has("Transport") and not shortcuts.has("Transit"))
