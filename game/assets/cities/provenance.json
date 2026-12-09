@@ -153,8 +153,8 @@
     {
       "name": "Foothills Ranch",
       "file": "Foothills Ranch.sc2d",
-      "bytes": 145414,
-      "sha256": "bdb9a3c96d621bc039096f7b0630482ff1f8fae8e64e58718ab55b5eafc460f9",
+      "bytes": 145485,
+      "sha256": "5972305fa1f9dec74d38b4c09f9123908d872218f71350ee979c57e44da54578",
       "source": {
         "file": "Foothills Ranch.sc2",
         "bytes": 103043,
@@ -202,8 +202,8 @@
     {
       "name": "Grant Pass - Soledad",
       "file": "Grant Pass - Soledad.sc2d",
-      "bytes": 197698,
-      "sha256": "c3c648e7e998f84879a78c4df62f0d2f6a33256bd22030c4abbbb5fca29d1c59",
+      "bytes": 197771,
+      "sha256": "75f69b25f1acf1a8389fb609880f694bb4c02fcc0318d1196c320f844a65f8bd",
       "source": {
         "file": "Grant Pass - Soledad.sc2",
         "bytes": 102453,
@@ -356,8 +356,8 @@
     {
       "name": "La Presa",
       "file": "La Presa.sc2d",
-      "bytes": 173064,
-      "sha256": "313bd8abfe6431950b82a15335ba6f52b1d42334e26607629e4cdd10ac40e79c",
+      "bytes": 173137,
+      "sha256": "f325bdb47deec8ff172a6731e3b58c8d8fdb9aca0fa0e3c36a8d04a62183ec48",
       "source": {
         "file": "La Presa.sc2",
         "bytes": 105873,
@@ -497,8 +497,8 @@
       },
       "name": "Silver Ridge",
       "file": "Silver Ridge.sc2d",
-      "bytes": 89675,
-      "sha256": "25759112ddbe96b7b6cc5d975796c5c1a58f57d41b7bec9a5f5652b33c3a1eed",
+      "bytes": 89747,
+      "sha256": "7e15b4925170cf962eba3e296c2082b766d7d91a74ed8496b827d89f9c8170f0",
       "curation": {
         "date": "2026-11-08",
         "original_name": "Magnolia Township",
