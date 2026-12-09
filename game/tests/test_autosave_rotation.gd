@@ -245,11 +245,9 @@ func test_opening_a_newer_autosave_keeps_the_named_save_until_the_player_saves()
 	if index < 0 or saved_index < 0:
 		dialog.close()
 		return
-	var heading := -1
+	check(index < saved_index, "the newer autosave appears before the named save")
 	for row in dialog.item_list.item_count:
-		if dialog.item_list.get_item_text(row).contains(LoadDialog.AUTOSAVE_HEADING) and dialog.paths[row].is_empty(): heading = row
-	check(heading > saved_index and heading < index, "autosaves are grouped under their own heading, after the player's saves")
-	check(heading >= 0 and dialog.item_list.is_item_disabled(heading) and not dialog.item_list.is_item_selectable(heading), "the heading is not a city")
+		check(not dialog.paths[row].is_empty() and dialog.item_list.is_item_selectable(row), "every row points to a city file")
 	check(dialog.item_list.get_item_text(index).contains("Autosave"), "the row says it is an autosave")
 	dialog.select(index)
 	check(dialog.details_label.text.contains("does not replace your save"), "the details say what loading it does")
