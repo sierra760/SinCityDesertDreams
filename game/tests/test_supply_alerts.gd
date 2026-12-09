@@ -43,6 +43,49 @@ func test_roads_alone_raise_no_alert() -> void:
 	sim.free()
 
 
+func test_building_a_monument_requires_no_utilities() -> void:
+	var c := flat_city()
+	var sim := _sim(c)
+	var site := Vector2i(10, 10)
+	sim.redeem_cheat("highroller")
+	var builder := Builder.new(c, sim.stats, sim)
+	check(bool(builder.apply(Tools.Kind.REWARD_MONUMENT, site).applied), "the monument is placed")
+	check_eq(sim.stats.power_demand, 0)
+	check_eq(sim.stats.water_demand, 0)
+	check_eq(sim.stats.unpowered_buildings, 0)
+	check_eq(sim.stats.unwatered_buildings, 0)
+	check_eq(Array(StatusBar.alerts_for(sim)), [], "a monument alone raises no utility alerts")
+	var feedback := CityFeedback3D.new()
+	root.add_child(feedback)
+	feedback.bind_city(c)
+	check_eq(feedback.power_warning_count(), 0)
+	var info := QueryPanel.presentation_info(QueryPanel.describe(c, sim, site))
+	check_eq(info.get("Power"), "Not required")
+	check_eq(info.get("Water"), "Not required")
+	feedback.free()
+	sim.free()
+
+
+func test_a_monument_in_an_older_save_raises_no_utility_alerts() -> void:
+	var c := flat_city()
+	c.stamp_building(10, 10, Buildings.MONUMENT)
+	var sim := _sim(c)
+	var snapshot := sim.snapshot()
+	# The only consumer in the old utility report was the monument.
+	for key: String in ["power_demand", "water_demand", "unpowered_buildings", "unwatered_buildings"]:
+		snapshot["stats"][key] = 1
+	snapshot["systems"]["water"]["requested_demand"] = 1
+	var loaded := SaveFormat.load_bytes(SaveFormat.to_bytes(c, snapshot))
+	check(bool(loaded["ok"]), String(loaded.get("error", "")))
+	var restored := Simulation.new()
+	root.add_child(restored)
+	restored.setup(loaded["city"], -1, null, loaded["snapshot"])
+	check_eq(restored.restore(loaded["snapshot"]), OK)
+	check_eq(Array(StatusBar.alerts_for(restored)), [], "the old demand raises no utility alerts")
+	restored.free()
+	sim.free()
+
+
 func test_buildings_without_any_pump_show_no_water_supply() -> void:
 	var c := flat_city()
 	_powered_street(c)

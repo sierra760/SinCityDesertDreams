@@ -152,8 +152,8 @@ func sync_power_during_refresh(budget: FrameBudget, layers: Dictionary = {}) -> 
 			# Zoning makes natural tree tiles conductive, but trees need no power.
 			if code == Buildings.NONE or Buildings.is_tree(code) or (flags[i] & (TileFlags.CONDUCTS_POWER | TileFlags.POWERED)) != TileFlags.CONDUCTS_POWER:
 				continue
-			# Bridges carry electricity but do not need an outage warning.
-			if Buildings.category(code) == Buildings.Category.BRIDGE:
+			# Bridges and monuments carry electricity without a load of their own.
+			if code == Buildings.MONUMENT or Buildings.category(code) == Buildings.Category.BRIDGE:
 				continue
 			# Conductive farm plots with no electrical load cannot have an outage.
 			if Buildings.is_agricultural(code) and UtilityParams.power_load(code) == 0:
