@@ -336,7 +336,7 @@ class ResponsivePanel:
 	## panel then runs past the usable rect.
 	func _rect_changed() -> void:
 		if _fit_pending or _in_fit or not is_inside_tree() or not is_visible_in_tree(): return
-		var available := _usable_rect()
+		var available := usable_rect()
 		if not available.grow(-7.0).encloses(Rect2(position,size)): _schedule_fit()
 		# A layout pass that reset the panel to its preferred size would
 		# otherwise leave content-fitted windows scrolling until the next fit.
@@ -351,7 +351,7 @@ class ResponsivePanel:
 		_schedule_fit()
 	## The rect a window must stay inside: a rect DisplayLayout or a test
 	## assigned, else the host's safe/keyboard bounds, else the viewport.
-	func _usable_rect() -> Rect2:
+	func usable_rect() -> Rect2:
 		if has_meta("display_usable_rect"): return get_meta("display_usable_rect")
 		var ancestor := get_parent()
 		while ancestor != null:
@@ -380,7 +380,7 @@ class ResponsivePanel:
 		_fit_pending = false
 		if not is_inside_tree():
 			return
-		var available := _usable_rect()
+		var available := usable_rect()
 		var wanted := preferred_size if preferred_size != Vector2.ZERO else size
 		var chrome: Dictionary = get_meta("window_chrome",{})
 		var chrome_height := 0.0

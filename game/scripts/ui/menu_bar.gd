@@ -16,10 +16,6 @@ signal inspect_requested
 
 const BAR_HEIGHT := 44
 const PHONE_INSPECT_ID := 1000000
-# iOS exposes a rectangular safe area, but no camera rectangle. Leave a
-# conservative 220pt center guard for wide notches and Dynamic Island alike.
-const CAMERA_GUARD_POINTS := 220.0
-const CAMERA_VERTICAL_PADDING_POINTS := 8.0
 ## Gap between floating phone buttons and the safe side edges. Phones draw
 ## no shell strip: the city shows behind and between the buttons. The row
 ## keeps the 44-unit band so windows below it lose no height.
@@ -48,7 +44,6 @@ var _phone_menu: MenuButton
 var phone_tools_button: Button
 var phone_inspect_button: Button
 var _phone := false
-var _camera_wings := false
 var _tools_open := false
 var _tool_selected := false
 var _narrow_portrait := false
@@ -147,11 +142,11 @@ func set_phone_build_available(on: bool, tools_open: bool = false, inspect_on: b
 	# hide them instead of floating two disabled buttons over the street.
 	phone_tools_button.visible = on
 	var compact_selection := _narrow_portrait and _tool_selected and not tools_open
-	phone_inspect_button.visible = on and not (_camera_wings or compact_selection)
-	_phone_menu.custom_minimum_size.x = 60 if _camera_wings or compact_selection else 80
-	phone_tools_button.text = "Close tools" if tools_open and not _camera_wings else "Tools"
+	phone_inspect_button.visible = on and not compact_selection
+	_phone_menu.custom_minimum_size.x = 60 if _narrow_portrait else 80
+	phone_tools_button.text = "Close tools" if tools_open else "Tools"
 	phone_tools_button.tooltip_text = "Close tools" if tools_open else "Open tools"
-	_sync_phone_inspect(_camera_wings or compact_selection)
+	_sync_phone_inspect(compact_selection)
 
 func _sync_phone_inspect(in_menu: bool) -> void:
 	var popup := _phone_menu.get_popup()
@@ -164,34 +159,17 @@ func _sync_phone_inspect(in_menu: bool) -> void:
 	elif index >= 0:
 		popup.remove_item(index)
 
-## Only the iPhone shell uses camera wings. Popups and the city drawer still
-## use the OS safe rectangle; landscape buttons stay inside its side insets.
+## All interactive controls use the OS safe rectangle in logical points.
 func apply_display_layout(metrics: Dictionary) -> Rect2:
 	var safe: Rect2 = metrics.get("logical_rect",get_viewport_rect())
 	var full: Rect2 = metrics.get("full_logical_rect",safe)
-	var edge_phone := _phone and String(metrics.get("platform_name","")) == "iOS"
-	var multiplier := float(metrics.get("scale",1.0)) / float(metrics.get("backing_scale",1.0))
-	var corner := 16.0 / multiplier
-	var wing_width := (full.size.x-CAMERA_GUARD_POINTS/multiplier)*.5-corner
-	_camera_wings = edge_phone and full.size.y>full.size.x and safe.position.y*multiplier>=44.0 and wing_width>=60.0
 	_narrow_portrait = full.size.y > full.size.x and safe.size.x < 480
-	var bar := Rect2(safe.position,Vector2(safe.size.x,BAR_HEIGHT))
-	var float_margin := PHONE_FLOAT_MARGIN if _phone and not _camera_wings else 0.0
-	if edge_phone:
-		bar.position = full.position
-		bar.size.x = full.size.x
-		bar.size.y = maxf(safe.position.y,BAR_HEIGHT+2.0*CAMERA_VERTICAL_PADDING_POINTS/multiplier) if _camera_wings else safe.position.y+BAR_HEIGHT
 	if _phone_row != null:
 		_style_phone_menu()
-		phone_tools_button.add_theme_font_size_override("font_size",UITheme.FONT_SMALL if _camera_wings else UITheme.FONT_BODY)
-		_phone_menu.add_theme_font_size_override("font_size",UITheme.FONT_SMALL if _camera_wings else UITheme.FONT_BODY)
-		phone_tools_button.custom_minimum_size.x = 60 if _camera_wings else 44
-		_phone_row.offset_left = corner if _camera_wings else safe.position.x-bar.position.x+float_margin
-		_phone_row.offset_right = -corner if _camera_wings else safe.end.x-bar.end.x-float_margin
-		_phone_row.offset_top = (bar.size.y-BAR_HEIGHT)*.5 if _camera_wings else safe.position.y-bar.position.y
-		_phone_row.offset_bottom = _phone_row.offset_top+BAR_HEIGHT-bar.size.y
+		_phone_row.offset_left = PHONE_FLOAT_MARGIN
+		_phone_row.offset_right = -PHONE_FLOAT_MARGIN
 		set_phone_build_available(not phone_tools_button.disabled,_tools_open,_inspect_available,_tool_selected)
-	return bar
+	return Rect2(safe.position, Vector2(safe.size.x, BAR_HEIGHT))
 
 
 func _init() -> void:

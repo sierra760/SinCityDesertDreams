@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## Places city chrome against the display's safe bounds, with iPhone menu
-## actions beside the camera; shows it with the city and runs the Tools drawer.
+## Places city chrome inside the display’s safe bounds, shows it with the
+## city and runs the phone Tools drawer.
 class_name GameShellLayout
 extends Node
 
@@ -206,8 +206,8 @@ func refresh_city_name() -> void:
 	schedule()
 
 
-## Reuse the unused part of the top row where possible. Camera wings and
-## cramped rows get a single compact badge below, inside the safe rectangle.
+## Reuse the unused part of the safe top row where possible. Cramped rows
+## get a single compact badge below.
 ## Return the space reserved above the city controls and report windows.
 func _place_city_name(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open: bool) -> float:
 	city_name_button.visible = _host.in_game and not _host.title_screen.visible and not map_open
@@ -249,12 +249,11 @@ func _place_city_name(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open
 			row_left = (controls[controls.size()-2] as Control).get_global_rect().end.x+margin if controls.size() >= 2 else bounds.position.x+margin
 			row_right = (controls.back() as Control).get_global_rect().position.x-margin
 			row_y = (controls.back() as Control).get_global_rect().position.y
-			# The centre above the safe rectangle belongs to the camera housing.
 			var room := row_right - row_left
 			# A selected tool and a clipped city name can share the safe row.
 			# The tool name may shorten; its price and Done never do.
 			var minimum_width := 84.0 + margin + maxf(92.0, selection.get_combined_minimum_size().x) if floating_tool else 120.0
-			fits = row_y >= bounds.position.y and room >= minimum_width
+			fits = room >= minimum_width
 	if not fits:
 		row_left = bounds.position.x + margin
 		row_right = bounds.end.x - margin

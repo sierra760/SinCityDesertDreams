@@ -1,25 +1,20 @@
 # iPhone interface
 
 On iPhone the touch interface adapts to a compact layout in portrait and
-landscape. It has been tested on the desktop with simulated phone screen sizes
-and scripted input, but not yet as a signed build on a physical iPhone.
+landscape.
 
 | Control | Use |
 | --- | --- |
 | Tools | Open the scrolling tool drawer. Choosing a tool closes it so you can touch the city. Tap Done when you finish building, then drag with one finger to pan. Tap Tools again (or Close tools) to dismiss it. Terrain tools remain available while shaping a new city. |
-| Inspect | Select tile inspection in a founded or loaded city, then touch and release a tile. In portrait camera layouts, Inspect is inside Menu. Narrow portrait screens also move Inspect into Menu while a tool is selected. |
+| Inspect | Select tile inspection in a founded or loaded city, then touch and release a tile. On narrow portrait screens, open Menu to find Inspect while a construction tool is selected. |
 | Menu | Open the City, View, Speed, Disasters, Reports and Help commands. |
 | Details / Alerts | Expand the footer's full metrics and warnings. Less collapses it. The compact footer shows the treasury and date. Tap Play or Pause to control the clock, or tap its speed to choose a pace. |
 | Explore | Use the left movement pad and drag across open scenery to look. The right-side actions adapt to walking, driving or flying. Menu pauses movement; Resume continues. |
 
-On notched iPhones in portrait, Tools and Menu sit beside the camera and the
-menu background reaches the top edge. The camera's center stays clear, without
-an extra menu row underneath it. The portrait camera band is 60 points high,
-with equal 8-point spacing above and below its 44-point buttons; a larger OS
-inset can expand the band while keeping the buttons centered.
-Landscape keeps actions clear of the side
-camera while filling the bar to the display edges. Narrow phones retain a
-single safe-area action row. iPad keeps its existing menu layout.
+The city fills the display. Tools and Menu share a row below the notch or
+Dynamic Island in portrait. When you turn the phone sideways, the row fits
+between the side insets reported by iOS. The footer sits above the home
+indicator.
 
 In landscape, Load City keeps the city list in view. Tap Details for the selected city’s information and available file actions.
 

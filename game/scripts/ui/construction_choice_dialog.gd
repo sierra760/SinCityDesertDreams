@@ -25,7 +25,7 @@ var cancel_button: Button
 ## An optional third action between Cancel and Build (hidden unless `open`
 ## names it); it emits `chosen(EXTRA_KEY)` whatever option is selected.
 var extra_button: Button
-var panel: PanelContainer
+var panel: UIFactory.ResponsivePanel
 ## One button per option, in the order given to `open`.
 var option_buttons: Array[Button] = []
 var _options: Array[Dictionary] = []
@@ -155,17 +155,23 @@ func _fit_to_content() -> void:
 		return
 	var body := body_label.get_parent() as Control
 	var scroll := body.get_parent() as Control
-	var bounds := get_rect()
+	var bounds := _safe_bounds()
 	var needed := panel.size.y - scroll.size.y + body.get_combined_minimum_size().y
-	var height := clampf(maxf(needed, 260.0), 0.0, maxf(260.0, bounds.size.y - 16.0))
-	panel.size.y = height
-	panel.position.y = maxf(8.0, (bounds.size.y - height) / 2.0)
+	panel.size.y = minf(maxf(needed, 260.0), maxf(0.0, bounds.size.y - 16.0))
+	panel.global_position.y = bounds.position.y + (bounds.size.y - panel.size.y) / 2.0
 	_centre_horizontally()
 	_step_aside()
 
 
+## The shade spans the screen. Only the safe part of it can hold actions.
+func _safe_bounds() -> Rect2:
+	var bounds := get_global_rect()
+	return bounds.intersection(panel.usable_rect()) if is_inside_tree() else bounds
+
+
 func _centre_horizontally() -> void:
-	panel.position.x = maxf(0.0, (size.x - panel.size.x) / 2.0)
+	var bounds := _safe_bounds()
+	panel.global_position.x = bounds.position.x + maxf(0.0, (bounds.size.x - panel.size.x) / 2.0)
 
 
 ## Select an option by key; returns false when no such option is listed.
@@ -201,7 +207,7 @@ func _step_aside() -> void:
 	var keep := Rect2(point.x - 48.0, point.y - 120.0, 96.0, 156.0)
 	if not panel.get_global_rect().intersects(keep):
 		return
-	var bounds := get_global_rect()
+	var bounds := _safe_bounds()
 	var height := panel.size.y
 	var above := keep.position.y - bounds.position.y
 	var below := bounds.end.y - keep.end.y

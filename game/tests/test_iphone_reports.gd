@@ -109,6 +109,28 @@ func test_landscape_phone_city_list_and_founding_fields() -> void:
 		new_city.close()
 
 
+func test_ramp_choice_stays_in_the_safe_area_after_rotation_and_site_selection() -> void:
+	var dialog := host.choice_dialog
+	var profiles := [
+		[Vector2i(440,956), Rect2i(0,62,440,860)],
+		[Vector2i(956,440), Rect2i(62,0,832,420)],
+		[Vector2i(812,375), Rect2i(44,0,724,354)],
+		[Vector2i(812,375), Rect2i(0,0,768,354)],
+	]
+	for profile: Array in profiles:
+		root.size = profile[0] * 3
+		var bounds: Rect2i = profile[1]
+		host.display_layout.refresh_with_mobile_metrics(root.size, 3, Rect2i(bounds.position * 3, bounds.size * 3), 0, "iOS")
+		if not dialog.is_open():
+			dialog.open("Choose a ramp", "Select a site.", [{"key":"one","label":"First site","cost":1}], 100)
+		await HostFixture.settle(self, 8)
+		var safe := host.display_layout.logical_rect()
+		dialog.keep_clear_of(safe.get_center() + Vector2(108, 0))
+		for target: Control in [dialog.panel, dialog.cancel_button, dialog.build_button]:
+			check(safe.grow(.1).encloses(target.get_global_rect()), "%s remains within %s when the quote moves away from the ramp" % [target.name, safe])
+	dialog.cancel()
+
+
 func test_narrow_report_controls_still_write_normal_simulation_fields() -> void:
 	root.size=Vector2i(375,667)
 	host.display_layout.refresh_with_mobile_metrics(root.size,1,Rect2i(0,20,375,647))

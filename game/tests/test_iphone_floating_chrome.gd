@@ -50,8 +50,7 @@ func test_phone_top_buttons_float_and_leave_the_strip_to_the_city() -> void:
 			check(host.touch_ui_owned(rect.get_center()),"floating button owns its touch")
 			check_ge(rect.size.y,44.0)
 			check(Rect2(Vector2.ZERO,Vector2(display[0])).grow(.1).encloses(rect),"button on screen")
-			if safe.position.y > 44.0: continue
-			check(safe.grow(.1).encloses(rect),"landscape buttons stay in the safe area")
+			check(safe.grow(.1).encloses(rect),"buttons stay inside every safe edge")
 		# The selected tool, city badge and Inspect can share the top row.
 		# Every exposed point between the actual faces must reach the map.
 		var row_y := bar._phone_menu.get_global_rect().get_center().y
