@@ -81,13 +81,10 @@ func test_ios_title_hides_unsupported_quit_action() -> void:
 	var city_menu := host.menu_bar.get_menu_popup(0)
 	check_eq(city_menu.get_item_text(city_menu.get_item_count() - 1), "Close City")
 
-## A Web page cannot close itself: quitting there only stops the engine and
-## leaves a frozen page. Like iOS, Web closes the city to the title instead.
 func test_only_desktop_and_android_quit_the_application() -> void:
 	for os_name: String in ["macOS", "Windows", "Linux", "Android"]:
 		check(GameHost.application_can_quit(os_name), "%s quits" % os_name)
-	for os_name: String in ["iOS", "Web"]:
-		check(not GameHost.application_can_quit(os_name), "%s closes the city instead" % os_name)
+	check(not GameHost.application_can_quit("iOS"), "iOS returns to the title")
 
 
 func test_ios_save_succeeds_before_closing_city() -> void:

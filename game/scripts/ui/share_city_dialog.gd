@@ -15,9 +15,6 @@ var details: Label
 var feedback: Label
 var copy: Dictionary = {}
 var platform: CitySharePlatform
-## On Web the file action is a browser download rather than a file manager.
-## Tests set it before open().
-var web := OS.has_feature("web")
 
 func _init() -> void:
 	name = "ShareCityDialog"
@@ -68,8 +65,6 @@ func open(prepared: Dictionary) -> void:
 	details.text = "%s%s\n\nA playable copy is ready. Your normal save stays where it is.\n\nRecipients can open the .sc2d file with Load City → Browse." % [copy.name,mayor_line]
 	share_button.visible = platform.available()
 	reveal_button.visible = not MobilePlatform.is_mobile()
-	reveal_button.text = "Download File" if web else "Show File"
-	reveal_button.tooltip_text = "Download the city file to attach to a message or email" if web else "Find the city file to attach to a message or email"
 	feedback.text = "Choose Messages, Mail, AirDrop or another available app." if platform.available() else ("In Files, open SC2D → shared-cities. Attach %s from folder %s to a message or email." % [String(copy.path).get_file(),String(copy.path).get_base_dir().get_file()] if MobilePlatform.is_mobile() else "Select %s, then attach %s to a message or email." % [reveal_button.text, String(copy.path).get_file()])
 	if OS.get_name() == "Android": feedback.text = "Sharing is not available in this Android build."
 	visible = true

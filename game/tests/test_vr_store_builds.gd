@@ -11,7 +11,7 @@ extends "res://tests/exploration/async_test_case.gd"
 const MainScene := preload("res://scenes/main.tscn")
 const PREFS := "user://test_vr_store_builds.cfg"
 const STORE_PRESETS: Array[String] = ["macOS", "Windows x64", "Linux", "iOS", "macOS App Store"]
-const STORE_BUILD := {"web": false, "editor": false, "vr_host": false}
+const STORE_BUILD := {"editor": false, "vr_host": false}
 
 var host: GameHost
 
@@ -66,19 +66,14 @@ func test_only_the_editor_and_opted_in_builds_offer_vr() -> void:
 	check(CompanionLinkHost.supported(), "the editor, where the VR suites run, hosts")
 	CompanionLinkHost.environment = STORE_BUILD
 	check(not CompanionLinkHost.supported(), "a store build does not")
-	CompanionLinkHost.environment = {"web": false, "editor": false, "vr_host": true}
+	CompanionLinkHost.environment = {"editor": false, "vr_host": true}
 	check(CompanionLinkHost.supported(), "a build exported with the feature does")
-	CompanionLinkHost.environment = {"web": true, "editor": false, "vr_host": true}
-	check(not CompanionLinkHost.supported(), "a browser cannot accept the headset's connection")
-	CompanionLinkHost.environment = {"web": true, "editor": true, "vr_host": false}
-	check(not CompanionLinkHost.supported())
 
 
 func test_store_presets_leave_the_feature_out() -> void:
 	var presets := _presets()
 	for preset_name: String in STORE_PRESETS:
 		check(not _features(presets, preset_name).has(CompanionLinkHost.HOST_FEATURE), "%s has no Explore in VR" % preset_name)
-	check(not _features(presets, "Web").has(CompanionLinkHost.HOST_FEATURE))
 	check(_features(presets, "Android").has(CompanionLinkHost.HOST_FEATURE), "the Android build still hosts a headset")
 	check(_features(presets, "Meta Quest").has("vr"), "the headset build is still the VR companion")
 
@@ -119,7 +114,7 @@ func test_a_store_build_has_no_vr_item_and_cannot_start_hosting() -> void:
 
 
 func test_an_opted_in_build_still_hosts() -> void:
-	CompanionLinkHost.environment = {"web": false, "editor": false, "vr_host": true}
+	CompanionLinkHost.environment = {"editor": false, "vr_host": true}
 	await _start_host()
 	check(host.menu_bar.has_action(&"explore_vr"), "View has Explore in VR")
 	await _found_city()

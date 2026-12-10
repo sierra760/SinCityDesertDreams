@@ -5,7 +5,7 @@
 ## Offline code license and developer credit, using the shared window contract.
 ## Engine licenses (Godot's MIT license and the notices of the libraries the
 ## engine bundles) come from the running engine itself, so every platform,
-## including iOS, Android and Web where no file can be opened, shows them.
+## including iOS and Android where no file can be opened, shows them.
 class_name LicenseWindow
 extends Control
 

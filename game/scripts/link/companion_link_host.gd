@@ -56,7 +56,7 @@ const APPROVAL_TIMEOUT_MSEC := 60000
 ## leave it out, so their builds never offer hosting or touch the local network.
 const HOST_FEATURE := "vr_host"
 
-## Platform readings for `supported()`: "web", "editor" and "vr_host". Tests
+## Platform readings for `supported()`: "editor" and "vr_host". Tests
 ## supply a store build's.
 static var environment: Dictionary = {}
 
@@ -124,11 +124,8 @@ var _pending_since := 0
 var _pending_id := 0
 
 
-## Whether this build offers Explore in VR. A browser cannot accept the
-## headset's connection. Elsewhere the game offers it when run from the editor
-## or exported with the "vr_host" feature.
+## The editor and builds with the "vr_host" feature can host Explore in VR.
 static func supported() -> bool:
-	if bool(environment.get("web", OS.has_feature("web"))): return false
 	return bool(environment.get("editor", OS.has_feature("editor"))) \
 		or bool(environment.get(HOST_FEATURE, OS.has_feature(HOST_FEATURE)))
 

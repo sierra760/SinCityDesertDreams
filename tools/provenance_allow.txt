@@ -37,12 +37,12 @@ game/tests/test_file_flow_usability.gd:71
 tools/tests/test_check_provenance.py
 
 # Xcode/macOS SDK build numbers recorded by Godot's macOS export preset.
-game/export_presets.cfg:57
-game/export_presets.cfg:59
-game/export_presets.cfg:62
-game/export_presets.cfg:979
-game/export_presets.cfg:981
-game/export_presets.cfg:984
+game/export_presets.cfg:56
+game/export_presets.cfg:58
+game/export_presets.cfg:61
+game/export_presets.cfg:929
+game/export_presets.cfg:931
+game/export_presets.cfg:934
 # The data credits name a public USGS global elevation dataset (2010 release).
 game/data/real_world_terrain_notices.txt:51
 game/data/real_world_terrain_notices.txt:53

@@ -21,6 +21,16 @@ func _presets() -> ConfigFile:
 	return presets
 
 
+func test_only_desktop_and_mobile_export_presets_are_configured() -> void:
+	var presets := _presets()
+	var names := PackedStringArray()
+	for section: String in presets.get_sections():
+		if not presets.has_section_key(section, "platform"): continue
+		names.append(presets.get_value(section, "name", ""))
+	check_eq(names, PackedStringArray(["macOS", "Windows x64", "Linux", "iOS", "Android", "macOS App Store", "Meta Quest"]))
+	check(not presets.has_section_key("runnable_presets", "Web"), "the editor has no Web run target")
+
+
 func test_every_preset_reports_the_project_version() -> void:
 	var version := String(ProjectSettings.get_setting("application/config/version", ""))
 	check(not version.is_empty(), "project.godot names the version")

@@ -29,7 +29,8 @@ any of those cars.
 
 Builds for **macOS** and **Windows** are on the
 [Releases page](https://github.com/sierra760/SinCityDesertDreams/releases).
-The project version is 1.0.0.
+The project version is 1.0.0. Godot also has native export presets for Linux,
+iOS/iPadOS, Android, the Mac App Store and Meta Quest.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
@@ -165,7 +166,7 @@ positions last only for the session.
 
 ### Gamepads
 
-Use a gamepad recognized by your system or browser. In Build, the left stick
+Use a gamepad recognized by your operating system. In Build, the left stick
 pans, the bumpers zoom, and the right stick moves a pointer for menus, tools
 and construction. In Explore, the left stick moves or steers, the right stick
 looks, the bottom face button interacts, and Start opens the Explore menu.

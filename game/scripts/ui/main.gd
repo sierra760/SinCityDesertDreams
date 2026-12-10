@@ -481,7 +481,7 @@ func is_companion_session() -> bool:
 
 
 func _show_title() -> void:
-	if not OS.has_feature("web"): DisplayServer.screen_set_keep_on(false)
+	DisplayServer.screen_set_keep_on(false)
 	explore_switch.dispose()
 	files.refresh_continue_offer()
 	title_screen.open()
@@ -659,15 +659,13 @@ func autosave() -> Error:
 	return files.write_autosave(_january_autosave)
 
 
-## iOS keeps applications alive, and a Web page cannot close itself
-## (quitting only stops the engine and leaves a frozen page); leaving a city
-## returns to the title instead.
+## iOS returns to the title when the player closes a city.
 func can_quit_application() -> bool:
 	return application_can_quit(OS.get_name())
 
 
 static func application_can_quit(os_name: String) -> bool:
-	return os_name != "iOS" and os_name != "Web"
+	return Platform.can_quit_application({"os_name": os_name})
 
 
 ## Save a recovery copy while a mobile OS still allows background execution.
@@ -816,15 +814,13 @@ func _back_has_target() -> bool:
 
 
 ## Keep the display awake only while a city's clock runs in the focused
-## window. A background, minimized or suspended game lets the display sleep;
-## Web has no keep-awake support (it would log a warning on every change).
+## window. A background, minimized or suspended game lets the display sleep.
 func keep_screen_on_wanted(speed: int = -1) -> bool:
 	var running := (sim.speed if speed < 0 else speed) != GameClock.Speed.PAUSED
 	return running and in_game and _window_in_foreground and not _application_suspended
 
 
 func sync_keep_screen_on(speed: int = -1) -> void:
-	if OS.has_feature("web"): return
 	DisplayServer.screen_set_keep_on(keep_screen_on_wanted(speed))
 
 

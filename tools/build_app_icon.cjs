@@ -116,8 +116,6 @@ async function main() {
   const mono = wrapper('<defs><mask id="symbol"><rect width="1024" height="1024" fill="black"/><g transform="' + androidTransform + '">' +
     monoBody + '</g></mask></defs><rect width="1024" height="1024" fill="white" mask="url(#symbol)"/>');
   write('android/monochrome-432.png', await render(mono, 432));
-  write('web/favicon.ico', ico(windowsImages.filter(image => image.size <= 64)));
-  for (const size of [32,180,192,512]) write('web/icon-' + size + '.png', await render(svg, size, true));
   const files = [];
   for (const relative of [...new Set(outputs)].sort()) {
     const bytes = fs.readFileSync(path.join(output, relative));

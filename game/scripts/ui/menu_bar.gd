@@ -228,9 +228,7 @@ func _build() -> void:
 
 	var view := _menu("View")
 	_item(view, "Explore at Street Level", &"explore")
-	# Only builds that can host a headset have the VR item: not the Web build,
-	# and not a store build exported without the "vr_host" feature. The two
-	# Explore items share their group without a separator.
+	# Builds that can host a headset group both Explore items together.
 	if CompanionLinkHost.supported():
 		_item(view, "Explore in VR…", &"explore_vr")
 		set_enabled(&"explore_vr", false)

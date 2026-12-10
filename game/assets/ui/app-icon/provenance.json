@@ -107,47 +107,6 @@
       "height": 1024,
       "space": "srgb",
       "has_alpha": false
-    },
-    {
-      "file": "web/favicon.ico",
-      "bytes": 6805,
-      "sha256": "898f1e9bd2620ab676013f8088701ced79843ae530b029cfae9e951c04f43b1a"
-    },
-    {
-      "file": "web/icon-180.png",
-      "bytes": 5553,
-      "sha256": "c159fc5c5c62be151e9e790415230e23bbb5919e9a11c8786eeb8c5e3d532085",
-      "width": 180,
-      "height": 180,
-      "space": "srgb",
-      "has_alpha": false
-    },
-    {
-      "file": "web/icon-192.png",
-      "bytes": 5855,
-      "sha256": "7ddcea9bc8a06bb95e262e281a026cfafc7fd4347c0c3cc2941a6cadfe44f6d6",
-      "width": 192,
-      "height": 192,
-      "space": "srgb",
-      "has_alpha": false
-    },
-    {
-      "file": "web/icon-32.png",
-      "bytes": 911,
-      "sha256": "934d1d18ae7c639f304a3b4ba6db13ab7543b70092e981d7e5b241857ba5bba5",
-      "width": 32,
-      "height": 32,
-      "space": "srgb",
-      "has_alpha": false
-    },
-    {
-      "file": "web/icon-512.png",
-      "bytes": 17790,
-      "sha256": "73adcb5effa6ca2ab71e77a981073665558f620b527bc9aa04f05fcff85b39f8",
-      "width": 512,
-      "height": 512,
-      "space": "srgb",
-      "has_alpha": false
     }
   ]
 }

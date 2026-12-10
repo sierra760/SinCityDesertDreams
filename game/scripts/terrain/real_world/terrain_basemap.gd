@@ -98,15 +98,14 @@ func _init() -> void:
 static func user_agent() -> String:
 	return "SinCityDesertDreams/%s (+https://github.com/sierra760/SinCityDesertDreams)"%str(ProjectSettings.get_setting("application/config/version","0"))
 
-## Browsers send their own User-Agent and a Referer; setting one there would
-## only force a CORS preflight.
+## Identify the game to the configured map and search servers.
 static func request_headers() -> PackedStringArray:
-	return PackedStringArray() if OS.has_feature("web") else PackedStringArray(["User-Agent: "+user_agent()])
+	return PackedStringArray(["User-Agent: "+user_agent()])
 
 static func default_disk_root() -> String:
 	var base := TerrainTileCache.cache_base()
 	var app := TerrainTileCache.app_dir_name()
-	if OS.has_feature("web") or base.is_empty() or app.is_empty() or app.contains("/") or app.contains("\\") or app in [".",".."]: return ""
+	if base.is_empty() or app.is_empty() or app.contains("/") or app.contains("\\") or app in [".",".."]: return ""
 	return base.path_join(app).path_join(DISK_ROOT_NAME)
 
 ## Empty root disables the disk cache. Each tile template gets its own folder.

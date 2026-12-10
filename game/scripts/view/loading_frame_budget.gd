@@ -82,11 +82,9 @@ func end_ground() -> void:
 	_ground_previous = {}
 
 
-## Run work on detached data. The single-threaded Web export can still
-## present the stage before running the same work on its main thread.
+## Present the stage before starting work on detached data.
 func background(work: Callable) -> Variant:
 	await next_frame()
-	if OS.has_feature("web") and not OS.has_feature("threads"): return work.call()
 	_worker = Thread.new()
 	if _worker.start(work) != OK:
 		_worker = null

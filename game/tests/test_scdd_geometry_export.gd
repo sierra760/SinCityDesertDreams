@@ -5,26 +5,14 @@
 ## Export delivery records are consumed by the actual EditorExportPlugin callback.
 extends "res://tests/test_case.gd"
 const Exporter := preload("res://addons/scdd_geometry/export_plugin.gd")
-const WASM := "res://addons/scdd_geometry/bin/SCDDGeometry.web.nothreads.wasm"
 
 func _plan(features: PackedStringArray) -> Dictionary:
 	var exporter_script: Script = Exporter
 	if not exporter_script.has_method("export_plan"): return {}
 	return exporter_script.call("export_plan", features)
 
-func test_web_exports_matching_shared_object_in_both_build_modes() -> void:
-	for mode: String in ["debug", "release"]:
-		var plan := _plan(["web", "web_extensions", "nothreads", "wasm32", mode])
-		check_eq(plan, {"library": WASM, "tags": PackedStringArray(["web", "nothreads", "wasm32"]), "embedded_framework": false}, mode + " exports the standalone wasm shared object")
-
-func test_incompatible_web_exports_do_not_ship_kernel() -> void:
+func test_unsupported_native_targets_do_not_ship_kernel() -> void:
 	for features: PackedStringArray in [
-		PackedStringArray(["web", "web_noextensions", "nothreads", "wasm32"]),
-		PackedStringArray(["web", "web_extensions", "threads", "wasm32"]),
-		PackedStringArray(["web", "web_extensions", "nothreads", "wasm64"]),
-		PackedStringArray(["web", "web_extensions", "nothreads", "threads", "wasm32"]),
-		PackedStringArray(["web", "web_extensions", "web_noextensions", "nothreads", "wasm32"]),
-		PackedStringArray(["web", "web_extensions", "wasm32"]),
 		PackedStringArray(["linux", "x86_64"]), PackedStringArray(["android", "x86_64"]), PackedStringArray(["android", "arm32"])]:
 		check_eq(_plan(features), {}, "unsupported export has no native delivery: %s" % str(features))
 
@@ -47,17 +35,3 @@ func test_android_arm64_ships_its_shared_object() -> void:
 	check_eq(lua.load("res://addons/scdd_explore_lua/scdd_explore_lua.cfg"), OK)
 	var lua_library: String = lua.get_value("libraries", "android.arm64", "")
 	check(FileAccess.file_exists(lua_library), "the Android Lua runtime is built and named")
-
-func test_web_config_and_preset_can_deliver_the_planned_library() -> void:
-	var config := ConfigFile.new()
-	check_eq(config.load("res://addons/scdd_geometry/scdd_geometry.cfg"), OK, "explicit extension config loads")
-	check_eq(config.get_value("libraries", "web.nothreads.wasm32", ""), WASM, "both build modes select the same single-threaded wasm library")
-	var presets := ConfigFile.new()
-	check_eq(presets.load("res://export_presets.cfg"), OK, "export presets load")
-	var found := false
-	for section: String in presets.get_sections():
-		if presets.get_value(section, "platform", "") != "Web": continue
-		found = true
-		check(presets.get_value(section + ".options", "variant/extensions_support", false), "Web template enables dynamic extension support")
-		check(not presets.get_value(section + ".options", "variant/thread_support", true), "Web template remains single-threaded")
-	check(found, "Web export preset exists")

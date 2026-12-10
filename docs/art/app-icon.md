@@ -9,7 +9,6 @@ The game's icon is a flat Googie city emblem. The square master holds the flat v
 | macOS file and Dock | `game/assets/ui/app-icon/desktop/macos.icns`, with standard and Retina representations up to 1024 pixels |
 | iOS/iPadOS | Opaque 1024-pixel default, dark and grayscale tinted base images, plus explicit App Store slots |
 | Android | 192-pixel legacy icon and 432-pixel adaptive foreground/background/monochrome layers |
-| Web | `html/export_icon=true` uses the shared project icon for Godot’s generated favicon |
 
 The iOS preset targets both iPhone and iPad, and its icon set covers both device families. Having an icon configured for a platform does not mean the game has been tested there.
 
@@ -37,8 +36,8 @@ The Apple base images are unmasked 1024 × 1024 canvases. Their backgrounds are 
 
 The optional `application/liquid_glass_icon` field is empty because no Icon Composer document has been made yet. The ICNS icon works without it. Godot 4.6’s iOS exporter uses the default/dark/tinted image catalog.
 
-See [Apple icon guidance](https://developer.apple.com/design/human-interface-guidelines/app-icons/), [Godot macOS icon options](https://docs.godotengine.org/en/4.6/classes/class_editorexportplatformmacos.html), [iOS icon options](https://docs.godotengine.org/en/4.6/classes/class_editorexportplatformios.html), [Android icon implementation](https://github.com/godotengine/godot/blob/4.6.1-stable/platform/android/export/export_plugin.cpp), and [Web icon options](https://docs.godotengine.org/en/4.6/classes/class_editorexportplatformweb.html).
+See [Apple icon guidance](https://developer.apple.com/design/human-interface-guidelines/app-icons/), [Godot macOS icon options](https://docs.godotengine.org/en/4.6/classes/class_editorexportplatformmacos.html), [iOS icon options](https://docs.godotengine.org/en/4.6/classes/class_editorexportplatformios.html), [Android icon implementation](https://github.com/godotengine/godot/blob/4.6.1-stable/platform/android/export/export_plugin.cpp).
 
 ## Known gaps
 
-The icon has been checked as source files and static previews. It has not yet been checked in exported apps on each platform, in a browser tab, in the App Store, or in Icon Composer's dark, clear and tinted appearances.
+The icon has been checked as source files and static previews. It has not yet been checked in exported apps on each platform, in the App Store, or in Icon Composer's dark, clear and tinted appearances.

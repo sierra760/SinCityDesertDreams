@@ -18,7 +18,7 @@ Android) while someone explores that city at street level on a VR headset.
   PC adds nothing the Build device needs (decided November 18).
 - Out of scope for now: Apple Vision Pro (Godot has no immersive visionOS
   path) and VR on a Mac (macOS has no OpenXR runtime). A Mac can still be the
-  Build device. WebXR in the Quest browser is possible later but slower.
+  Build device.
 
 ## Which builds offer it
 
@@ -31,10 +31,9 @@ listens on or announces itself to the local network.
 - The Android preset carries `vr_host`, so the phone build hosts a headset.
 - The Meta Quest preset carries `vr`. It is the headset companion and never
   hosts.
-- The store presets (macOS, Windows x64, Linux, iOS and macOS App Store) and
-  the Web preset do not carry it. Their builds do not ask for local-network
-  access, and the macOS App Store build has no incoming-connections
-  entitlement.
+- The store presets (macOS, Windows x64, Linux, iOS and macOS App Store) omit
+  the feature. Their builds do not ask for local-network access, and the
+  macOS App Store build has no incoming-connections entitlement.
 
 To put Explore in VR back in a preset, add `vr_host` to its
 **Features → Custom** field in the Export window (`custom_features="vr_host"`
@@ -81,8 +80,7 @@ practical.
 
 **Host (Build device).** The ordinary game. It owns the city, the treasury,
 the save file and the clock. It can be any platform that can accept network
-connections: macOS, Windows, Linux, iOS/iPadOS and Android. A Web build cannot
-host (browsers cannot accept connections).
+connections: macOS, Windows, Linux, iOS/iPadOS and Android.
 
 **Companion (headset).** The same game build, started in VR companion mode.
 It shows a VR lobby, joins a host, receives the city and runs Explore locally.
