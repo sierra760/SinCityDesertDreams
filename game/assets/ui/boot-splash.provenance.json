@@ -1,8 +1,8 @@
 {
-  "title": "Boot splash \u00b7 Silver Ridge",
-  "created_date": "2026-12-05",
-  "city": "assets/cities/Silver Ridge.sc2d",
-  "city_sha256": "89c32055656c5d36c81b9d47e138aa1b89c7b3f05cb08ea90f54a1d5b3efe7be",
+  "title": "Boot splash \u00b7 Adaven at night",
+  "created_date": "2026-12-09",
+  "city": "assets/cities/Adaven.sc2d",
+  "city_sha256": "a5cc20fe42354083e41f0e5d5f430c69000aaa44e601d9fa2a5ce95aa02d6166",
   "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
   "capture": {
     "ambient_traffic": false,
@@ -11,30 +11,30 @@
     "width": 1800,
     "height": 1200,
     "mode": "Explore",
-    "lighting": "Day",
+    "lighting": "Night",
     "tile_grid": false,
     "eye": [
-      68.4,
-      15.0,
-      73.5
+      85.0,
+      9.2,
+      79.0
     ],
-    "fov": 53.0,
+    "fov": 52.0,
     "target": [
-      55.0,
-      12.0,
-      61.6
+      85.0,
+      10.5,
+      66.0
     ]
   },
   "files": [
     {
       "file": "boot-splash.png",
-      "bytes": 1977254,
-      "sha256": "0a40693dfa4b8c0c15834f0064e13413b0c3aac4364d95d214507bd85c7d9ea2",
-      "width": 1536,
-      "height": 1024
+      "bytes": 1052909,
+      "sha256": "8eeb7c547463cf92b8ca83349960531546a184faedd931cb89d2e5cdd889e4bc",
+      "width": 1440,
+      "height": 960
     }
   ],
-  "source": "Native Silver Ridge overlook capture",
-  "related_preview": "city-previews/silver-ridge.webp",
-  "derivation": "From the same 1800 x 1200 native capture as the Silver Ridge preview. Lanczos resize to 1536 x 1024 and lossless PNG encoding."
+  "source": "city-previews/adaven.webp",
+  "source_sha256": "1d146f757f68004ff7306c822cd7c5b3a289fe104273ee913d481dd89bf10549",
+  "derivation": "Decoded the existing nighttime Adaven preview and encoded its RGB pixels as PNG at the same dimensions."
 }

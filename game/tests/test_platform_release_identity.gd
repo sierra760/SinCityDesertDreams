@@ -83,7 +83,7 @@ func test_platform_project_settings() -> void:
 	check_eq(ProjectSettings.get_setting("audio/general/ios/mix_with_others", false), true, "iOS mixes with the player's own audio")
 	# An iPad left the default Ambient session silent while the game was mixing sound.
 	check_eq(ProjectSettings.get_setting("audio/general/ios/session_category", 0), 3, "iOS uses the Playback audio session")
-	check_eq(ProjectSettings.get_setting("application/boot_splash/stretch_mode", -1), 1, "the splash keeps its whole picture on portrait phones")
+	check_eq(ProjectSettings.get_setting("application/boot_splash/stretch_mode", -1), RenderingServer.SPLASH_STRETCH_MODE_COVER, "the splash fills the window without stretching the picture")
 	var splash: Color = ProjectSettings.get_setting("application/boot_splash/bg_color", Color.BLACK)
 	var presets := _presets()
 	for section: String in presets.get_sections():
