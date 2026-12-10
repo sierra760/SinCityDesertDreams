@@ -23,16 +23,14 @@ const CLOUD_STORE_ROOT := "user://cloud-saves"
 ## Shown when a close request has to wait for an open window.
 const QUIT_WAITING_MESSAGE := "Close the open window to quit."
 
-var import_dialog: FileDialog
-var native_load_dialog: FileDialog
+var _file_picker := SystemFilePicker.new()
+var show_file_picker: Callable = _file_picker.open
 ## True while a file picker owns input.
 var picker_modal := false
 var _host: GameHost
 var _share_return_path := ""
 ## A native close request that arrived while a dialog owned input.
 var _quit_waiting := false
-## The open-file picker was reached from Load City's Browse; Cancel returns there.
-var _browse_from_load := false
 var _saved_content: Dictionary = {}
 ## The freshly generated (or reset) unfounded map, before any player edits.
 ## Regenerating land that still matches it asks nothing.
@@ -363,67 +361,49 @@ func open_save_dialog() -> void:
 
 
 func open_import_dialog() -> void:
-	if picker_modal: return
-	if import_dialog == null:
-		import_dialog = _make_city_picker("Import Classic City", "*.sc2 ; Classic city")
-		# Classic files often arrive with other or missing extensions; let the
-		# player pick any file. The importer rejects files that are not cities.
-		import_dialog.add_filter("*", "All files")
-		import_dialog.name = "ImportDialog"
-		import_dialog.file_selected.connect(func(path: String) -> void:
-			_end_file_picker()
-			_host.run_loading("Importing classic city…",path.get_file(),_host.session.import_city.bind(path)))
-	_host.push_modal()
-	picker_modal = true
-	import_dialog.popup_centered_ratio(0.7)
+	_open_file_picker(SystemFilePicker.Kind.CLASSIC_CITY)
 
 
 func open_native_load_dialog() -> void:
-	if picker_modal: return
-	_browse_from_load = _host.load_dialog.is_open()
-	if _host.load_dialog.is_open(): _host.load_dialog.close()
-	if native_load_dialog == null:
-		native_load_dialog = _make_city_picker("Open Saved City", "*.sc2d ; Desert Dreams city")
-		native_load_dialog.file_selected.connect(func(path: String) -> void:
-			_browse_from_load = false
-			_end_file_picker()
-			_host.run_loading("Loading city…",path.get_file(),_host.session.load_during_loading.bind(path, CitySession.LoadSource.BROWSED)))
-		native_load_dialog.canceled.connect(_return_to_load_list)
+	_open_file_picker(SystemFilePicker.Kind.SAVED_CITY)
+
+
+func _open_file_picker(kind: SystemFilePicker.Kind) -> void:
+	if picker_modal or _host.loading_screen.visible: return
+	var from_load := kind == SystemFilePicker.Kind.SAVED_CITY and _host.load_dialog.is_open()
 	_host.push_modal()
 	picker_modal = true
-	native_load_dialog.popup_centered_ratio(0.7)
+	if from_load: _host.load_dialog.close()
+	var error: Error = show_file_picker.call(kind, get_window(), _file_picked.bind(kind, from_load))
+	if error != OK: _file_picked("", error, false, kind, from_load)
 
 
-func _make_city_picker(title: String, filter: String) -> FileDialog:
-	var picker := FileDialog.new()
-	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	# Changing file mode resets Godot's title; apply the task label afterward.
-	picker.title = title
-	picker.access = FileDialog.ACCESS_FILESYSTEM
-	picker.filters = PackedStringArray([filter])
-	# A desktop picker otherwise opens in the process working directory (the
-	# disk root for a Finder-launched app). It keeps the last folder after that.
-	var start_dir := MobilePlatform.desktop_picker_start_dir()
-	if not start_dir.is_empty(): picker.current_dir = start_dir
-	MobilePlatform.configure_file_picker(picker)
-	UIFactory.polish_file_picker(picker)
-	picker.canceled.connect(_end_file_picker)
-	_host.add_child(picker)
-	_host.shell.apply_popups(picker)
-	return picker
-
-
-func _end_file_picker() -> void:
-	if not picker_modal: return
+func _file_picked(path: String, error: Error, temporary: bool, kind: SystemFilePicker.Kind, from_load: bool) -> void:
 	picker_modal = false
 	_host.pop_modal()
+	if _quit_waiting:
+		if temporary and not path.is_empty(): SystemFilePicker.remove_temporary_copy(path)
+		resume_waiting_quit()
+		return
+	if error != OK:
+		if from_load: open_load_dialog()
+		var message := "The system file picker couldn't open. Please try again." if path.is_empty() else "%s couldn't be read." % path.get_file()
+		_host.notices.show("Cannot Open File", message)
+		return
+	if path.is_empty():
+		if from_load: _host.run_loading("Finding saved cities…","Reading your saved-city list.",open_load_dialog)
+		return
+	var importing := kind == SystemFilePicker.Kind.CLASSIC_CITY
+	var title := "Importing classic city…" if importing else "Loading city…"
+	_host.run_loading(title, path.get_file(), _load_picked_city.bind(path, importing, temporary))
 
 
-## Cancelling the picker opened from Load City's Browse returns to the list.
-func _return_to_load_list() -> void:
-	if not _browse_from_load: return
-	_browse_from_load = false
-	_host.run_loading("Finding saved cities…","Reading your saved-city list.",open_load_dialog)
+func _load_picked_city(path: String, importing: bool, temporary: bool) -> bool:
+	var loaded: bool
+	if importing: loaded = _host.session.import_city(path)
+	else: loaded = await _host.session.load_during_loading(path, CitySession.LoadSource.BROWSED)
+	if temporary: SystemFilePicker.remove_temporary_copy(path)
+	return loaded
 
 
 func quit_game() -> void:
@@ -439,7 +419,7 @@ func quit_game() -> void:
 	# dialog, file picker or covered save owns input. Do not nest another
 	# prompt or interrupt that work; resume the normal close flow when it ends.
 	if _city_action_blocked() and _pending_city_action.is_empty() and _after_save_action.is_empty():
-		# A form or file picker is closed as Cancel would, and the close goes on.
+		# Close the game's forms. A system picker must finish on its own.
 		_close_simple_dialogs()
 		if not _city_action_blocked():
 			request_city_action(&"quit")
@@ -470,15 +450,10 @@ func raise_window_for_prompt() -> int:
 
 
 ## Close the dialogs that only gather a choice (New City and its terrain
-## chooser, Load, Save As, Share, file pickers and, before any city exists, an
+## chooser, Load, Save As, Share and, before any city exists, an
 ## informational notice), as their Cancel would.
 func _close_simple_dialogs() -> void:
 	var host := _host
-	for picker: FileDialog in [import_dialog, native_load_dialog]:
-		if picker != null and picker.visible:
-			picker.hide()
-			_browse_from_load = false
-			_end_file_picker()
 	if host.share_dialog.is_open():
 		_share_return_path = ""
 		host.share_dialog.close()

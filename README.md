@@ -123,8 +123,10 @@ positions last only for the session.
   Adaven, Aliso Niguel, Bonanza Gap, Foothills Ranch, Grant Pass - Soledad,
   Harbor Palms, Juniper Basin, La Presa, Oro Canyon, Salton Shores, Silver Ridge
   and Valle del Mar.
-- **Import Classic City** opens your own SimCity 2000 `.sc2` cities. Export back
-  to `.sc2` is not supported; progress saves as native `.sc2d`.
+- **Import Classic City** opens your own SimCity 2000 `.sc2` cities. Use
+  **Load City → Browse** for a `.sc2d` file. On macOS, Windows, iPhone and
+  iPad, both commands open the system file picker. Progress saves in the
+  game's `.sc2d` format.
 - **Share City** makes a playable copy to send to a friend. On macOS this opens
   the system Share menu; on Windows it shows the copy in File Explorer.
 - Autosaves every few minutes (**Settings → General → Autosave**) and each

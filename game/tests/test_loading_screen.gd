@@ -9,6 +9,8 @@ const PREFS := "user://loading-test.cfg"
 const SAVE := "user://loading-test.sc2d"
 const NAMED_SAVE := "loading-screen-test-save"
 var host: GameHost
+var picker := preload("res://tests/helpers/fake_system_file_picker.gd").new()
+
 
 func before_each() -> void:
 	host = MAIN.instantiate()
@@ -235,15 +237,24 @@ func test_screen_fits_phone_safe_area_with_keyboard() -> void:
 		check(host.display_layout.logical_rect().encloses(panel.get_global_rect()),"loading content fits the safe area above the keyboard"))
 	await _settle()
 
+func test_unavailable_system_picker_never_opens_a_godot_file_dialog() -> void:
+	if DisplayServer.get_name() != "headless": return
+	await _play()
+	host.files.open_import_dialog()
+	check(host.find_children("*", "FileDialog", true, false).is_empty(), "unavailable native picker must never create a Godot file dialog")
+	check(not host.files.picker_modal, "unavailable picker must release input")
+	check(host.notice_dialog.is_open(), "unavailable picker explains the failure")
+
+
 func test_native_pickers_cover_import_and_load_failures_and_balance_modals() -> void:
 	await _play()
 	var previous := host.sim.city
+	host.files.show_file_picker = picker.open
 	for importing: bool in [true,false]:
 		if importing: host.files.open_import_dialog()
 		else: host.files.open_native_load_dialog()
-		var picker: FileDialog = host.files.import_dialog if importing else host.files.native_load_dialog
-		picker.hide()
-		picker.file_selected.emit("user://missing-loading-city.sc2" if importing else "user://missing-loading-city.sc2d")
+		check_eq(picker.kind, SystemFilePicker.Kind.CLASSIC_CITY if importing else SystemFilePicker.Kind.SAVED_CITY)
+		picker.finish("user://missing-loading-city.sc2" if importing else "user://missing-loading-city.sc2d")
 		check(_screen().visible,"native file selection starts loading")
 		check(not host.files.picker_modal,"picker ownership ends before loading")
 		await _settle()
@@ -253,6 +264,24 @@ func test_native_pickers_cover_import_and_load_failures_and_balance_modals() -> 
 		host.notice_dialog.dismiss()
 		check_eq(host.modal_depth,0)
 		check(not host.is_input_blocked())
+
+func test_picked_classic_file_without_extension_imports_from_temporary_copy() -> void:
+	await _play()
+	var previous := host.sim.city
+	var folder := ProjectSettings.globalize_path("user://test-picked-classic")
+	var path := folder.path_join("Salton Shores")
+	var source := "res://assets/cities/Salton Shores.sc2"
+	check_eq(DirAccess.make_dir_recursive_absolute(folder), OK)
+	check_eq(DirAccess.copy_absolute(source, path), OK)
+	host.files.show_file_picker = picker.open
+	host.files.open_import_dialog()
+	picker.finish(path, OK, true)
+	await _settle()
+	check_ne(host.sim.city, previous, "the selected classic file becomes the current city")
+	check_eq(host.save_path, "", "the import needs its own named save")
+	check(not DirAccess.dir_exists_absolute(folder), "only the temporary picker copy is removed")
+	check(FileAccess.file_exists(source))
+
 
 func test_regeneration_waits_and_preserves_editing_settings() -> void:
 	var params := {"name":"Terrain wait","seed":4242,"hills":0,"water":0,"trees":0}

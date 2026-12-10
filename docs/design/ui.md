@@ -55,7 +55,7 @@ copies the selected native save exactly, with its mayor credit shown in details.
 The Share City dialog reviews the ready copy before system sharing. Apple builds
 use Messages/Mail/AirDrop and other OS services where available. Other desktop
 builds reveal the attachment with Show File. iOS also exposes `shared-cities/`
-through Files; recipients copy attachments into the game folder, then Browse.
+through Files. Recipients can select their downloaded attachment with Browse.
 Sharing leaves the city's save path, unsaved-changes state and simulation
 untouched. Included cities can't be shared from Load City; open one and save a
 personal copy first.
@@ -288,12 +288,15 @@ Help includes starting a city, construction, backup recovery and exploration.
 Load City keeps concise rows and a wrapping selected-save summary containing
 filename, saved date, stage, year and population. Identically named cities can
 be distinguished before loading. Browse opens native `.sc2d` saves outside the
-default save directory; an empty list disables Load and explains the next step.
+default save directory through the system picker. An empty list disables Load
+and leaves Browse available.
 A browsed city opens unchanged but the picked file is never its save
 destination: the first Save asks for a name, as Save City As does, and writes
 into the game's saved cities, where Load City then lists it. Nothing is
-written beside the picked file. A file picked from the saved cities folder
-itself opens as an ordinary load.
+written beside the picked file. On desktop, a file picked from the game's
+saved cities folder opens as an ordinary load. On iOS, Files hands the game a
+temporary copy. Open a personal save from the Load City list to keep saving
+to that slot.
 
 ## Tool identity
 

@@ -6,7 +6,6 @@ class_name ExploreModsPanel
 extends Control
 signal closed
 const PACK_LIMIT := 8
-const FILE_FILTER := "*.scddmod, *.zip ; Explore mod pack"
 var registry: ExploreModRegistry
 var service: ExploreModService
 var progress: ExploreModProgress
@@ -19,7 +18,8 @@ var runtime_note: Label
 ## The outcome of the last action; hidden until something happens.
 var status: Label
 var rows: VBoxContainer
-var picker: FileDialog
+var _file_picker := SystemFilePicker.new()
+var _picking := false
 var _expanded := ""
 var _reset_pending := ""
 var _adding: HFlowContainer
@@ -47,11 +47,11 @@ func _init() -> void:
 	_adding = adding
 	var add_file := UIFactory.make_button("Add pack file…","Choose a .scddmod or .zip pack to add.")
 	add_file.name = "AddPackFile"
-	add_file.pressed.connect(_choose.bind(FileDialog.FILE_MODE_OPEN_FILE))
+	add_file.pressed.connect(_choose.bind(SystemFilePicker.Kind.PACK_FILE))
 	adding.add_child(add_file)
 	var add_folder := UIFactory.make_button("Add pack folder…","Choose a pack's source folder (the one holding its manifest).")
 	add_folder.name = "AddPackFolder"
-	add_folder.pressed.connect(_choose.bind(FileDialog.FILE_MODE_OPEN_DIR))
+	add_folder.pressed.connect(_choose.bind(SystemFilePicker.Kind.PACK_FOLDER))
 	adding.add_child(add_folder)
 	_adding_hint = _label("You can also drop a pack onto this window. Added packs start off, and opening a saved city never turns packs on.",body,UITheme.FONT_SMALL,UITheme.TEXT_MUTED)
 	rows = VBoxContainer.new()
@@ -270,23 +270,21 @@ func _details(column: VBoxContainer, id: String, title: String, entry: Dictionar
 			_say(""))
 		buttons.add_child(cancel)
 
-func _choose(mode: FileDialog.FileMode) -> void:
-	if picker == null:
-		picker = FileDialog.new()
-		picker.name = "PackPicker"
-		picker.access = FileDialog.ACCESS_FILESYSTEM
-		var start_dir := MobilePlatform.desktop_picker_start_dir()
-		if not start_dir.is_empty(): picker.current_dir = start_dir
-		MobilePlatform.configure_file_picker(picker)
-		UIFactory.polish_file_picker(picker)
-		picker.file_selected.connect(_import)
-		picker.dir_selected.connect(_import)
-		add_child(picker)
-	picker.file_mode = mode
-	# Changing the mode resets Godot's title, so set the task label afterward.
-	picker.title = "Add a pack folder" if mode == FileDialog.FILE_MODE_OPEN_DIR else "Add a pack file"
-	picker.filters = PackedStringArray([] if mode == FileDialog.FILE_MODE_OPEN_DIR else [FILE_FILTER])
-	picker.popup_centered_ratio(0.7)
+func _choose(kind: SystemFilePicker.Kind) -> void:
+	if _picking or ExploreLuaBridge.bundled_only(): return
+	_picking = true
+	var error := _file_picker.open(kind, get_window(), _pack_picked)
+	if error != OK: _pack_picked("", error, false)
+
+
+func _pack_picked(path: String, error: Error, _temporary: bool) -> void:
+	_picking = false
+	if not visible: return
+	if error != OK:
+		_say("The system file picker couldn't open. You can also drop a pack onto this window.")
+	elif not path.is_empty():
+		_import(path)
+
 
 func _import(path: String) -> void:
 	if registry == null or path.strip_edges().is_empty(): return

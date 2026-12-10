@@ -1255,6 +1255,7 @@ func _request_speed(speed: int) -> void:
 ## (`from_back`) does the same, except that while a street name is being
 ## typed it cancels that edit (Escape leaves typing to the text field).
 func escape(from_back: bool = false) -> void:
+	if files.picker_modal: return # The system picker handles Cancel.
 	if share_dialog.is_open():
 		share_dialog.close()
 		return
@@ -1639,7 +1640,7 @@ func is_input_blocked() -> bool:
 func _dialog_holds_input() -> bool:
 	return sim.is_mayor_dismissed() or is_casino_open() or _help_sources_open() or _application_suspended or loading_screen.visible or not in_game or title_screen.visible or share_dialog.is_open() or notice_dialog.is_open() \
 		or choice_dialog.is_open() or new_city_dialog.is_open() or load_dialog.is_open() or save_dialog.is_open() \
-		or files.picker_modal or (files.import_dialog != null and files.import_dialog.visible)
+		or files.picker_modal
 
 
 ## True while the January review is the only thing holding the city. Its

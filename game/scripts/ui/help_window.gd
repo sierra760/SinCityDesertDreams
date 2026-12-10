@@ -84,7 +84,7 @@ const ROWS: Array = [
 	["View → Vegetation Zones", "See your city's ground by elevation and set where desert palms give way to piñon-juniper woodland and then pines. Drag a boundary, switch zones on or off, or choose Automatic to follow the terrain."],
 	["Help → Secret Codes", "Try your luck in a founded city. DOUBLEDOWN bets a tenth of the virtual treasury; HIGHROLLER brings city funds and permits; MARKER adds simulated city debt; CHAPEL is just for fun."],
 	["iPhone layout", "Tools opens the tool drawer; choosing a tool closes it. Inspect selects tile inspection; beside the portrait camera use Menu → Inspect. Menu contains the city, view and report commands. Details expands the status; Alerts opens current warnings.", "phone"],
-	["iPhone / iPad files", "Copy .sc2 or .sc2d files into On My iPhone or On My iPad → SC2D in the Files app. Import Classic City or Load City → Browse opens the app folder.", "ios"],
+	["iPhone / iPad files", "Import Classic City or Load City → Browse opens Files. Pick a city from On My iPhone or On My iPad, Downloads, or another Files location.", "ios"],
 	["Android files", "Import Classic City or Load City → Browse opens the system file picker at Downloads, where shared and downloaded cities usually arrive.", "android"],
 	["iPhone / iPad sound", "Music and effects play even in Silent mode and mix with music from other apps. Use the volume buttons, or Settings → Sound to set or turn off music and effects.", "ios"],
 ]

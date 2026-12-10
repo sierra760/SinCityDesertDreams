@@ -1,4 +1,4 @@
-# Apple city sharing
+# Apple city sharing and file selection
 
 Objective-C++ adapter using `UIActivityViewController` on iOS and
 `NSSharingServicePicker` on macOS. It presents only after the player presses
@@ -45,5 +45,11 @@ existing save. The review dialog shows the city and mayor before system sharing.
 Mail, Messages and AirDrop depend on OS availability; Game Center's saved-game
 API is personal iCloud storage rather than file sharing between players.
 On Windows/Linux, Show File reveals the attachment for manual delivery.
-Recipients save the attachment, then use Load City → Browse to open it. On iPad,
-first place the file in the game's Files folder for the sandbox Browse picker.
+Recipients save the attachment, then use Load City → Browse to select it
+from a local folder or Files location.
+
+On iPhone and iPad, Browse and Import Classic City both use
+`UIDocumentPickerViewController`. Its copy mode gives the game read access
+without changing the selected file. The framework moves the temporary document
+into the app's temporary directory before handing it off. The game deletes the
+copy after loading or importing it. macOS uses Godot's native file dialog API.

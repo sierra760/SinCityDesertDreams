@@ -340,11 +340,12 @@ func test_quit_closes_simple_dialogs_and_explains_blocking_ones() -> void:
 
 # Guards against: Browse → Cancel dropping the player out of Load City.
 func test_cancelled_browse_returns_to_the_load_list() -> void:
+	var picker := preload("res://tests/helpers/fake_system_file_picker.gd").new()
+	host.files.show_file_picker = picker.open
 	host.files.open_load_dialog()
 	host.files.open_native_load_dialog()
 	check(not host.load_dialog.is_open())
-	host.files.native_load_dialog.hide()
-	host.files.native_load_dialog.canceled.emit()
+	picker.finish()
 	if not await _wait_for_loading(): return
 	check(host.load_dialog.is_open(),"Cancel returns to the Load list")
 	check_eq(host.modal_depth,1)
