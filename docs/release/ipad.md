@@ -13,6 +13,7 @@ for the compact phone controls.
 | Inspect | The pale outline follows the fingertip. Adjust your finger, then lift to inspect that tile. A stronger teal outline and faint fill mark the Inspect panel’s selected tile until you close it. With a mouse, hover shows the target and click selects it; right-click also inspects. |
 | Locked tools | Tap a locked tool for its name and unlock requirement. Close details returns to the sidebar; the tool remains unavailable. |
 | Pan and zoom | Drag with one finger in Pan mode. Tap Done after using a tool to return to Pan. With any tool selected, a second finger cancels its preview. Drag with two fingers to pan or pinch to zoom. Lift both before starting another tool action. |
+| Rename city | Choose **City → Rename City…**. In Explore, tap Menu first to bring back the city menus. |
 | City clock | Tap Play to resume or Pause to stop. Tap the speed beside it to choose a pace. |
 | Rotate and analyze | Use the View menu for rotation, zoom, underground view and data overlays. |
 | Walk | Use the left analog joystick; drag across open scenery to look. Hold Sprint or tap Jump. On iPad, Attack and Next weapon are also within reach beside Interact. The city menu and footer return when you pause Explore or go back to Build. |

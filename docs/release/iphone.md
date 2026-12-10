@@ -7,7 +7,7 @@ landscape.
 | --- | --- |
 | Tools | Open the scrolling tool drawer. Choosing a tool closes it so you can touch the city. Tap Done when you finish building, then drag with one finger to pan. Tap Tools again (or Close tools) to dismiss it. Terrain tools remain available while shaping a new city. |
 | Inspect | Select tile inspection in a founded or loaded city, then touch and release a tile. On narrow portrait screens, open Menu to find Inspect while a construction tool is selected. |
-| Menu | Open the City, View, Speed, Disasters, Reports and Help commands. |
+| Menu | Open the City, View, Speed, Disasters, Reports and Help commands. Choose **City → Rename City…** to change the current city’s name. |
 | Details / Alerts | Expand the footer's full metrics and warnings. Less collapses it. The compact footer shows the treasury and date. Tap Play or Pause to control the clock, or tap its speed to choose a pace. |
 | Explore | Use the left movement pad and drag across open scenery to look. The right-side actions adapt to walking, driving or flying. Menu pauses movement; Resume continues. |
 

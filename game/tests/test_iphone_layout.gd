@@ -74,11 +74,10 @@ func test_touch_tools_show_price_and_done_in_phone_and_ipad_build() -> void:
 		check_eq(bar.touch_tool_name.text, "Road")
 		check_eq(bar.touch_tool_price.text, "$10")
 		check(host.display_layout.logical_rect().grow(.1).encloses(chip))
-		check(not chip.intersects(host.shell.city_name_button.get_global_rect()))
+		check(not host.shell.city_name_button.visible)
 		if profile[0] == Vector2i(375,667):
 			var row := host.menu_bar.phone_tools_button.get_global_rect()
 			check_eq(chip.position.y, row.position.y, "selected tool shares the single top row")
-			check_eq(host.shell.city_name_button.position.y, row.position.y)
 			check(not host.menu_bar.phone_inspect_button.is_visible_in_tree())
 			check_ge(host.menu_bar._phone_menu.get_popup().get_item_index(GameMenuBar.PHONE_INSPECT_ID), 0)
 			check(not chip.intersects(row))

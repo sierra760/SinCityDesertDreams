@@ -213,6 +213,8 @@ func _build() -> void:
 	_accelerator(&"city_save", KEY_S)
 	_item(city, "Save City As…", &"city_save_as")
 	_accelerator(&"city_save_as", KEY_S, true)
+	_item(city, "Rename City…", &"city_rename")
+	set_shown(&"city_rename", false)
 	_item(city, "Share City…", &"city_share")
 	_item(city, "Import Classic City…", &"city_import")
 	city.add_separator()

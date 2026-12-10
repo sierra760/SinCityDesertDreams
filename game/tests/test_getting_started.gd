@@ -286,7 +286,7 @@ func test_list_fits_phone_tablet_and_desktop_without_covering_the_controls() -> 
 		check(bounds.grow(0.1).encloses(rect), "inside the safe area at %s: %s in %s" % [label, rect, bounds])
 		check(not rect.intersects(host.status_bar.get_global_rect()), "clear of the footer at " + label)
 		if host.toolbar.is_visible_in_tree(): check(not rect.intersects(host.toolbar.get_global_rect()), "clear of the tools at " + label)
-		check(not rect.intersects(host.shell.city_name_button.get_global_rect()), "clear of the city name at " + label)
+		if host.shell.city_name_button.visible: check(not rect.intersects(host.shell.city_name_button.get_global_rect()), "clear of the city name at " + label)
 		for control: Control in host.menu_bar.phone_controls():
 			if control.is_visible_in_tree(): check(not rect.intersects(control.get_global_rect()), "clear of the phone buttons at " + label)
 		if not host.shell.phone_layout: check(not rect.intersects(host.menu_bar.get_global_rect()), "clear of the menu bar at " + label)

@@ -39,7 +39,7 @@ func test_portrait_build_controls_share_one_safe_row() -> void:
 			host.select_tool(tool)
 			await Fixture.settle(self,6)
 			var controls := host.menu_bar.phone_controls()
-			controls.append_array([host.shell.city_name_button, host.toolbar.touch_selection])
+			controls.append(host.toolbar.touch_selection)
 			check_safe_row(controls)
 			check_eq(host.menu_bar.size.y, 44.0)
 			check_eq(host.menu_bar.phone_inspect_button.visible, tool == GameHost.NO_TOOL)
@@ -64,7 +64,7 @@ func test_landscape_build_uses_either_safe_edge_and_asymmetric_insets() -> void:
 		host.select_tool(Tools.Kind.ROAD)
 		await Fixture.settle(self,6)
 		var controls := host.menu_bar.phone_controls()
-		controls.append_array([host.shell.city_name_button,host.toolbar.touch_selection])
+		controls.append(host.toolbar.touch_selection)
 		check_safe_row(controls)
 
 
@@ -143,10 +143,8 @@ func test_ios_explore_pause_and_inspector_use_the_recovered_inset() -> void:
 	await phone(Vector2i(390,844),Rect2i(0,47,390,763))
 	host.open_query(Vector2i(64,64))
 	await Fixture.settle(self,6)
-	var badge := host.shell.city_name_button.get_global_rect()
-	check(host.shell.city_name_button.is_visible_in_tree(),"inspector retains the city name control")
-	check_eq(badge.position.y, host.display_layout.logical_rect().position.y)
-	check_eq(host.query_panel.position.y,badge.end.y+8.0,"inspector clears the badge with one margin")
+	check(not host.shell.city_name_button.visible)
+	check_eq(host.query_panel.position.y,host.menu_bar.get_global_rect().end.y+8.0,"inspector clears the menu with one margin")
 	host.query_panel.close()
 	host.city_view_3d.set_camera_state(Vector3(64,2.4,61),0,48)
 	host.exploration.set_touch_controls_enabled(true)
@@ -159,8 +157,8 @@ func test_ios_explore_pause_and_inspector_use_the_recovered_inset() -> void:
 	await Fixture.settle(self,8)
 	check(host.menu_bar.visible,"pause restores the safe menu row")
 	check_eq(host.menu_bar.position,host.display_layout.logical_rect().position)
-	check(host.shell.city_name_button.is_visible_in_tree(),"pause retains the city name control")
-	check_eq(host.explore_hud._usable_rect().position.y,host.shell.city_name_button.get_global_rect().end.y,"pause reserves the actual city-name row end once")
+	check(not host.shell.city_name_button.visible,"pause keeps the name in the menu")
+	check_eq(host.explore_hud._usable_rect().position.y,host.menu_bar.get_global_rect().end.y,"pause reserves only the menu row")
 
 func test_street_names_panel_uses_actual_chrome_end() -> void:
 	await phone(Vector2i(390,844),Rect2i(0,47,390,763))

@@ -98,34 +98,48 @@ func test_editing_name_survives_regenerating_and_founding() -> void:
 	check(host.found_city())
 	check_eq(host.sim.city.name,"Reborn Junction")
 
-func test_long_names_fit_phone_controls_safe_areas_and_rotation() -> void:
+## Follow the same submenu and signal as tapping the item.
+func choose_rename_from_city_menu() -> void:
+	var menu: PopupMenu = host.menu_bar._menus["City"]
+	if host.shell.phone_layout:
+		check_eq(menu.get_parent(), host.menu_bar._phone_menu.get_popup(), "Menu contains City on iPhone")
+	else:
+		check_eq(menu.get_parent(), host.menu_bar, "City is a top-level iPad menu")
+	for index in menu.item_count:
+		if menu.get_item_text(index) == "Rename City…":
+			check(not menu.is_item_disabled(index))
+			menu.id_pressed.emit(menu.get_item_id(index))
+			return
+	check(false, "City offers Rename City…")
+
+
+func test_ios_menu_renames_without_a_badge_or_new_save_slot() -> void:
 	var button := name_button()
-	if button == null: return
-	host.sim.city.name = "The Very Long City of Silver Springs and Beyond"
-	host.shell.set_chrome_visible(true)
-	for item: Array in [
-		[Vector2i(375,667),Rect2i(0,20,375,647)],
-		[Vector2i(402,874),Rect2i(0,62,402,778)],
-		[Vector2i(667,375),Rect2i(0,0,667,375)],
-		[Vector2i(874,402),Rect2i(62,0,750,381)],
-		[Vector2i(320,568),Rect2i(0,20,320,548)]]:
-		await display(item[0],item[1])
-		var rect := button.get_global_rect()
-		check(button.is_visible_in_tree())
-		check(host.display_layout.logical_rect().grow(.1).encloses(rect),"city name stays inside safe bounds")
-		check_ge(rect.size.y,44.0,"name has a full touch target")
-		check_lt(rect.size.x,280.1,"long names stay compact")
-		check(host.touch_ui_owned(rect.get_center()),"the name never starts a city gesture")
-		for other: Control in host.menu_bar.phone_controls():
-			if other.is_visible_in_tree(): check(not rect.intersects(other.get_global_rect()),"name avoids phone buttons")
-		check(not rect.intersects(host.status_bar.get_global_rect()),"name avoids the footer")
+	host.save_path = "user://existing-city.sc2d"
+	for profile: Array in [
+		[Vector2i(320,568), Rect2i(0,20,320,548)],
+		[Vector2i(440,956), Rect2i(0,62,440,860)],
+		[Vector2i(956,440), Rect2i(62,0,832,420)],
+		[Vector2i(1194,834), Rect2i(0,24,1194,790)]]:
+		await display(profile[0], profile[1])
+		check(not button.is_visible_in_tree())
+		choose_rename_from_city_menu()
+		check(host.notice_dialog.is_open())
+		check_eq(host.notice_dialog.line_edit.text, host.sim.city.name)
+		host.notice_dialog.line_edit.text = "City %d" % profile[0].x
+		host.notice_dialog.dismiss(&"submit")
+		check_eq(host.sim.city.name, "City %d" % profile[0].x)
+		check_eq(host.save_path, "user://existing-city.sc2d")
 	await display(Vector2i(1280,800),Rect2i(0,0,1280,800),false)
 	check(button.is_visible_in_tree())
-	check_lt(button.get_global_rect().end.x,1280.1)
+	check_eq(button.text, "City 1194")
+	check(not host.menu_bar.is_shown(&"city_rename"), "desktop retains the name button")
+	await display(Vector2i(440,956),Rect2i(0,62,440,860))
+	host._show_title()
+	check(not host.menu_bar.is_enabled(&"city_rename"))
 
-func test_name_is_reachable_in_explore_and_blocked_by_other_modals() -> void:
-	var button := name_button()
-	if button == null: return
+
+func test_ios_explore_reclaims_the_name_area_and_can_rename_while_paused() -> void:
 	await display(Vector2i(402,874),Rect2i(0,62,402,778))
 	var city := host.sim.city
 	for x in range(50,80): city.building.put(x,61,Buildings.ROAD_FIRST+NetworkShapes.SHAPE_EW)
@@ -134,28 +148,21 @@ func test_name_is_reachable_in_explore_and_blocked_by_other_modals() -> void:
 	check(host.enter_explore(),"flat city enters Explore")
 	host.exploration.set_physics_process(false)
 	await HostFixture.settle(self,8)
-	check(button.is_visible_in_tree(),"Explore keeps the name accessible")
-	check(not button.get_global_rect().intersects(host.explore_hud._status_panel.get_global_rect()),"name avoids Explore status")
-	check_eq(host.explore_hud._usable_rect(),host.display_layout.logical_rect(),"name leaves the map and thumbs their full safe area")
-	for action: StringName in [&"menu",&"move"]+host.explore_hud.touch_controls._mode_actions():
-		check(not button.get_global_rect().intersects(host.explore_hud.touch_controls.control_rect(action)),"name avoids Explore touch actions")
-	check(not button.get_global_rect().intersects(host.explore_hud.navigation._compact.get_global_rect()),"name avoids Map")
-	button.pressed.emit()
-	check(host.notice_dialog.is_open(),"name opens rename during Explore")
+	check(not host.shell.city_name_button.visible)
+	check_eq(host.explore_hud.city_name_height, 0.0)
+	check_eq(host.explore_hud._usable_rect(),host.display_layout.logical_rect())
+	host.exploration.suspend()
+	await HostFixture.settle(self,8)
+	check(host.menu_bar.is_visible_in_tree())
+	choose_rename_from_city_menu()
+	check(host.notice_dialog.is_open())
 	check_eq(host.modal_depth,1)
-	button.pressed.emit()
-	check_eq(host.notices.pending(),0,"repeated taps cannot stack rename prompts")
+	host.menu_bar.press(&"city_rename")
+	check_eq(host.notices.pending(),0,"one rename prompt at a time")
 	host.escape()
 	check_eq(host.modal_depth,0)
 	check_eq(host.sim.city.name,"Silver Springs")
-	host.exploration.set_touch_controls_enabled(false)
-	host.exploration.resume()
-	await HostFixture.settle(self,8)
-	check(not button.get_global_rect().intersects(host.explore_hud._status_panel.get_global_rect()),"a phone mouse keeps the name clear of status")
-	host.exploration.pause()
-	await display(Vector2i(874,402),Rect2i(62,0,750,381))
-	check(host.display_layout.logical_rect().grow(.1).encloses(button.get_global_rect()),"rotating paused Explore keeps the name safe")
-	check(not button.get_global_rect().intersects(host.menu_bar._phone_menu.get_global_rect()),"rotating paused Explore keeps Menu reachable")
+	check(host.exploration.is_suspended())
 	host.return_to_build()
 
 func test_loaded_long_name_is_not_silently_shortened_by_the_prompt() -> void:
