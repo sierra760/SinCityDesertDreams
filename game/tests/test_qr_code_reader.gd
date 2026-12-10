@@ -425,7 +425,7 @@ func test_supported_platforms() -> void:
 	check(not QrCodeReader.supported_platform("Windows", false, true), "Windows on ARM has no library")
 	check(QrCodeReader.supported_platform("Android", false, true))
 	check(not QrCodeReader.supported_platform("Android", true, false))
-	for os_name: String in ["iOS", "Linux", "Web"]: check(not QrCodeReader.supported_platform(os_name, true, true), os_name)
+	for os_name: String in ["iOS", "Linux"]: check(not QrCodeReader.supported_platform(os_name, true, true), os_name)
 
 
 func test_exports_ship_the_library_and_license() -> void:
@@ -436,7 +436,7 @@ func test_exports_ship_the_library_and_license() -> void:
 	for features: PackedStringArray in [PackedStringArray(["android", "arm64"]), PackedStringArray(["android", "arm64", "vr"])]:
 		check_eq(exporter.call("export_plan", features), {"library": base + "libSCDDQr.android.arm64.so", "tags": PackedStringArray(["android", "arm64"])})
 	for features: PackedStringArray in [PackedStringArray(["ios", "arm64"]), PackedStringArray(["windows", "arm64"]), PackedStringArray(["android", "x86_64"]),
-			PackedStringArray(["linux", "x86_64"]), PackedStringArray(["web", "wasm32"])]:
+			PackedStringArray(["linux", "x86_64"])]:
 		check_eq(exporter.call("export_plan", features), {}, "no library for %s" % str(features))
 	var config := ConfigFile.new()
 	check_eq(config.load(QrCodeReader.CONFIG), OK)

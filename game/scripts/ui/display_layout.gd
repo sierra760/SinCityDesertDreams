@@ -67,7 +67,7 @@ static func resolve_scale(drawable_px: Vector2i, backing_scale: float, requested
 	var usable := Rect2(Vector2(usable_px.position) / scale,Vector2(usable_px.size) / scale)
 	return {"drawable_size":drawable_px,"logical_rect":usable,"full_logical_rect":Rect2(Vector2.ZERO,logical),"usable_rect_px":usable_px,"safe_area_px":safe_area_px,"keyboard_height_px":maxi(0,keyboard_height_px),"requested_percent":requested,"effective_percent":multiplier * 100.0,"scale":scale,"backing_scale":backing,"mobile":mobile,"compact":usable.size.x < 1000.0 or usable.size.y < 640.0}
 
-## Godot 4.6 implements screen_get_scale() only on macOS, iOS, Android, Web and
+## Godot implements screen_get_scale() on macOS, iOS, Android and
 ## Wayland; Windows and X11 always report 1.0 although they are DPI aware and
 ## size windows in physical pixels. On Windows the effective DPI (the player's
 ## display-scaling choice) is the scale reading, snapped to 25% steps.

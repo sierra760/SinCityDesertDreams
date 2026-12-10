@@ -2,9 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## Every character the interface writes is drawn by a bundled font. Browsers
-## give Godot no system font fallback, so a glyph a UI font lacks (an arrow, a
-## disclosure triangle) showed as an empty box on Web.
+## The bundled fonts cover every character the interface writes.
 extends "res://tests/test_case.gd"
 
 ## Folders whose scripts write text players read (recursively).

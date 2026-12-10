@@ -125,16 +125,13 @@ func test_share_city_works_while_settings_is_open() -> void:
 	check_eq(host.modal_depth,0)
 
 
-# Guards against: Web offering "Show File" for what is a browser download there.
-func test_web_share_offers_a_download() -> void:
-	for web: bool in [false, true]:
-		var dialog := ShareCityDialog.new()
-		root.add_child(dialog)
-		dialog.web = web
-		dialog.open({"name": "Webville", "path": "user://shared-cities/Webville.sc2d", "mayor": "", "message": ""})
-		var label := "Download File" if web else "Show File"
-		if not MobilePlatform.is_mobile():
-			check_eq(dialog.reveal_button.text, label)
-			if not dialog.platform.available():
-				check(dialog.feedback.text.begins_with("Select %s, then attach Webville.sc2d" % label), dialog.feedback.text)
-		dialog.free()
+func test_share_offers_to_show_the_copy_on_desktop() -> void:
+	var dialog := ShareCityDialog.new()
+	root.add_child(dialog)
+	dialog.open({"name": "Shareville", "path": "user://shared-cities/Shareville.sc2d", "mayor": "", "message": ""})
+	check_eq(dialog.reveal_button.visible, not MobilePlatform.is_mobile())
+	if dialog.reveal_button.visible:
+		check_eq(dialog.reveal_button.text, "Show File")
+		if not dialog.platform.available():
+			check(dialog.feedback.text.begins_with("Select Show File, then attach Shareville.sc2d"), dialog.feedback.text)
+	dialog.free()

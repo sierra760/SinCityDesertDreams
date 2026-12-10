@@ -3,7 +3,7 @@
 # See LICENSE and LICENSING.md in the repository root.
 
 # Repository checks, the headless Godot suite on Windows and macOS, and
-# unsigned Windows, Linux, Web, macOS and iOS builds. Release signing,
+# unsigned Windows, Linux, macOS and iOS builds. Release signing,
 # notarization and store submission stay outside CI.
 name: CI
 
@@ -120,8 +120,6 @@ jobs:
           path: build/windows
           retention-days: 14
 
-  # Linux and Web builds cannot be run on the development Macs; CI exports
-  # both, smoke-runs the Linux binary and checks the Web build's kernel.
   linux:
     name: Build Linux
     runs-on: ubuntu-latest
@@ -150,36 +148,6 @@ jobs:
         with:
           name: SC2D-linux-x86_64
           path: build/linux
-          retention-days: 14
-
-  web:
-    name: Build Web
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - uses: ./.github/actions/setup-godot
-        with:
-          version: ${{ env.GODOT_VERSION }}
-          templates: web_dlink_nothreads_release.zip
-      - name: Export
-        run: |
-          mkdir -p build/web
-          "$GODOT" --headless --audio-driver Dummy --path game --import
-          "$GODOT" --headless --path game --export-release "Web" "$GITHUB_WORKSPACE/build/web/index.html"
-          # Without the kernel beside index.html the game silently falls back to GDScript.
-          for file in index.html index.js index.wasm index.side.wasm index.pck SCDDGeometry.web.nothreads.wasm; do
-            test -f "build/web/$file" || { echo "::error::export is missing $file"; exit 1; }
-          done
-          grep -q '"gdextensionLibs":\["SCDDGeometry.web.nothreads.wasm"\]' build/web/index.html || { echo "::error::index.html does not load the geometry kernel"; exit 1; }
-          ls -l build/web
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SC2D-web
-          path: build/web
           retention-days: 14
 
   macos:

@@ -72,7 +72,6 @@ var _explore_indoors := false
 ## Turn Explore's occlusion culling on or off (RenderQuality.apply_explore_tier).
 ## Lots keep their boxes afterwards; without culling they do nothing.
 func set_explore_occlusion(on: bool) -> void:
-	on = on and occlusion_culling_supported()
 	if on:
 		if buildings != null: buildings.set_occluders(true, catalog)
 		if not ground_ignores_occlusion: ground_ignores_occlusion = true
@@ -92,11 +91,6 @@ func _apply_explore_occlusion() -> void:
 	if viewport == null: return
 	var wanted := _explore_occlusion and not _explore_indoors
 	if viewport.use_occlusion_culling != wanted: viewport.use_occlusion_culling = wanted
-
-
-## The engine's occlusion culling is not built into Web exports.
-static func occlusion_culling_supported() -> bool:
-	return not OS.has_feature("web")
 
 
 ## Night mode retints the haze that ends a Balanced or Performance Explore view.

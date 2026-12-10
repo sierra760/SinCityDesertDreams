@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## Real-world terrain is imported on a worker thread. A single-threaded Web
-## build starts the thread but never runs it, so the import would wait for
-## ever; there New City offers procedural terrain only.
+## Real-world terrain requires a worker thread. Procedural terrain stays
+## available when worker threads are unavailable.
 extends "res://tests/exploration/async_test_case.gd"
 
 const Fake = preload("res://tests/real_world/fake_terrain_transport.gd")

@@ -278,8 +278,9 @@ baseline appearance.
 
 Native targets are macOS universal and Windows x64. The panel explicitly labels
 unsupported platforms or a missing runtime; ordinary Explore and source pack
-configuration remain usable. A cross-built Windows library still requires runtime verification on Windows. Mobile/web native execution is unavailable. Custom model formats and additional platform runtimes are future extensions
-outside API 1.
+configuration remain usable. A cross-built Windows library still requires
+runtime verification on Windows. Custom model formats and additional platform
+runtimes are future extensions outside API 1.
 
 
 ## Development checks

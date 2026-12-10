@@ -112,8 +112,7 @@ func test_night_mode_row_names_the_bound_key() -> void:
 	check(not touch.contains("{") and not touch.contains("}"),touch)
 
 
-# Guards against: Android phones and tablets (and phone browsers) being told
-# to use the iOS Files app and about the iPhone Silent switch.
+# iOS Files and Silent mode guidance appears only on iOS.
 func test_ios_only_rows_stay_off_other_touch_devices() -> void:
 	for entry: Array in HelpWindow.ROWS:
 		if entry.size() < 2: continue
@@ -122,7 +121,6 @@ func test_ios_only_rows_stay_off_other_touch_devices() -> void:
 		if text.contains("Files app") or text.contains("Silent mode") or text.contains("On My iPhone"):
 			check_eq(tag,"ios","iOS-only guidance is tagged for iOS: "+String(entry[0]))
 	check(not HelpWindow.shows_row("ios",true,false,"Android"),"Android tablets skip iOS rows")
-	check(not HelpWindow.shows_row("ios",true,true,"Web"),"phone browsers skip iOS rows")
 	check(not HelpWindow.shows_row("ios",false,false,"iOS"),"a keyboard-and-mouse guide skips iOS rows")
 	check(HelpWindow.shows_row("android",true,true,"Android") and not HelpWindow.shows_row("android",true,true,"iOS"))
 	var android_files := false

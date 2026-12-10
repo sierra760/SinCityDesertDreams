@@ -4,9 +4,8 @@
 
 ## Dispatches physical surface extraction to the native geometry kernel on
 ## Apple platforms, x86_64 Windows, arm64 Android (phones and standalone
-## headsets) and single-threaded extension-enabled Web templates, and to the
-## GDScript resolver everywhere else. Both paths
-## produce the same results; the kernel only removes the GDScript cost.
+## headsets). Other platforms use the GDScript resolver. Both paths
+## produce the same results.
 extends RefCounted
 
 const CONFIG := "res://addons/scdd_geometry/scdd_geometry.cfg"
@@ -35,10 +34,6 @@ static func supported_platform(platform_name: String = "", has_feature: Callable
 	if not has_feature.is_valid(): has_feature = OS.has_feature
 	if platform_name == "Windows": return has_feature.call("x86_64")
 	if platform_name == "Android": return has_feature.call("arm64")
-	if platform_name == "Web":
-		return has_feature.call("wasm32") and has_feature.call("web_extensions") \
-			and has_feature.call("nothreads") and not has_feature.call("threads") \
-			and not has_feature.call("web_noextensions")
 	return false
 
 

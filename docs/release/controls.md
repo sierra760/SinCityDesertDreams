@@ -13,7 +13,7 @@ Choose **Build**, **Explore** or **General**, then select an action's primary or
 - A conflict message keeps the previous assignment. Build and Explore can share keys; actions used together cannot. Walking Jump and vehicle Brake can share a key.
 - **Restore default bindings** restores all keyboard assignments.
 
-A touch-capable laptop or desktop keeps the mouse-and-keyboard presentation; touch controls and touch guidance are for iPhone, iPad, Android and phone or tablet browsers. In Explore on a laptop or desktop, touching the screen switches to the on-screen touch controls, and moving the mouse switches back.
+A touch-capable laptop or desktop keeps the mouse-and-keyboard presentation; touch controls and touch guidance are for iPhone, iPad and Android. In Explore on a laptop or desktop, touching the screen switches to the on-screen touch controls, and moving the mouse switches back.
 
 In the city, a mouse wheel zooms one step per notch. A precision touchpad or free-spinning wheel zooms in proportion to the swipe, and a sideways scroll pans. On macOS a two-finger trackpad swipe pans and a pinch zooms. Windows reports a vertical two-finger touchpad swipe as wheel scrolling, so there it zooms; pan with a sideways swipe, the arrow keys, middle-drag or the minimap.
 
@@ -25,10 +25,8 @@ On Android, the system Back gesture or button closes the front-most dialog or wi
 
 Connect or pair your controller with your operating system. Desktop builds
 use Godot’s SDL gamepad mappings. On iOS and Android the operating system
-provides controller input, and the Web build uses the browser’s Gamepad API.
-On the Web, click or tap the game and press a controller button to activate
-it. Recognition of an individual controller depends on the OS or browser
-and its available mappings. [Godot controller compatibility](https://docs.godotengine.org/en/latest/tutorials/inputs/controllers_gamepads_joysticks.html)
+provides controller input. Recognition depends on the operating system and
+its available controller mappings. [Godot controller compatibility](https://docs.godotengine.org/en/latest/tutorials/inputs/controllers_gamepads_joysticks.html)
 
 The face button names describe their positions on the controller.
 

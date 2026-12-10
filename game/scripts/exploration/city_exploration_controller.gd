@@ -109,8 +109,8 @@ var _escape_pressed := false
 var _touch_enabled := MobilePlatform.uses_touch()
 ## On a desktop platform (mouse and keyboard by default) the controls follow
 ## the pointer actually in use: the first real screen touch turns on the touch
-## controls, and the next real mouse movement turns them off again. Phones,
-## tablets and mobile browsers always use touch.
+## controls, and the next real mouse movement turns them off again. Phones
+## and tablets always use touch.
 var follow_pointer_kind := not MobilePlatform.uses_touch()
 var _touch_hardware_quarantine: Dictionary = {}
 ## The headset rig when Explore runs in VR (first person); null otherwise.

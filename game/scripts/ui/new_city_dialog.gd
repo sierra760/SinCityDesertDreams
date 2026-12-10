@@ -56,9 +56,8 @@ var terrain_cache: TerrainTileCache
 ## Optional factory for a custom HTTP transport; native HTTPS is used otherwise.
 var terrain_transport_factory: Callable
 var _real_world_candidate := {}
-## Real-world terrain is imported on a worker thread, which a single-threaded
-## Web build cannot run; there the dialog offers procedural terrain only.
-## Tests set this before open().
+## Real-world terrain import requires a worker thread. Tests can override
+## availability before opening the dialog.
 var real_world_available := OS.has_feature("threads")
 var _source_header: Control
 ## Real-world entry was chosen while the connection check was still running;

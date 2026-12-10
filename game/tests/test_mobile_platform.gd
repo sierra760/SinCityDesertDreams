@@ -18,10 +18,6 @@ func test_touch_detection_keeps_mobile_and_desktop_touch_distinct() -> void:
 	check(not platform.uses_touch({"os_name":"macOS","touchscreen":true,"features":[]}),"a touch-capable desktop keeps its mouse and keyboard presentation")
 	check(not platform.uses_touch({"os_name":"Windows","touchscreen":true,"features":[]}))
 	check(not platform.uses_touch({"os_name":"macOS","touchscreen":false,"features":[]}))
-	check(not platform.uses_touch({"os_name":"Web","features":["web"]}),"a desktop browser is not touch-first")
-	check(platform.uses_touch({"os_name":"Web","features":["web","web_android"]}),"a phone or tablet browser is touch-first")
-	check(platform.uses_touch({"os_name":"Web","features":["web","web_ios"]}))
-	check(not platform.is_mobile({"os_name":"Web","features":["web","web_ios"]}),"browser builds keep the desktop window policy")
 
 func test_desktop_picker_starts_in_downloads_then_documents() -> void:
 	var platform: Variant = _platform()
@@ -174,36 +170,14 @@ func test_macos_distribution_export_uses_developer_id() -> void:
 	check_eq(presets.get_value(store_options,"codesign/identity",""),"Apple Distribution")
 	check_eq(presets.get_value(store_options,"codesign/entitlements/app_sandbox/enabled",false),true)
 
-## A browser has no native file dialog and its virtual filesystem root holds
-## engine internals (/dev, /proc, the game's own index.pck). Its custom picker
-## stays inside the game's persistent storage instead.
-func test_web_picker_is_bounded_to_userdata() -> void:
-	var platform: Variant = _platform()
-	if platform == null: return
-	check_eq(platform.desktop_picker_start_dir({"os_name":"Web","system_dirs":[_existing_dir()]}),"","a browser has no host folders to start in")
-	for features: Array in [["web"],["web","web_android"],["web","web_ios"]]:
-		var picker := FileDialog.new()
-		root.add_child(picker)
-		picker.access = FileDialog.ACCESS_FILESYSTEM
-		picker.current_dir = _existing_dir()
-		platform.configure_file_picker(picker,{"os_name":"Web","features":features,"native_file_dialog":false})
-		check_eq(picker.access,FileDialog.ACCESS_USERDATA,"browser picker stays in user data for %s" % [features])
-		check_eq(picker.current_dir,"user://")
-		check(not picker.use_native_dialog)
-		check(not picker.show_hidden_files)
-		picker.free()
-
-## iOS keeps applications alive and a browser tab cannot close itself: quitting
-## there only freezes the page, so those builds close the city instead.
+## iOS closes the city and returns to the title.
 func test_quitting_the_application_is_offered_only_where_it_works() -> void:
 	var platform: Variant = _platform()
 	if platform == null: return
 	for os_name: String in ["macOS","Windows","Linux","Android"]:
 		check(platform.can_quit_application({"os_name":os_name,"features":[]}),"Quit closes the game on " + os_name)
 	check(not platform.can_quit_application({"os_name":"iOS","features":[]}),"iOS keeps applications alive")
-	for features: Array in [["web"],["web","web_android"],["web","web_ios"]]:
-		check(not platform.can_quit_application({"os_name":"Web","features":features}),"a browser tab cannot quit (%s)" % [features])
-	check_eq(platform.can_quit_application(),OS.get_name() != "iOS" and not OS.has_feature("web"))
+	check_eq(platform.can_quit_application(),OS.get_name() != "iOS")
 
 const INCOMING := "user://incoming-cities-test"
 

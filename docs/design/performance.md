@@ -11,7 +11,7 @@ Explore uses a finer automatic mesh-detail budget than Build: High, Balanced and
 Explore on a screen has its own settings (a headset's are in `docs/design/vr-explore.md`):
 
 - Sun shadows reach about 500 m on High and 320 m on Balanced, with the nearest cascade about 30 m deep. With the aerial view's range (the whole map) the nearest cascade was about 600 m deep, too coarse to hold a palm trunk or a person, and every cascade drew the city.
-- Whatever stands wholly behind buildings is not drawn. Lots carry boxes that lie inside their models' walls (`occluders.json`, one shared shape per box size; about 21 MB in the largest bundled city); the terrain and unbatched roads are never hidden by them, and culling is off while the explorer is inside a building or station. Web exports have no occlusion culling.
+- Whatever stands wholly behind buildings is not drawn. Lots carry boxes that lie inside their models' walls (`occluders.json`, one shared shape per box size; about 21 MB in the largest bundled city); the terrain and unbatched roads are never hidden by them, and culling is off while the explorer is inside a building or station.
 - Performance ends the view in desert haze about 1 km out (the headset's distance); the camera sees just past full haze. High and Balanced see to the horizon. A weather pack's haze is drawn over the view's own, so clear weather never exposes the end of the view.
 
 ## Runtime strategy
@@ -72,10 +72,3 @@ facets that become broad at finer bin sizes. It checks interleaved edge owners,
 clipping boundary vertices/winding, detached outputs and empty packed inputs.
 
 Simulation cache regressions compare full-scan district discovery, cold transport graphs, legacy commuter paths/work counts and full-scan farm eligibility, including raw layer edits and city rebinds (`test_tourism_site_reuse.gd`, `test_tourism_structure_reuse.gd`, `test_transport_transition_reuse.gd`, `test_agricultural_growth_sparse_work.gd`).
-
-The single-threaded Web export can use the same C++ physical-geometry kernel
-compiled to WebAssembly. It requires the matching extension-enabled wasm32
-template and packaged side module. Other Web template variants keep the
-portable resolver; native-kernel availability does not change graphics quality
-or simulation behavior. See `native/geometry-kernel/README.md` for the pinned
-SDK, rebuild command and Web packaging requirements.
