@@ -493,6 +493,13 @@ func _step_clock(delta: float, explore_clock: bool) -> void:
 		var segment := graph.highway_segment(a.cell,a.previous,a.next,int(a.get(&"lane",0))) if a.domain==&"highway" else {}
 		a.t = maxf(prior_t,minf(prior_t + speed*delta / maxf(.12,float(segment.get("length",1.0))),limit))
 		var advanced := (float(a.t)-prior_t)*maxf(.12,float(segment.get("length",1.0)))
+		if detail_manager != null and a.domain == &"rail":
+			if a.previous == a.next:
+				# The terminal path doubles back while the body keeps facing the
+				# same way. Any overshoot is already on the outbound track.
+				var progress := float(a.t)
+				advanced = _rail_terminal_offset(progress)-_rail_terminal_offset(prior_t)-maxf(0.0,progress-1.0)
+			if a.get(&"reversed",false): advanced = -advanced
 		a.stopped = float(a.t) == prior_t
 		if explore_clock:
 			a.mod_phase = float(a.get("mod_phase",0.0)) + (float(a.t)-prior_t)*16.0
@@ -727,7 +734,7 @@ func actor_pose(a: Dictionary) -> Transform3D:
 		var direction: Vector2
 		if a.domain == &"rail":
 			# A locomotive backs out without rotating its body at a terminal.
-			offset = entry+excursion*(.35*sin(angle))
+			offset = entry+excursion*_rail_terminal_offset(float(a.t))
 			direction = excursion * (-1.0 if a.get(&"reversed",false) else 1.0)
 		elif a.domain == &"water":
 			# A loop with distinct sides avoids the zero-tangent out-and-back cusp.
@@ -750,6 +757,9 @@ func actor_pose(a: Dictionary) -> Transform3D:
 		if not _pose_paths.has(pose_id) and _pose_paths.size() >= POSE_PATH_LIMIT: _pose_paths.clear()
 		_pose_paths[pose_id] = path
 	return _sample_pose_path(a,path,style)
+
+static func _rail_terminal_offset(progress: float) -> float:
+	return .35*sin(PI*clampf(progress,0,1))
 
 func _sample_pose_path(a: Dictionary, path: Dictionary, style: int) -> Transform3D:
 	var start: Vector2 = path.start
