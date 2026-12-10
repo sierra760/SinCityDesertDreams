@@ -19,12 +19,17 @@ import hashlib
 import io
 import tempfile
 import importlib.util
+from xml.parsers.expat import ExpatError
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTAINER = 'iCloud.com.sierraburkhart.sincitydesertdreams'
 BUNDLE = 'com.sierraburkhart.sincitydesertdreams'
 TEAM = '2LK9LNU9V8'
 CUSTOM_OVERRIDE = 'application/config/project_settings_override'
+STORE_FEATURE = 'apple_store_icloud'
+ENABLED = 'apple_cloud/enabled'
+STORE_OVERRIDE = ENABLED + '.' + STORE_FEATURE
+STORE_MAC_TEMPLATE = 'res://export/apple-cloud/macos.zip'
 
 
 def validate_product(*, info, entitlements, profile, native, signed,
@@ -98,19 +103,44 @@ def sections(path):
     return result
 
 
+def preset_plist(options, key):
+    try:
+        fragment = json.loads(options.get(key, '""'))
+        return plistlib.loads(('<plist><dict>' + fragment + '</dict></plist>').encode())
+    except (ValueError, plistlib.InvalidFileException, ExpatError):
+        return {}
+
+
 def check_source(root=ROOT):
     errors = []
     def require(ok, message):
         if not ok: errors.append(message)
     project = sections(root / 'game/project.godot')
-    require(project.get('apple_cloud', {}).get('enabled') == 'false', 'Tracked project must keep unprovisioned cloud disabled')
-    require(project.get('apple_cloud', {}).get('container_id') == json.dumps(CONTAINER), 'Wrong project container')
+    require(project.get('apple_cloud') == {
+        'enabled': 'false', 'enabled.' + STORE_FEATURE: 'true', 'container_id': json.dumps(CONTAINER),
+    }, 'Project must enable iCloud only for the store feature')
     require('res://addons/apple_cloud/plugin.cfg' in project.get('editor_plugins', {}).get('enabled', ''), 'Cloud exporter is not enabled')
     presets = sections(root / 'game/export_presets.cfg')
     macs = []
+    cloud_presets = set()
     for section, preset in presets.items():
         if not re.fullmatch(r'preset\.\d+', section): continue
         options = presets.get(section + '.options', {})
+        name = json.loads(preset.get('name', '""'))
+        platform = json.loads(preset.get('platform', '""'))
+        store_enabled = (platform, name) in {('macOS', 'macOS App Store'), ('iOS', 'iOS')}
+        features = json.loads(preset.get('custom_features', '""')).split(',')
+        require((STORE_FEATURE in [feature.strip() for feature in features]) is store_enabled,
+                f'{name}: only the store presets should carry the iCloud feature')
+        if store_enabled:
+            cloud_presets.add(name)
+            entitlements_key = 'codesign/entitlements/additional' if platform == 'macOS' else 'entitlements/additional'
+            expected = {
+                'com.apple.developer.icloud-container-identifiers': [CONTAINER],
+                'com.apple.developer.icloud-services': ['CloudKit'],
+                'com.apple.developer.icloud-container-environment': 'Production',
+            }
+            require(preset_plist(options, entitlements_key) == expected, f'{name}: wrong Production CloudKit entitlements')
         if preset.get('platform') == '"macOS"':
             macs.append((preset, options))
             require(options.get('codesign/entitlements/custom_file', '""') == '""', 'Never point Godot cleanup at a tracked custom entitlement file')
@@ -118,14 +148,18 @@ def check_source(root=ROOT):
             for arch in ['arm64', 'x86_64']:
                 require(options.get('application/min_macos_version_' + arch) == '"%s"' % APP_MINIMUM[arch], f'Mac {arch} plist minimum must be {APP_MINIMUM[arch]} (engine and native minimums)')
         if preset.get('platform') in ['"macOS"', '"iOS"']:
-            fragment = json.loads(options.get('application/additional_plist_content', '""'))
-            try: info = plistlib.loads(('<plist><dict>' + fragment + '</dict></plist>').encode())
-            except Exception: info = {}
-            require(info.get('SCDDCloudKitEnabled') is False and info.get('SCDDCloudKitContainer') == CONTAINER, 'Unconfigured Apple presets require sealed disabled flags')
+            info = preset_plist(options, 'application/additional_plist_content')
+            require(info.get('SCDDCloudKitEnabled') is store_enabled and info.get('SCDDCloudKitContainer') == CONTAINER,
+                    f'{name}: sealed CloudKit flags must match the export preset')
+    require(cloud_presets == {'macOS App Store', 'iOS'}, 'Both Apple store presets must enable iCloud')
     dmg = [(p, o) for p, o in macs if p.get('name') == '"macOS"']
     store = [(p, o) for p, o in macs if p.get('name') == '"macOS App Store"']
     require(len(dmg) == 1 and dmg[0][1].get('export/distribution_type') == '1' and dmg[0][0].get('export_path', '').endswith('.dmg"'), 'Preserve Developer ID DMG route')
     require(len(store) == 1 and store[0][1].get('export/distribution_type') == '2' and store[0][1].get('codesign/entitlements/app_sandbox/enabled') == 'true' and store[0][0].get('export_path', '').endswith('.pkg"'), 'Separate sandboxed Mac App Store PKG preset required')
+    for _, options in store:
+        for build in ['debug', 'release']:
+            require(options.get('custom_template/' + build) == json.dumps(STORE_MAC_TEMPLATE),
+                    f'Mac App Store {build} must use the private CloudKit template')
     for name in ['developer-id', 'mac-app-store']:
         for suffix, env in [('', 'Production'), ('-development', 'Development')]:
             path = root / f'game/platform/apple-cloud/{name}{suffix}.entitlements'
@@ -194,7 +228,7 @@ def cloud_settings(data):
     for _ in range(count):
         key = read_exact(stream, uint32(stream)).decode('utf-8')
         value = read_exact(stream, uint32(stream))
-        if not (key.startswith('apple_cloud/') or key == CUSTOM_OVERRIDE or key.startswith(CUSTOM_OVERRIDE + '.')): continue
+        if not (key.startswith('apple_cloud/') or key == '_custom_features' or key == CUSTOM_OVERRIDE or key.startswith(CUSTOM_OVERRIDE + '.')): continue
         if key in result: raise ValueError('Duplicate cloud project setting')
         if len(value) == 8 and struct.unpack('<I', value[:4])[0] == 1:
             result[key] = struct.unpack('<I', value[4:])[0] == 1
@@ -278,7 +312,17 @@ def inspect_pack(path, require_enabled=True, executable_path=None):
             for key in list(settings):
                 if key == CUSTOM_OVERRIDE or key.startswith(CUSTOM_OVERRIDE + '.'):
                     if settings.pop(key) != '': errors.append('Custom ProjectSettings override is unsupported: ' + key)
-            if settings.get('apple_cloud/enabled') is not require_enabled: errors.append('Packed apple_cloud/enabled does not match expected state')
+            features = settings.pop('_custom_features', '')
+            if not isinstance(features, str):
+                errors.append('Invalid packed export features')
+                features = ''
+            enabled = settings.get(ENABLED)
+            if STORE_OVERRIDE in settings:
+                if settings.pop(STORE_OVERRIDE) is not True:
+                    errors.append('Invalid packed store iCloud override')
+                elif STORE_FEATURE in features.split(',') and enabled is False:
+                    enabled = True
+            if enabled is not require_enabled: errors.append('Packed apple_cloud/enabled does not match expected state')
             if settings.get('apple_cloud/container_id') != CONTAINER: errors.append('Wrong packed apple_cloud/container_id')
             if set(settings) != {'apple_cloud/enabled', 'apple_cloud/container_id'}: errors.append('Unexpected cloud overrides/settings')
     return errors
@@ -335,7 +379,7 @@ def main(argv=None):
     try: errors = check_source() if args.source else inspect_product(args.product, args.distribution, args.environment)
     except (OSError, ValueError, plistlib.InvalidFileException) as exc: errors = [str(exc)]
     for error in errors: print('FAIL:', error)
-    if not errors: print('PASS: source templates only; account registration remains unverified' if args.source else 'PASS: signed product packaging; account/schema/device verification remains separate')
+    if not errors: print('PASS: source export configuration' if args.source else 'PASS: signed product packaging; account/schema/device verification remains separate')
     return 1 if errors else 0
 
 if __name__ == '__main__': sys.exit(main())

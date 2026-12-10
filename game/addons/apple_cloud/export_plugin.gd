@@ -15,7 +15,7 @@ func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _fl
 	add_file(notice,FileAccess.get_file_as_bytes(notice),false)
 	# The loader script reads the configuration and stays inert without the
 	# library, so a build that cannot use iCloud carries no CloudKit code.
-	if not ships_library(ProjectSettings.get_setting("apple_cloud/enabled", false)): return
+	if not ships_library(ProjectSettings.get_setting_with_override_and_custom_features("apple_cloud/enabled", features)): return
 	if "ios" in features:
 		add_apple_embedded_platform_embedded_framework("res://addons/apple_cloud/bin/SCDDAppleCloud.framework")
 	else:

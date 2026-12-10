@@ -7,12 +7,14 @@ identity, cloud ancestry and synchronization receipts live outside that file.
 
 ## Availability and preferences
 
-The checked-in project keeps `apple_cloud/enabled=false`. Both project settings
-and the sealed main application's cloud configuration must be enabled before
-the native adapter is available. Editor, headless, unsupported-platform and iOS
-simulator execution cannot use the transport. The `icloud_saves` preference
-defaults true when support is available and can be changed in Options. Turning
-it off retains existing cloud copies and local/offline saving remains available.
+The macOS App Store and iOS presets enable `apple_cloud/enabled` through the
+`apple_store_icloud` export feature. The project defaults to local saves
+elsewhere. The native adapter also requires the cloud flags sealed into the
+main application and valid platform signing. Editor, headless, unsupported
+platforms and the iOS simulator cannot use the transport. The `icloud_saves`
+preference defaults to true when iCloud is available and can be changed in
+Options. Turning it off retains existing cloud copies and local saving works
+offline.
 
 While synchronization is unsupported or off, the cloud session does no capture,
 copy or validation work: ordinary saves and recovery behave as plain local
@@ -151,7 +153,7 @@ It bounds ZIP and Mach-O structures, preserves existing payloads and writes a
 hash manifest. It does not sign an application; intermediate signatures become
 stale and normal export/signing must follow before use.
 
-`tools/check_apple_cloud_export.py` checks disabled source configuration or an
+`tools/check_apple_cloud_export.py` checks the store export configuration or an
 actual signed product. It inspects the packaged settings, native architecture,
 main-executable framework linkage and signing contract. Its Python tests use
 synthetic packages and template structures. Source checks, product inspection
