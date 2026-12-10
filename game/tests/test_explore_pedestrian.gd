@@ -148,6 +148,17 @@ func test_curb_step_and_descent() -> void:
 	check_between(actor.position.y,GROUND-.003,GROUND+.003)
 	check(reports.is_empty())
 
+func test_walking_obliquely_onto_a_road() -> void:
+	var city := flat_city()
+	for z: int in range(17,30):
+		city.building.put(20,z,NetworkShapes.shape_id(NetworkShapes.Family.ROAD,5))
+	if not setup(city,Vector3(19.96,GROUND,23.5)): return
+	await physics_frame
+	await drive(580,Vector2(.35,-sqrt(1.0-.35*.35)))
+	check_gt(actor.position.x,20.23,"ordinary walking crosses the verge, shoulder, and asphalt edges")
+	check_between(actor.position.y,GROUND+.038,GROUND+.043,"feet come to road height without a jump")
+	check(reports.is_empty(),"walking onto the road never triggers recovery")
+
 func test_taller_than_step_limit_is_blocked() -> void:
 	if not setup(): return
 	Fixture.box(fixture,Vector3(22.5,GROUND+.025,22.32),Vector3(.4,.05,.12),16)
