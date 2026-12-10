@@ -52,11 +52,18 @@ func test_phone_top_buttons_float_and_leave_the_strip_to_the_city() -> void:
 			check(Rect2(Vector2.ZERO,Vector2(display[0])).grow(.1).encloses(rect),"button on screen")
 			if safe.position.y > 44.0: continue
 			check(safe.grow(.1).encloses(rect),"landscape buttons stay in the safe area")
-		# Between the left buttons and Menu, the strip is city.
-		var gap := Vector2((controls[0].get_global_rect().end.x+bar._phone_menu.get_global_rect().position.x)*.5,bar._phone_menu.get_global_rect().get_center().y)
-		# In portrait that gap is the camera housing, outside the safe area.
-		if safe.has_point(gap): check(not host.touch_ui_owned(gap),"space between buttons is a city gesture")
-		else: check(host.touch_ui_owned(gap),"camera housing is never a city gesture")
+		# The selected tool, city badge and Inspect can share the top row.
+		# Every exposed point between the actual faces must reach the map.
+		var row_y := bar._phone_menu.get_global_rect().get_center().y
+		var clear_points := 0
+		for x in range(ceili(controls[0].get_global_rect().end.x), floori(bar._phone_menu.get_global_rect().position.x), 4):
+			var point := Vector2(x, row_y)
+			var covered := bar.owns_point(point) or host.shell.city_name_button.get_global_rect().has_point(point)
+			covered = covered or (host.toolbar.touch_selection.is_visible_in_tree() and host.toolbar.touch_selection.get_global_rect().has_point(point))
+			if covered: continue
+			check_eq(host.touch_ui_owned(point), not safe.has_point(point), "exposed top row pans inside the safe area")
+			clear_points += 1
+		check_gt(clear_points, 0, "buttons leave a gap")
 
 func test_phone_footer_is_one_face_and_messages_fold_into_details() -> void:
 	for display: Array in [PORTRAIT,LANDSCAPE]:
@@ -146,15 +153,27 @@ func test_short_narrow_walking_keeps_every_action() -> void:
 	for width in [320,375,430]:
 		touch.set_usable_rect(Rect2(0,50,width,250))
 		touch.set_mode(0)
-		check(&"weapon" in touch._mode_actions(),"switching weapons never needs a bigger screen")
-		var rects: Array[Rect2] = [touch.control_rect(&"move")]
+		check(not touch._buttons[&"attack"].visible and not touch._buttons[&"weapon"].visible,"walking starts with the weapon controls folded")
+		check(touch._buttons[&"sprint"].visible and touch._buttons[&"jump"].visible,"movement actions need one tap")
+		var interact := touch.control_rect(&"interact")
+		var disclosure := InputEventScreenTouch.new()
+		disclosure.position = touch.control_rect(&"weapons").get_center()
+		disclosure.pressed = true
+		touch.handle_event(disclosure)
+		disclosure.pressed = false
+		touch.handle_event(disclosure)
+		check(&"weapon" in touch._mode_actions(),"switching weapons stays available in play")
+		var rects: Array[Rect2] = [touch.control_rect(&"move"),touch.control_rect(&"menu")]
 		for action: StringName in touch._mode_actions():
 			var rect := touch.control_rect(action)
 			check(touch._buttons[action].visible,str(action)+" shown")
 			check(Rect2(0,50,width,250).grow(.1).encloses(rect),str(action)+" fits")
+			check_ge(rect.size.x,44)
+			check_ge(rect.size.y,44)
 			for other: Rect2 in rects: check(not other.intersects(rect),str(action)+" has its own finger")
 			rects.append(rect)
-		var interact := touch.control_rect(&"interact")
-		var attack := touch.control_rect(&"attack")
-		check(is_equal_approx(interact.position.y,attack.position.y) and attack.position.x < interact.position.x,"Attack sits beside Interact")
+		check_eq(touch.control_rect(&"interact"),interact,"opening Weapons keeps Interact under the thumb")
+		for mode in [ExploreActorProfile.Mode.DRIVE,ExploreActorProfile.Mode.FLY]:
+			touch.set_mode(mode)
+			check_eq(touch.control_rect(&"interact"),interact,"changing actor keeps the same Interact target")
 	touch.free()

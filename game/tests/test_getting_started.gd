@@ -311,6 +311,24 @@ func test_list_fits_phone_tablet_and_desktop_without_covering_the_controls() -> 
 			list.set_collapsed(false)
 
 
+func test_touch_tool_folds_first_steps_to_one_button() -> void:
+	for size_px: Vector2i in [Vector2i(375,667), Vector2i(820,1180)]:
+		await _display(size_px, Rect2i(Vector2i.ZERO, size_px), true)
+		await _found()
+		check(not list.collapsed)
+		if host.shell.phone_layout: host.shell.set_phone_tools_open(true)
+		host.toolbar.button_for(Tools.Kind.ROAD).pressed.emit()
+		await HostFixture.settle(self, 8)
+		check(list.collapsed and list.is_visible_in_tree())
+		check(list.collapse_button.text.contains("Getting started") and list.collapse_button.text.contains("0/6"))
+		check_eq(list.size.y, 44.0)
+		check_lt(list.size.x, 160.0)
+		check(not list.close_button.is_visible_in_tree())
+		list.collapse_button.pressed.emit()
+		await HostFixture.settle(self, 4)
+		check(not list.collapsed and list.close_button.is_visible_in_tree(), "the player can reread or close it while building")
+
+
 func _press(action: StringName) -> void:
 	var event := InputEventAction.new()
 	event.action = action
@@ -378,7 +396,7 @@ func test_keyboard_and_controller_focus_reach_the_list() -> void:
 
 func test_last_step_names_the_control_on_the_device_in_use() -> void:
 	check(GettingStarted.clock_step_text(InputDevice.Kind.GAMEPAD, false, "P").contains("press Start"))
-	check(GettingStarted.clock_step_text(InputDevice.Kind.TOUCH, true, "P").contains("tap the pause button in the footer"))
+	check(GettingStarted.clock_step_text(InputDevice.Kind.TOUCH, true, "P").contains("tap the Play button in the footer"))
 	check(GettingStarted.clock_step_text(InputDevice.Kind.TOUCH, false, "P").contains("tap the speed readout in the footer"))
 	var keys := GettingStarted.clock_step_text(InputDevice.Kind.KEYBOARD_MOUSE, false, "K")
 	check(keys.contains("click the speed readout in the footer") and keys.contains("press K"), keys)
@@ -394,7 +412,7 @@ func test_last_step_names_the_control_on_the_device_in_use() -> void:
 	InputDevice.last = InputDevice.Kind.KEYBOARD_MOUSE
 	host.menu_bar.key_hint_environment = {"os_name": "iOS", "hardware_keyboard": false}
 	await _display(Vector2i(390, 844), Rect2i(0, 47, 390, 763), true)
-	check(line.text.contains("tap the pause button"), "a phone that has not been touched yet still gets touch wording: " + line.text)
+	check(line.text.contains("tap the Play button"), "a phone that has not been touched yet still gets touch wording: " + line.text)
 	host.menu_bar.key_hint_environment = {"os_name": "iOS", "hardware_keyboard": true}
 	await HostFixture.settle(self, 2)
 	check(line.text.contains("press P"), "a keyboard attached to a tablet is named: " + line.text)

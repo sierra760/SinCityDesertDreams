@@ -8,7 +8,7 @@
 class_name ExploreHUD
 extends CanvasLayer
 
-signal suspension_changed
+signal chrome_changed
 signal destination_selected(station_id: int, destination_id: int)
 signal resume_requested
 signal menu_requested
@@ -143,7 +143,6 @@ func set_chrome_insets(top: float, bottom: float) -> void:
 
 func show_session(on: bool) -> void:
 	visible = on
-	if is_instance_valid(touch_controls): touch_controls.set_session_active(on)
 	if is_instance_valid(navigation):
 		set_navigation_expanded(false)
 		navigation.set_session_active(on)
@@ -161,7 +160,7 @@ func set_suspended(on: bool, focus_resume: bool = true) -> void:
 		_panel.visible = on and not (is_instance_valid(navigation) and navigation.expanded)
 	_update_hint()
 	_reflow()
-	if changed: suspension_changed.emit()
+	if changed: chrome_changed.emit()
 	if on and focus_resume and (not _touch_enabled or _gamepad_active):
 		focus_resume_button()
 
@@ -532,7 +531,6 @@ func _phone_status_text(full: bool = false) -> String:
 				var text := label.text
 				if not full: text = text.replace("Interact to ","Interact: ").replace("nearby vehicle","vehicle")
 				lines.append(text)
-	if lines.is_empty(): lines.append(_actor_label.text)
 	return "\n".join(lines)
 
 func mods_available() -> bool:
@@ -560,10 +558,16 @@ func _reflow() -> void:
 	_critical_scroll.visible = not phone
 	_phone_summary.visible = phone
 	_phone_details.visible = phone and _suspended
+	var mobile_touch := _touch_enabled and is_instance_valid(_layout) and bool(_layout.metrics.get("mobile",false))
+	var summary := _phone_status_text() if mobile_touch else ""
 	if phone:
-		_set_label_text(_phone_summary,_phone_status_text())
-		_set_label_text(_phone_details,_phone_status_text(true)+"\nLeft thumb: move · Drag the right side to look.")
-	_status_panel.visible = not (is_instance_valid(navigation) and navigation.expanded) and not (phone and _suspended)
+		_set_label_text(_phone_summary,summary)
+		_set_label_text(_phone_details,_phone_status_text(true)+"\nMove with the pad. Drag the open world to look.")
+	var map_open := is_instance_valid(navigation) and navigation.expanded
+	# The walking avatar already shows its mode. Report prompts and changes
+	# as soon as they arrive. Tablets also keep their live walking speed.
+	var idle_walk := mobile_touch and not _suspended and summary.is_empty() and (phone or is_zero_approx(_speed_mps))
+	_status_panel.visible = not map_open and not idle_walk and not (phone and _suspended)
 	_critical_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if phone else ScrollContainer.SCROLL_MODE_DISABLED
 	# Put the current interaction directly after actor identity on phones;
 	# metrics and longer transit feedback remain in the same touch scroll.
@@ -610,11 +614,12 @@ func _reflow() -> void:
 	else:
 		_status_panel.add_theme_stylebox_override("panel",UITheme.window_stylebox())
 	_status_panel.size = Vector2(status_width, status_height)
+	var status_rect := _status_panel.get_rect() if _status_panel.visible else Rect2()
 	if is_instance_valid(navigation):
-		navigation.apply_layout(available,_status_panel.get_rect(),_touch_enabled)
+		navigation.apply_layout(available,status_rect,_touch_enabled)
 		if _touch_enabled and is_instance_valid(touch_controls._look_label):
 			touch_controls._look_label.visible = not phone and not _suspended and not touch_controls._look_label.get_rect().intersects(navigation._compact.get_rect())
-	if is_instance_valid(touch_controls): touch_controls.set_status_rect(_status_panel.get_rect())
+	if is_instance_valid(touch_controls): touch_controls.set_status_rect(status_rect)
 	var width := minf(390.0, available.size.x - margin * 2.0)
 	# The paused panel is as tall as its content, up to the usable height;
 	# only what does not fit scrolls.
@@ -623,7 +628,6 @@ func _reflow() -> void:
 		panel_touch_reflow(available,margin,width,height)
 		return
 	var panel_position := available.position + (available.size - Vector2(width, height)) * .5
-	var status_rect := _status_panel.get_rect()
 	if Rect2(panel_position, Vector2(width, height)).intersects(status_rect):
 		var below_height := available.end.y - margin - status_rect.end.y - margin
 		var heading := _scroll.get_child(0).get_child(0) as Label
@@ -738,7 +742,10 @@ static func _destination_name(status: Dictionary) -> String:
 
 func set_navigation_expanded(on: bool) -> void:
 	if not is_instance_valid(navigation): return
+	var changed := navigation.expanded != on
+	touch_controls.set_session_active(visible and not on)
 	navigation.set_expanded(on)
 	_panel.visible = _suspended and not on
 	_status_panel.visible = not on
 	_reflow()
+	if changed: chrome_changed.emit()

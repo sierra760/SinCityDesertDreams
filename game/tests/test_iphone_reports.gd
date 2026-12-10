@@ -56,9 +56,59 @@ func test_phone_dialogs_keep_actions_inside_notch_and_keyboard_rect() -> void:
 					check(scroll.get_h_scroll_bar().max_value<=scroll.get_h_scroll_bar().page+1.0,"both terrain-source captions fit without sideways reading")
 				host.new_city_dialog.source_choice.select(0)
 			for button: BaseButton in (chrome.actions as Control).find_children("*","BaseButton",true,false):
+				if not button.is_visible_in_tree(): continue
 				check(host.display_layout.logical_rect().grow(.1).encloses(button.get_global_rect()),"persistent "+button.text)
 				check_ge(button.size.y,44)
 			dialog.call("close")
+func test_landscape_phone_city_list_and_founding_fields() -> void:
+	root.size = Vector2i(667,375)
+	host.display_layout.refresh_with_mobile_metrics(root.size,1,Rect2i(0,0,667,375))
+	await HostFixture.settle(self, 8)
+	var dialog := host.load_dialog
+	var rows: Array[Dictionary] = []
+	for index in 8:
+		rows.append({"name":"City %d" % index, "path":"user://test-%d.sc2d" % index})
+	dialog.open(rows)
+	dialog.set_sync_status({"supported":true, "state":"synced"})
+	await HostFixture.settle(self, 8)
+	dialog.select(2)
+	check_ge(dialog.item_list.size.y, 4*44.0, "four full save targets fit below sync status")
+	check(dialog.details_button.is_visible_in_tree() and not dialog.share_button.is_visible_in_tree())
+	dialog.details_button.pressed.emit()
+	await HostFixture.settle(self, 4)
+	check(dialog._selected_name.is_visible_in_tree() and dialog._selected_name.text == "City 2")
+	check(dialog.share_button.is_visible_in_tree() and dialog.delete_button.is_visible_in_tree())
+	check(dialog.load_button.is_visible_in_tree() and dialog.cancel_button.is_visible_in_tree())
+	var changed := rows.duplicate(true)
+	changed[0].name = "Another City"
+	dialog.refresh(changed)
+	check(dialog._selected_name.text == "City 2", "sync preserves the inspected city")
+	dialog.details_button.pressed.emit()
+	check(dialog.item_list.is_visible_in_tree() and dialog.selected_path() == "user://test-2.sc2d")
+	dialog.close()
+	var new_city := host.new_city_dialog
+	new_city.open()
+	await HostFixture.settle(self, 8)
+	var scroll: ScrollContainer = new_city.panel.get_meta("window_chrome").body_scroll
+	for field: Control in [new_city.name_edit, new_city.difficulty_button, new_city.year_button, new_city.source_choice]:
+		check(scroll.get_global_rect().grow(.1).encloses(field.get_global_rect()), "%s fits before scrolling" % field.name)
+		check_ge(field.size.y, 44)
+	new_city.close()
+	for profile in [{"size":Vector2i(1194,834), "mobile":true}, {"size":Vector2i(1280,800), "mobile":false}]:
+		root.size = profile.size
+		host.display_layout.refresh_with_metrics(root.size, 1, Rect2i(Vector2i.ZERO,root.size), 0, profile.mobile)
+		await HostFixture.settle(self, 4)
+		dialog.open(rows)
+		await HostFixture.settle(self, 4)
+		check(dialog.details_label.is_visible_in_tree() and dialog.share_button.is_visible_in_tree())
+		check(not dialog.details_button.is_visible_in_tree(), "wide list shows details inline")
+		dialog.close()
+		new_city.open()
+		await HostFixture.settle(self, 4)
+		check_eq(new_city.form_columns.columns, 2, "wide layout keeps the adjacent terrain preview")
+		new_city.close()
+
+
 func test_narrow_report_controls_still_write_normal_simulation_fields() -> void:
 	root.size=Vector2i(375,667)
 	host.display_layout.refresh_with_mobile_metrics(root.size,1,Rect2i(0,20,375,647))

@@ -16,6 +16,7 @@ const PAD_SIZE := 132.0
 const PAD_RADIUS := 48.0
 const DEAD_ZONE := .08
 var _phone := false
+var _weapons_open := false
 var _enabled := false
 var _active := false
 var _suspended := false
@@ -55,14 +56,17 @@ func _notification(what: int) -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_joystick()
-	for action: StringName in [&"menu",&"sprint",&"jump",&"brake",&"interact",&"ascend",&"descend",&"attack",&"weapon"]:
-		var button := UIFactory.make_button(_caption(action))
+	for action: StringName in [&"menu",&"weapons",&"sprint",&"jump",&"brake",&"interact",&"ascend",&"descend",&"attack",&"weapon"]:
+		var button := UIFactory.make_primary_button("Interact") if action == &"interact" else UIFactory.make_button(_caption(action))
 		button.name = "Touch"+str(action).capitalize()
 		button.focus_mode = Control.FOCUS_NONE
 		button.toggle_mode = true
 		# All touch buttons share the finger router, so Godot's single emulated
 		# mouse cannot release a second finger's held action or start an orbit.
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if action == &"weapons":
+			button.mouse_filter = Control.MOUSE_FILTER_STOP
+			button.pressed.connect(_toggle_weapons)
 		if action==&"menu":
 			button.mouse_filter=Control.MOUSE_FILTER_STOP
 			button.pressed.connect(func() -> void:
@@ -132,6 +136,9 @@ func clear_input() -> void:
 	for id: int in _contacts:
 		_contacts[id]={"role":&"blocked","position":_contacts[id].position,"engaged":false}
 	_quarantined=not _contacts.is_empty()
+	if _weapons_open:
+		_weapons_open = false
+		_refresh()
 	_sync_action_feedback()
 	queue_redraw()
 
@@ -166,6 +173,8 @@ func handle_event(event: InputEvent, ui_blocked: bool = false) -> bool:
 			if old.get("role",&"")==&"menu" and bool(old.get("engaged",false)) and control_rect(&"menu").has_point(contact.position):
 				clear_input()
 				menu_requested.emit()
+			if old.get("role",&"") == &"weapons" and bool(old.get("engaged",false)) and control_rect(&"weapons").has_point(contact.position):
+				_toggle_weapons()
 			_sync_action_feedback()
 			queue_redraw()
 			return _active and not old.is_empty() and old.get("role",&"blocked")!=&"blocked"
@@ -227,7 +236,7 @@ func _held(action: StringName) -> bool:
 func _sync_action_feedback() -> void:
 	var accepting := _enabled and _active and not _suspended and not _quarantined
 	for action: StringName in _buttons:
-		(_buttons[action] as Button).set_pressed_no_signal(accepting and _held(action))
+		(_buttons[action] as Button).set_pressed_no_signal(accepting and (_held(action) or (action == &"weapons" and _weapons_open)))
 
 func _make_world_caption(text: String) -> Label:
 	var label := UIFactory.make_label(text,UITheme.FONT_BODY,UITheme.TITLE_TEXT)
@@ -246,17 +255,29 @@ func _make_world_caption(text: String) -> Label:
 
 func _role_at(at: Vector2) -> StringName:
 	if not _usable.has_point(at): return &"blocked"
+	var role: StringName = &"look"
 	for action: StringName in _rects:
 		if _rects[action].has_point(at):
-			if action==&"move" or action==&"menu" or action in _mode_actions():
-				for entry: Dictionary in _contacts.values():
-					if entry.role==action: return &"blocked"
-				return action
-	if at.x>=_usable.get_center().x:
+			role = action
+			break
+	if role == &"look" and _status_rect.has_point(at): return &"blocked"
+	for entry: Dictionary in _contacts.values():
+		if entry.role == role: return &"blocked"
+	return role
+
+
+func _toggle_weapons() -> void:
+	if not _phone or _suspended or not _active or _mode != ExploreActorProfile.Mode.WALK: return
+	_weapons_open = not _weapons_open
+	if not _weapons_open:
+		# A second finger may close Weapons while Attack is held.
+		# Retire only those owners. The stick and camera keep their fingers.
 		for entry: Dictionary in _contacts.values():
-			if entry.role==&"look": return &"blocked"
-		return &"look"
-	return &"blocked"
+			if entry.role in [&"weapon",&"attack"]:
+				_edges.erase(entry.role)
+				entry.role = &"blocked"
+				entry.engaged = false
+	_refresh()
 
 ## The small transparent viewport gives the native control only its owning
 ## finger. Main consumes Explore touches before normal GUI delivery; forwarding
@@ -329,10 +350,32 @@ func _exit_tree() -> void:
 		if InputMap.has_action(action): InputMap.erase_action(action)
 
 func _mode_actions() -> Array[StringName]:
-	if _mode==ExploreActorProfile.Mode.DRIVE: return [&"brake",&"interact"]
-	if _mode==ExploreActorProfile.Mode.FLY: return [&"ascend",&"descend",&"interact"]
-	# Attack sits right above Interact, under the thumb; Weapon switches.
-	return [&"attack",&"sprint",&"jump",&"weapon",&"interact"]
+	# The layout fills from the bottom right. Interact has the same target
+	# in every mode, even when the walking actions open or close.
+	if _mode == ExploreActorProfile.Mode.DRIVE: return [&"interact",&"brake"]
+	if _mode == ExploreActorProfile.Mode.FLY: return [&"interact",&"ascend",&"descend"]
+	if _phone:
+		if not _weapons_open: return [&"interact",&"jump",&"sprint",&"weapons"]
+		return [&"interact",&"jump",&"sprint",&"weapons",&"attack",&"weapon"]
+	return [&"interact",&"jump",&"sprint",&"attack",&"weapon"]
+
+
+func _place_actions(actions: Array[StringName]) -> void:
+	var compact := _phone or _usable.size.x < 440.0
+	var primary := Vector2(92,52) if compact else Vector2(112,56)
+	var secondary := Vector2(76,44) if compact else Vector2(96,48)
+	var inset := Vector2(8,8) if compact else Vector2(16,16)
+	var gap := 6.0 if compact else 8.0
+	var columns := 3 if _usable.size.x >= 520.0 else 2
+	var corner := _usable.end - inset
+	for index in actions.size():
+		var column := index % columns
+		var row := floori(float(index) / columns)
+		var button_size := primary if index == 0 else secondary
+		var right := corner.x if column == 0 else corner.x - primary.x - gap - (column-1)*(secondary.x + gap)
+		var bottom := corner.y if row == 0 else corner.y - primary.y - gap - (row-1)*(secondary.y + gap)
+		_rects[actions[index]] = Rect2(Vector2(right,bottom) - button_size,button_size)
+
 
 func _refresh() -> void:
 	visible=_enabled and _active
@@ -354,31 +397,15 @@ func _refresh() -> void:
 		_joystick_display.size=Vector2(_pad_size,_pad_size)
 		_joystick_display.visible=not _suspended
 		_joystick_viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if visible and not _suspended else SubViewport.UPDATE_DISABLED
-	var right := _usable.end-Vector2(108,64)
-	_rects[&"interact"]=Rect2(right,Vector2(100,48))
 	var actions := _mode_actions()
-	if _phone:
-		right = _usable.end-Vector2(92,52)
-		_rects[&"interact"]=Rect2(right,Vector2(84,44))
-	for index: int in actions.size()-1:
-		_rects[actions[index]]=Rect2(right-Vector2(0,(52 if _phone else 56)*(index+1)),Vector2(84,44) if _phone else Vector2(100,48))
-	if short:
-		# A row reads toward the thumb: Attack stays beside Interact.
-		if actions.has(&"attack"):
-			actions.erase(&"attack")
-			actions.insert(actions.size()-1,&"attack")
-		# A small short screen keeps every action: two columns beside the pad,
-		# filled from the bottom right so Interact and Attack stay under the
-		# thumb and any odd button sits at the top.
-		for index in actions.size():
-			var at := Vector2(_usable.end.x-8.0-float(actions.size()-index)*92.0,_usable.end.y-60.0)
-			if _usable.size.x < 440.0:
-				var rows := ceili(float(actions.size())/2.0)
-				var from_end := actions.size()-1-index
-				var column := 1-from_end%2
-				var row := rows-1-from_end/2
-				at = Vector2(_usable.end.x-184.0+float(column)*92.0,_usable.end.y-60.0-float(rows-1-row)*52.0)
-			_rects[actions[index]] = Rect2(at,Vector2(84,44))
+	_place_actions(actions)
+	if _buttons.has(&"weapons"):
+		var disclosure: Button = _buttons[&"weapons"]
+		disclosure.text = "Close" if _weapons_open else "Weapons"
+		disclosure.accessibility_name = "Close weapon controls" if _weapons_open else "Show weapon controls"
+		var cycle: Button = _buttons[&"weapon"]
+		cycle.text = "Switch" if _phone or _usable.size.x < 440.0 else "Next weapon"
+		cycle.accessibility_name = "Next weapon"
 	for action: StringName in _buttons:
 		var button: Button = _buttons[action]
 		# Paused phones show Resume in the Explore panel; a disabled Menu copy
@@ -405,4 +432,4 @@ func _refresh() -> void:
 	queue_redraw()
 
 func _caption(action: StringName) -> String:
-	return {&"menu":"Menu",&"sprint":"Sprint",&"jump":"Jump",&"brake":"Brake",&"interact":"Interact",&"ascend":"Climb",&"descend":"Descend",&"attack":"Attack",&"weapon":"Weapon"}.get(action,str(action))
+	return {&"menu":"Menu",&"weapons":"Weapons",&"sprint":"Sprint",&"jump":"Jump",&"brake":"Brake",&"interact":"Interact",&"ascend":"Climb",&"descend":"Descend",&"attack":"Attack",&"weapon":"Weapon"}.get(action,str(action))

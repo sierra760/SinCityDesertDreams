@@ -247,7 +247,7 @@ func test_phone_footer_keeps_a_one_tap_pause_control() -> void:
 		host.select_tool(Tools.Kind.SUBWAY_STATION)
 		for i in 3: await process_frame
 		var bar := host.status_bar
-		var pause: Button = bar.get("_phone_pause")
+		var pause: Button = bar.get("_touch_pause")
 		check(pause != null and pause.is_visible_in_tree(), "the phone footer shows a pause control at %s" % display.size)
 		if pause == null: continue
 		var rect := pause.get_global_rect()
@@ -276,3 +276,38 @@ func test_phone_footer_keeps_a_one_tap_pause_control() -> void:
 		pause.pressed.emit()
 		for i in 2: await process_frame
 		check_eq(host.sim.speed, GameClock.Speed.FAST, "the next tap resumes at the speed the city had")
+
+
+func test_touch_speed_picker_changes_clock_on_phone_and_tablet() -> void:
+	for dimensions: Vector2i in [Vector2i(375,667), Vector2i(1024,768)]:
+		root.size = dimensions
+		host.display_layout.refresh_with_mobile_metrics(dimensions,1.0,Rect2i(Vector2i.ZERO,dimensions))
+		host.sim.set_speed(GameClock.Speed.PAUSED)
+		for i in 4: await process_frame
+		var bar := host.status_bar
+		var picker := bar.touch_speed
+		var pause := bar._touch_pause
+		check(picker.is_visible_in_tree() and pause.is_visible_in_tree(), "both clock actions are on the face")
+		check_eq(picker.text,"Paused")
+		check_eq(pause.accessibility_name,"Resume the city")
+		check_ge(picker.size.x,44.0)
+		check_ge(picker.size.y,44.0)
+		check(not picker.get_global_rect().intersects(pause.get_global_rect()))
+		await _click(picker.get_global_rect().get_center())
+		var popup := picker.get_popup()
+		check(popup.visible,"pressing the current speed opens the choices")
+		check_eq(host.sim.speed,GameClock.Speed.PAUSED,"the opening contact cannot choose a speed")
+		check(host.display_layout.blocks_city_touch(),"the picker owns map input")
+		check_eq(popup.item_count,GameClock.Speed.size())
+		check_ge(popup.get_theme_constant("v_separation") + popup.get_theme_font_size("font_size"),44)
+		# Medium is the middle of the five equal-height choices.
+		await _click(Vector2(popup.position) + Vector2(popup.size) * 0.5)
+		for i in 3: await process_frame
+		check_eq(host.sim.speed,GameClock.Speed.MEDIUM)
+		check_eq(picker.text,"Medium")
+		check_eq(pause.accessibility_name,"Pause the city")
+		pause.pressed.emit()
+		check_eq(picker.text,"Paused")
+		pause.pressed.emit()
+		check_eq(picker.text,"Medium","Resume returns to the chosen speed")
+		check(host.menu_bar.is_checked(&"speed",GameClock.Speed.MEDIUM))

@@ -97,7 +97,7 @@ func is_underground() -> bool:
 	return view_mode == ViewMode.UNDERGROUND
 
 func select_tool(tool: int) -> void:
-	set_query_tool_active(tool == Tools.Kind.QUERY)
+	set_tool_input(tool)
 	_sign_tool_active = tool == Tools.Kind.SIGN
 	if _exploration_suspended: return
 	if UNDERGROUND_TOOLS.has(tool):
@@ -111,8 +111,9 @@ func select_tool(tool: int) -> void:
 		set_overlay(_surface_overlay)
 
 ## Query and construction both aim at the actual viewport contact.
-func set_query_tool_active(on: bool) -> void:
-	_query_tool_active = on
+func set_tool_input(tool: int) -> void:
+	_query_tool_active = tool == Tools.Kind.QUERY
+	_touch_gestures.pan_without_tool = tool < 0
 
 func has_query_touch() -> bool:
 	return _query_touch_active
@@ -208,13 +209,14 @@ func _input(event: InputEvent) -> void:
 			if action.has("zoom"): view.pinch_zoom(float(action.zoom))
 		if bool(action.get("handled",false)): _mark_handled()
 		return
+	if bool(action.get("handled", false)) and event is InputEventScreenTouch and event.pressed:
+		if view != null and view.display_layout != null:
+			view.display_layout.release_city_focus()
 	if action.has("begin"):
 		var tile := tile_at_screen(action.begin)
 		if tile.x < 0:
 			cancel_drag()
 		else:
-			if view != null and view.display_layout != null:
-				view.display_layout.release_city_focus()
 			_query_touch_active = _query_tool_active
 			_drag_from = tile
 			_drag_to = tile

@@ -31,7 +31,10 @@ func test_phone_explore_reclaims_chrome_and_preserves_pause_build_routes() -> vo
 		check_eq(hud._usable_rect(),safe,"Explore uses the entire phone safe area")
 		check(not hud.navigation._small_map.is_visible_in_tree(),"phone Map stays a compact action")
 		check(not touch._move_label.visible and not touch._look_label.visible,"permanent captions do not cover phone scenery")
-		check(hud._status_panel.size.y<=96,"walking summary keeps a compact height")
+		hud.set_status({"mode":0})
+		await Fixture.settle(self,3)
+		check(not hud._status_panel.visible, "unprompted walking leaves the street in view")
+		check_eq(touch._status_rect, Rect2(), "the hidden summary accepts look gestures")
 		for mode in [0,1,2]:
 			hud.set_status({"mode":mode,"speed":.5,"altitude":.25,"prompt":"F to enter nearby vehicle"})
 			await Fixture.settle(self,6)
@@ -65,19 +68,69 @@ func test_phone_explore_reclaims_chrome_and_preserves_pause_build_routes() -> vo
 		await Fixture.settle(self,8)
 		check(host.menu_bar.visible and host.status_bar.visible,"Build restores city chrome")
 		_check_current_counts()
-func test_tablet_keeps_its_roomy_shell_and_navigation() -> void:
+func test_ipad_walk_drive_map_and_pause_share_the_safe_area() -> void:
 	for size: Vector2i in [Vector2i(768,1024),Vector2i(1194,834)]:
-		root.size=size
-		host.display_layout.refresh_with_mobile_metrics(size,1,Rect2i(Vector2i.ZERO,size))
+		root.size = size
+		host.display_layout.refresh_with_mobile_metrics(size,1,Rect2i(0,24,size.x,size.y-44))
 		await Fixture.settle(self,8)
 		host.city_view_3d.set_camera_state(Vector3(64,2.4,61),0,48)
 		check(host.enter_explore())
 		host.exploration.set_physics_process(false)
 		await Fixture.settle(self,8)
-		check(host.menu_bar.visible and host.status_bar.visible,"iPad retains city chrome")
-		check(host.explore_hud.navigation._small_map.is_visible_in_tree(),"iPad retains live map")
+		var hud := host.explore_hud
+		var safe := host.display_layout.logical_rect()
+		check(not host.menu_bar.visible and not host.status_bar.visible, "active iPad Explore clears Build controls")
+		check_eq(hud._usable_rect(), safe)
+		check(hud.navigation._small_map.is_visible_in_tree(), "iPad retains its live map")
+		hud.set_status({"mode":0,"speed":0.0})
+		await Fixture.settle(self,2)
+		check(not hud._status_panel.visible, "an idle Walking / zero-speed card leaves the world visible")
+		hud.set_status({"mode":0,"speed":0.5})
+		check(hud._status_panel.visible, "iPad keeps its moving speed readout")
+		for mode in [0,1,2]:
+			hud.set_status({"mode":mode,"prompt":"F to enter nearby vehicle"})
+			await Fixture.settle(self,3)
+			var occupied := [hud._status_panel.get_global_rect(), hud.navigation._compact.get_global_rect()]
+			var name_rect := host.shell.city_name_button.get_global_rect()
+			for rect: Rect2 in occupied: check(not rect.intersects(name_rect), "city name stays clear of HUD")
+			occupied.append(name_rect)
+			for action: StringName in [&"menu",&"move"]+hud.touch_controls._mode_actions():
+				var rect := hud.touch_controls.control_rect(action)
+				check(safe.grow(.1).encloses(rect))
+				for other: Rect2 in occupied: check(not other.intersects(rect), "iPad control stays clear: "+str(action))
+				occupied.append(rect)
+		host.exploration.toggle_navigation()
+		await Fixture.settle(self,5)
+		check(hud.navigation.expanded and not host.menu_bar.visible and not host.status_bar.visible)
+		check(not host.shell.city_name_button.visible and not hud.touch_controls.visible, "the expanded map hides unrelated controls")
+		check_eq(hud._usable_rect(), safe)
+		host.exploration.toggle_navigation()
+		host.exploration.pause()
+		await Fixture.settle(self,5)
+		check(host.menu_bar.visible and host.status_bar.visible and hud._resume_button.is_visible_in_tree())
+		host.exploration.toggle_navigation()
+		host.exploration.toggle_navigation()
+		await Fixture.settle(self,5)
+		check(host.exploration.is_suspended() and host.menu_bar.visible, "closing a paused map restores the pause menu")
 		host.return_to_build()
 		await Fixture.settle(self,4)
+		check(host.menu_bar.visible and host.status_bar.visible and host.toolbar.visible, "iPad Build restores its tools")
+
+
+func test_desktop_explore_keeps_its_city_menu_and_footer() -> void:
+	root.size = Vector2i(1280,800)
+	host.display_layout.refresh_with_metrics(root.size,1)
+	host.exploration.set_touch_controls_enabled(false)
+	host.city_view_3d.set_camera_state(Vector3(64,2.4,61),0,48)
+	check(host.enter_explore())
+	host.exploration.set_physics_process(false)
+	await Fixture.settle(self,8)
+	check(host.menu_bar.visible and host.status_bar.visible)
+	host.exploration.pause()
+	await Fixture.settle(self,4)
+	check(host.explore_hud._resume_button.is_visible_in_tree())
+	host.return_to_build()
+
 
 func test_phone_objectives_refresh_and_transit_doors_have_priority() -> void:
 	root.size=Vector2i(390,844)

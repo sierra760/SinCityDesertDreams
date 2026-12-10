@@ -27,6 +27,11 @@ var details_label: Label
 var sync_label: Label
 var progress_label: Label
 var manual_button: Button
+var details_button: Button
+var _details_box: VBoxContainer
+var _selected_name: Label
+var _short_phone := false
+var _details_open := false
 var _waiting := false
 var _saves: Array[Dictionary] = []
 ## The credit a city carries when no mayor name was chosen.
@@ -80,13 +85,19 @@ func _build() -> void:
 	details_label.name = "SelectedSaveDetails"
 	details_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(details_label)
+	_details_box = VBoxContainer.new()
+	body.add_child(_details_box)
+	_selected_name = UIFactory.make_heading("")
+	_selected_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_selected_name.hide()
+	_details_box.add_child(_selected_name)
+	_details_box.add_child(details_label)
 	manual_button = UIFactory.make_button("Load last manual save", "Return to the last time you chose Save")
 	manual_button.name = "LoadManualSave"
 	manual_button.hide()
 	manual_button.pressed.connect(func() -> void:
 		if not manual_button.disabled: manual_load_requested.emit(String(selected_entry().get("slot_id", ""))))
-	body.add_child(manual_button)
+	_details_box.add_child(manual_button)
 	progress_label = UIFactory.make_label("Downloading city… Cancel to keep your current city.", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
 	progress_label.name = "DownloadProgress"
 	progress_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -101,6 +112,13 @@ func _build() -> void:
 	browse_button = UIFactory.make_button("Browse…", "Find a saved city in another folder")
 	browse_button.pressed.connect(func(): browse_requested.emit())
 	row.add_child(browse_button)
+	details_button = UIFactory.make_button("Details…", "View details and actions for the selected city")
+	details_button.hide()
+	details_button.pressed.connect(func() -> void:
+		_details_open = not _details_open
+		_update_detail_layout()
+		UIFactory.contain_modal_focus(self, details_button if _details_open else item_list))
+	row.add_child(details_button)
 	share_button = UIFactory.make_button("Share…", "Share the selected saved city as a playable .sc2d file")
 	share_button.name = "ShareSave"
 	share_button.disabled = true
@@ -127,6 +145,29 @@ func _build() -> void:
 	panel.offset_bottom = 170
 	add_child(panel)
 	WindowDrag.enable(chrome["title_bar"], panel)
+
+
+## On short phones the list and selected city's details share the body.
+## Browse and Load stay reachable without scrolling past the selection.
+func set_short_phone(short: bool) -> void:
+	if short == _short_phone: return
+	_short_phone = short
+	_details_open = false
+	UIFactory.set_short_dialog_chrome(panel, short)
+	_update_detail_layout()
+
+
+func _update_detail_layout() -> void:
+	var show_details := _short_phone and _details_open and not _saves.is_empty()
+	_details_box.visible = not _saves.is_empty() and (not _short_phone or show_details)
+	_selected_name.visible = show_details
+	item_list.visible = not show_details
+	browse_button.visible = not show_details
+	details_button.visible = _short_phone and not _saves.is_empty()
+	details_button.text = "City list" if show_details else "Details…"
+	details_button.tooltip_text = "Return to the list of cities" if show_details else "View details and actions for the selected city"
+	share_button.visible = not _short_phone or (show_details and not share_button.disabled)
+	delete_button.visible = not _short_phone or (show_details and not delete_button.disabled)
 
 
 ## Fill personal save headers and optionally append included-city entries.
@@ -192,6 +233,7 @@ func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void
 			_show_details(next)
 		else:
 			select(next)
+	_update_detail_layout()
 	if browsing:
 		# Selection and the viewport are independent: the player may be
 		# browsing far from the selected row when a sync update arrives.
@@ -200,6 +242,7 @@ func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void
 
 
 func open(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void:
+	_details_open = false
 	set_waiting(false)
 	refresh(saves, included)
 	visible = true
@@ -271,6 +314,7 @@ static func saved_text(header: Dictionary) -> String:
 func _show_details(index: int) -> void:
 	if index < 0 or index >= _saves.size(): return
 	var header := _saves[index]
+	_selected_name.text = String(header.get("name", "?"))
 	var included := bool(header.get("included_city", false))
 	var cloud := bool(header.get("cloud_owned", false))
 	delete_button.disabled = _waiting or included or cloud or String(header.get("path", "")).is_empty()
@@ -279,10 +323,12 @@ func _show_details(index: int) -> void:
 	else: delete_button.tooltip_text = "Permanently delete the selected local save"
 	if bool(header.get("damaged", false)):
 		_show_damaged(header)
+		_update_detail_layout()
 		return
 	share_button.disabled = _waiting or included or String(header.get("path", "")).is_empty()
 	manual_button.visible = cloud and _different_manual(header)
 	manual_button.disabled = _waiting
+	_update_detail_layout()
 	var filename := String(header.get("path", "")).get_file()
 	if included:
 		details_label.text = "Included city — make it your own, then save a personal copy.\nFile: %s" % filename
