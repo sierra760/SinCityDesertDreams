@@ -50,8 +50,6 @@ func _setup() -> void:
 
 
 func _cleanup() -> void:
-	if host.files.import_dialog != null:
-		host.files.import_dialog.hide()
 	for popup in host.menu_bar._menus.values():
 		popup.hide()
 	host.new_city_dialog.difficulty_button.get_popup().hide()
@@ -104,7 +102,7 @@ func test_visible_embedded_menu_refits_after_logical_resize() -> void:
 
 func test_native_user_resize_preserves_logical_size_on_rescale_and_reopen() -> void:
 	# A plain resizable Window isolates the physical resize contract from a
-	# FileDialog's theme-driven minimum size; Main's actual FileDialog is below.
+	# the minimum size of a more complex window.
 	var popup := Window.new()
 	popup.visible = false
 	popup.size = Vector2i(300, 180)
@@ -138,17 +136,6 @@ func test_new_city_option_popup_uses_shared_scale() -> void:
 	host.set_option(&"ui_scale", 125)
 	await _settle()
 	check_eq(popup.content_scale_factor, 2.5, "open OptionButton popup follows scale change")
-
-
-func test_import_dialog_tracks_scale_while_open() -> void:
-	host.files.open_import_dialog()
-	await _settle()
-	check(not host.files.import_dialog.is_embedded())
-	check(host.files.import_dialog.visible)
-	check_eq(host.files.import_dialog.content_scale_factor, 2.0)
-	host.set_option(&"ui_scale", 125)
-	await _settle()
-	check_eq(host.files.import_dialog.content_scale_factor, 2.5, "visible import dialog updates before reopening")
 
 
 func test_actual_menu_enter_activation_works_with_retained_toolbar_focus() -> void:

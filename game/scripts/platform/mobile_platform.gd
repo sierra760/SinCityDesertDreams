@@ -42,28 +42,6 @@ static func display_readings(window: Window) -> Dictionary:
 			keyboard = DisplayServer.virtual_keyboard_get_height()
 	return {"safe_area_px":safe,"keyboard_height_px":keyboard,"mobile":is_mobile()}
 
-static func configure_file_picker(picker: FileDialog, environment: Dictionary = {}) -> void:
-	if picker == null:
-		return
-	# Prefer the OS picker on every display server that provides one.
-	var native_supported := bool(environment.get("native_file_dialog",DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)))
-	picker.use_native_dialog = native_supported
-	if not is_mobile(environment):
-		return
-	# Godot's iOS display server (through 4.8) does not provide
-	# FEATURE_NATIVE_DIALOG_FILE, so there is no system document picker. Its
-	# user:// is Documents, exposed by the Files export options. ACCESS_USERDATA
-	# also prevents navigating above the app sandbox in the custom picker.
-	picker.access = FileDialog.ACCESS_FILESYSTEM if native_supported else FileDialog.ACCESS_USERDATA
-	picker.current_dir = ProjectSettings.globalize_path("user://") if native_supported else "user://"
-	# Android's user:// is app-private internal storage the system picker cannot
-	# browse; shared and downloaded cities arrive in Downloads.
-	if native_supported and String(environment.get("os_name",OS.get_name())) == "Android":
-		var downloads := String(environment.get("downloads_dir",OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)))
-		if not downloads.is_empty(): picker.current_dir = downloads
-	picker.show_hidden_files = false
-	picker.hidden_files_toggle_enabled = false
-
 ## iOS copies a city another app hands to the game (AirDrop, Mail, "Open in")
 ## into Documents/Inbox, which the game may read and delete from but not write
 ## to. Cities found there are moved where the game can use them: .sc2d into the
@@ -101,8 +79,7 @@ static func take_incoming_cities(environment: Dictionary = {}) -> PackedStringAr
 
 ## Where a desktop city picker first opens: Downloads (shared and downloaded
 ## cities arrive there), then Documents, then home. "" when none exists, which
-## leaves the picker's own default. Mobile pickers are set up by
-## configure_file_picker instead. Environment key system_dirs injects readings.
+## leaves the system picker's own default. Environment key system_dirs injects readings.
 static func desktop_picker_start_dir(environment: Dictionary = {}) -> String:
 	if is_mobile(environment): return ""
 	var candidates: Array = environment.get("system_dirs",[OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS),OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS),OS.get_environment("USERPROFILE" if OS.get_name() == "Windows" else "HOME")])

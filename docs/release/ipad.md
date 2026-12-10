@@ -53,9 +53,10 @@ the title screen and preserves the last saved file; **Save** writes changes
 before returning, and **Cancel** keeps the city open. The title screen has no
 Quit button on iOS. Use the system's Home gesture to leave the application.
 
-On iPad, the app's Documents folder is exposed through Files. Copy a `.sc2` or
-`.sc2d` file you own into **Files → On My iPad → SC2D**.
 Use **Import Classic City** for `.sc2`, or **Load City → Browse** for `.sc2d`.
+The system Files picker can select a city from **On My iPad**, **Downloads**,
+iCloud Drive, or another Files location. The game reads a temporary copy and
+leaves the original file in place.
 
 Set your name in **Settings → General → Mayor**. It appears in the welcome and
 new city saves. Loading a native city keeps its saved mayor credit; changing
@@ -65,14 +66,9 @@ Use **City → Share City** for a current copy, or **Load City → Share** for a
 saved city. The Apple share sheet offers the apps available on your device,
 such as Messages, Mail and AirDrop. The share copy is separate from the normal
 save. If native sharing is unavailable, the copy is in the game's Files folder
-under `shared-cities`. Recipients place `.sc2d` attachments in the game's Files
-folder and open them with **Load City → Browse**. The arm64 sharing plugin is
-bundled with iOS builds but has not yet been tried on a signed device.
-Game Center's personal saved-game storage does not share city files with friends.
-
-The game uses an app-folder picker on iOS; copying through Files supplies the
-file before selection. Cloud providers remain usable through Files' copy action.
-The folder label follows the installed app's display name.
+under `shared-cities`. Recipients can save `.sc2d` attachments in Files and
+select them in **Load City → Browse**. Game Center's personal saved-game
+storage does not share city files with friends.
 
 Named cities live in `saves/`. Autosaves (every few minutes and each January,
 three copies per city, in `autosaves/`) and `recovery/suspended.sc2d` are

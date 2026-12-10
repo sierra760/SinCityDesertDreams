@@ -28,6 +28,8 @@ class ReleaseFiles extends CityFileFlow:
 var host: ReleaseHost
 var files: ReleaseFiles
 var cleanup_paths: Array[String] = []
+var picker := preload("res://tests/helpers/fake_system_file_picker.gd").new()
+
 
 func before_each() -> void:
 	var instance := MainScene.instantiate()
@@ -101,13 +103,13 @@ func test_save_as_collision_cancel_preserves_file() -> void:
 
 func test_import_cancel_restores_speed() -> void:
 	host.sim.set_speed(GameClock.Speed.FAST)
+	host.files.show_file_picker = picker.open
 	host.files.open_import_dialog()
 	check_eq(host.sim.speed, GameClock.Speed.PAUSED)
 	check_eq(host.modal_depth, 1)
-	host.files.import_dialog.canceled.emit()
+	picker.finish()
 	check_eq(host.sim.speed, GameClock.Speed.FAST)
 	check_eq(host.modal_depth, 0)
-	host.files.import_dialog.hide()
 
 func test_reopened_window_is_escape_target() -> void:
 	var help := host.open_window("help")

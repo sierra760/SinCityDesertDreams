@@ -16,6 +16,7 @@ const INSIDE_NAME := "browsed-inside-library"
 const RECOVERED_NAME := "recovered-and-kept"
 
 var host: GameHost
+var picker := preload("res://tests/helpers/fake_system_file_picker.gd").new()
 
 
 func before_each() -> void:
@@ -73,10 +74,10 @@ func _write_city(path: String, city_name: String, founded: bool = true) -> void:
 
 ## Pick `path` in the file picker that Load City → Browse opens.
 func _browse(path: String) -> void:
+	host.files.show_file_picker = picker.open
 	host.files.open_native_load_dialog()
 	check(host.files.picker_modal, "the file picker is open")
-	host.files.native_load_dialog.hide()
-	host.files.native_load_dialog.file_selected.emit(ProjectSettings.globalize_path(path))
+	picker.finish(ProjectSettings.globalize_path(path))
 	await _wait_for_loading()
 
 

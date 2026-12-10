@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-"""Build the unsigned Apple sharing libraries into game/addons/apple_share/bin:
+"""Build the unsigned Apple sharing and document picker libraries into game/addons/apple_share/bin:
 a universal macOS dylib and an arm64 iOS framework. Requires macOS with Xcode,
 SCons and the pinned godot-cpp checkout.
 """
@@ -62,7 +62,7 @@ for platform, arch, sdk in [('macos', 'universal', 'macosx'), ('ios', 'arm64', '
     if platform == 'macos':
         cmd += ['-mmacosx-version-min=12.0', '-Wl,-install_name,@rpath/libSCDDNativeShare.dylib']
     else:
-        cmd += ['-miphoneos-version-min=16.0',
+        cmd += ['-framework', 'UniformTypeIdentifiers', '-miphoneos-version-min=16.0',
                 '-Wl,-install_name,@rpath/SCDDNativeShare.framework/SCDDNativeShare']
     subprocess.run(cmd, check=True)
 

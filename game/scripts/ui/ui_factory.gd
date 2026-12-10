@@ -61,11 +61,6 @@ static func make_panel() -> PanelContainer:
 	p.add_theme_stylebox_override("panel", UITheme.window_stylebox())
 	return p
 
-## Theme and enlarge the embedded fallback picker once MobilePlatform has
-## configured it. Native OS dialogs keep their own look.
-static func polish_file_picker(picker: FileDialog) -> void:
-	TouchFilePicker.polish(picker)
-
 ## Formats an integer's absolute value with thousands separators and no symbol.
 ## commafy(1234567) == "1,234,567"; commafy(0) == "0"; commafy(-500) == "500".
 static func commafy(n: int) -> String:
