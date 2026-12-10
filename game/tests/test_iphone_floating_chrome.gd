@@ -51,13 +51,13 @@ func test_phone_top_buttons_float_and_leave_the_strip_to_the_city() -> void:
 			check_ge(rect.size.y,44.0)
 			check(Rect2(Vector2.ZERO,Vector2(display[0])).grow(.1).encloses(rect),"button on screen")
 			check(safe.grow(.1).encloses(rect),"buttons stay inside every safe edge")
-		# The selected tool, city badge and Inspect can share the top row.
+		# Only the visible controls and selected tool own the top row.
 		# Every exposed point between the actual faces must reach the map.
 		var row_y := bar._phone_menu.get_global_rect().get_center().y
 		var clear_points := 0
 		for x in range(ceili(controls[0].get_global_rect().end.x), floori(bar._phone_menu.get_global_rect().position.x), 4):
 			var point := Vector2(x, row_y)
-			var covered := bar.owns_point(point) or host.shell.city_name_button.get_global_rect().has_point(point)
+			var covered := bar.owns_point(point)
 			covered = covered or (host.toolbar.touch_selection.is_visible_in_tree() and host.toolbar.touch_selection.get_global_rect().has_point(point))
 			if covered: continue
 			check_eq(host.touch_ui_owned(point), not safe.has_point(point), "exposed top row pans inside the safe area")

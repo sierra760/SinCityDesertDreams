@@ -1345,6 +1345,7 @@ func _on_menu_action(action: StringName, value: Variant) -> void:
 		&"city_load": files.request_city_action(&"load")
 		&"city_save": files.save_from_menu()
 		&"city_save_as": files.open_save_dialog()
+		&"city_rename": session.prompt_rename()
 		&"city_share": files.request_city_share()
 		&"city_import": files.request_city_action(&"import")
 		&"city_quit": files.quit_game()

@@ -71,7 +71,7 @@ func test_phone_explore_reclaims_chrome_and_preserves_pause_build_routes() -> vo
 func test_ipad_walk_drive_map_and_pause_share_the_safe_area() -> void:
 	for size: Vector2i in [Vector2i(768,1024),Vector2i(1194,834)]:
 		root.size = size
-		host.display_layout.refresh_with_mobile_metrics(size,1,Rect2i(0,24,size.x,size.y-44))
+		host.display_layout.refresh_with_mobile_metrics(size,1,Rect2i(0,24,size.x,size.y-44),0,"iOS")
 		await Fixture.settle(self,8)
 		host.city_view_3d.set_camera_state(Vector3(64,2.4,61),0,48)
 		check(host.enter_explore())
@@ -91,9 +91,7 @@ func test_ipad_walk_drive_map_and_pause_share_the_safe_area() -> void:
 			hud.set_status({"mode":mode,"prompt":"F to enter nearby vehicle"})
 			await Fixture.settle(self,3)
 			var occupied := [hud._status_panel.get_global_rect(), hud.navigation._compact.get_global_rect()]
-			var name_rect := host.shell.city_name_button.get_global_rect()
-			for rect: Rect2 in occupied: check(not rect.intersects(name_rect), "city name stays clear of HUD")
-			occupied.append(name_rect)
+			check(not host.shell.city_name_button.visible)
 			for action: StringName in [&"menu",&"move"]+hud.touch_controls._mode_actions():
 				var rect := hud.touch_controls.control_rect(action)
 				check(safe.grow(.1).encloses(rect))

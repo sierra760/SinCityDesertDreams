@@ -11,11 +11,11 @@ extends Node
 var phone_layout := false
 ## Whether the phone Tools drawer is showing.
 var phone_tools_open := false
-## A separate floating control so the city name remains available in Explore,
-## even when the phone's build menu and footer are hidden.
+## Platforms with an on-screen city name use the button to open Rename City.
 var city_name_button: Button
 var _host: GameHost
 var _pending := false
+var _rename_in_menu := false
 
 
 func _init(host: GameHost) -> void:
@@ -86,6 +86,8 @@ func apply_metrics(metrics: Dictionary) -> void:
 	var bounds: Rect2 = metrics["logical_rect"]
 	phone_layout = DisplayLayout.is_phone(metrics)
 	phone_tools_open = false
+	_rename_in_menu = metrics.get("platform_name", "") == "iOS"
+	_host.menu_bar.set_shown(&"city_rename", _rename_in_menu)
 	_host.menu_bar.set_phone_layout(phone_layout)
 	_host.toolbar.set_touch_layout(bool(metrics.get("mobile", false)) or MobilePlatform.uses_touch())
 	for control: Control in _host.menu_bar.phone_controls():
@@ -150,7 +152,7 @@ func _measure() -> void:
 	menu_bar.offset_top = menu_rect.position.y
 	menu_bar.offset_bottom = menu_rect.end.y
 	var menu_inset := maxf(0.0,menu_rect.end.y-bounds.position.y)
-	var top_inset := _place_city_name(bounds,menu_rect,immersive,map_open)
+	var top_inset := _place_top_controls(bounds,menu_rect,immersive,map_open)
 	menu_inset = maxf(menu_inset,top_inset)
 	var bottom_inset := 0.0 if not status_bar.visible else status_bar.size.y
 	status_bar.offset_left = bounds.position.x
@@ -206,17 +208,20 @@ func refresh_city_name() -> void:
 	schedule()
 
 
-## Reuse the unused part of the safe top row where possible. Cramped rows
-## get a single compact badge below.
+## Fit the active tool and any visible name button between the menu controls.
 ## Return the space reserved above the city controls and report windows.
-func _place_city_name(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open: bool) -> float:
-	city_name_button.visible = _host.in_game and not _host.title_screen.visible and not map_open
+func _place_top_controls(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open: bool) -> float:
+	city_name_button.visible = _host.in_game and not _host.title_screen.visible and not map_open and not _rename_in_menu
 	var inset := 0.0 if immersive else maxf(0.0,menu_rect.end.y-bounds.position.y)
-	if not city_name_button.visible: return inset
+	var selection := _host.toolbar.touch_selection
+	var floating_tool := phone_layout and selection.is_visible_in_tree() and selection.get_parent() == _host.ui_layer
+	if not city_name_button.visible and not floating_tool: return inset
 	var margin := 8.0
-	var font := city_name_button.get_theme_font("font")
-	var text_width := font.get_string_size(city_name_button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,UITheme.FONT_BODY).x
-	var width := minf(clampf(text_width+32.0,120.0,280.0),maxf(44.0,bounds.size.x-margin*2))
+	var width := 0.0
+	if city_name_button.visible:
+		var font := city_name_button.get_theme_font("font")
+		var text_width := font.get_string_size(city_name_button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,UITheme.FONT_BODY).x
+		width = minf(clampf(text_width+32.0,120.0,280.0),maxf(44.0,bounds.size.x-margin*2))
 	if immersive:
 		# Beside Explore's Map/Menu, above only its walking summary. Keep the
 		# full safe area for the thumb controls and expanded map.
@@ -224,7 +229,7 @@ func _place_city_name(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open
 			city_name_button.position = bounds.position+Vector2(margin,margin)
 			city_name_button.size = Vector2(minf(width,maxf(44.0,bounds.size.x-172.0)),GameMenuBar.BAR_HEIGHT)
 		else:
-			# On iPad keep the name beside the Explore menu, above its live
+			# On tablets with a name button, keep it above the live
 			# map, leaving the 330-point actor card at the opposite edge.
 			var menu_width := _host.explore_hud.touch_controls.control_rect(&"menu").size.x
 			var right := bounds.end.x - menu_width - 2.0 * margin
@@ -235,14 +240,13 @@ func _place_city_name(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open
 	var row_left := bounds.position.x+_host.menu_bar.get_minimum_size().x+margin
 	var row_right := bounds.end.x-margin
 	var row_y := menu_rect.position.y
-	var selection := _host.toolbar.touch_selection
-	var floating_tool := phone_layout and selection.is_visible_in_tree() and selection.get_parent() == _host.ui_layer
 	var tool_width := 0.0
 	if floating_tool:
 		var label := _host.toolbar.touch_tool_name
 		var name_width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FONT_BODY).x
 		tool_width = clampf(name_width + _host.toolbar.done_button.get_combined_minimum_size().x + 24, 96, 220)
 	var fits := not phone_layout and row_right-row_left >= minf(width,120.0)
+	var name_space := 84.0 + margin if city_name_button.visible else 0.0
 	if phone_layout and not immersive:
 		var controls := _host.menu_bar.phone_controls().filter(func(c: Control) -> bool: return c.is_visible_in_tree())
 		if not controls.is_empty():
@@ -252,7 +256,7 @@ func _place_city_name(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open
 			var room := row_right - row_left
 			# A selected tool and a clipped city name can share the safe row.
 			# The tool name may shorten; its price and Done never do.
-			var minimum_width := 84.0 + margin + maxf(92.0, selection.get_combined_minimum_size().x) if floating_tool else 120.0
+			var minimum_width := name_space + maxf(92.0, selection.get_combined_minimum_size().x) if floating_tool else 120.0
 			fits = room >= minimum_width
 	if not fits:
 		row_left = bounds.position.x + margin
@@ -260,11 +264,13 @@ func _place_city_name(bounds: Rect2, menu_rect: Rect2, immersive: bool, map_open
 		row_y = bounds.position.y + inset + margin
 		inset += GameMenuBar.BAR_HEIGHT + margin
 	if floating_tool:
-		# Leave the city's rename button a touch target even at 320 points.
-		tool_width = minf(tool_width, row_right - row_left - 84.0 - margin)
+		tool_width = minf(tool_width, row_right - row_left - name_space)
+		selection.size = Vector2(tool_width, GameMenuBar.BAR_HEIGHT)
+		if not city_name_button.visible:
+			selection.position = Vector2(row_left, row_y)
+			return inset
 		width = minf(width, row_right - row_left - tool_width - margin)
 		selection.position = Vector2(row_right - width - margin - tool_width, row_y)
-		selection.size = Vector2(tool_width, GameMenuBar.BAR_HEIGHT)
 	else:
 		width = minf(width, row_right - row_left)
 	city_name_button.position = Vector2(row_right - width, row_y)
@@ -336,7 +342,8 @@ func apply_popups(node: Node) -> void:
 func set_chrome_visible(on: bool) -> void:
 	var menu_bar := _host.menu_bar
 	refresh_city_name()
-	city_name_button.visible = on
+	city_name_button.visible = on and not _rename_in_menu
+	menu_bar.set_enabled(&"city_rename", on)
 	_host.refresh_street_menus()
 	phone_tools_open = false
 	update_phone_tools()
