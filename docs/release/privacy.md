@@ -33,9 +33,9 @@ The implemented server is `services/place-search/`. It does not print request da
 ## iCloud save inventory and activation gate
 
 `apple-cloud-saves.md` maps every CloudKit record field and the payload to the
-implemented writer/transport. The offline text and HTML draft describe this
-same optional, default-on-on-configured-build flow. The tracked unprovisioned
-project remains disabled. No public database, publisher save server, Game Center,
+implemented writer and transport. The offline text and HTML describe the
+default-on iCloud option for the macOS App Store and iOS builds. No public
+database, publisher save server, Game Center,
 tracking or analytics is introduced. The local account partition hash, paths,
 journal and opaque sync tokens are not extra fields inside portable `.sc2d`
 files. Apple-owned system record metadata is separate from application fields.

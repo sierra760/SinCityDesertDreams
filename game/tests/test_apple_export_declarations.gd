@@ -208,6 +208,14 @@ func test_the_icloud_library_ships_only_with_the_feature() -> void:
 	check_eq(CloudExport.ships_library(true), true)
 	check_eq(CloudExport.ships_library(null), false)
 	check_eq(CloudExport.ships_library("true"), false, "only the boolean setting switches it on")
+	check_eq(ProjectSettings.get_setting_with_override("apple_cloud/enabled"), false)
+	var presets := _presets()
+	var options := _apple_options(presets)
+	for name: String in options:
+		var section := String(options[name]).trim_suffix(".options")
+		var features := String(presets.get_value(section, "custom_features", "")).split(",", false)
+		var setting: Variant = ProjectSettings.get_setting_with_override_and_custom_features("apple_cloud/enabled", features)
+		check_eq(CloudExport.ships_library(setting), name in ["iOS", "macOS App Store"], name)
 
 
 ## Godot matches each pattern against the path with and without res://, and an

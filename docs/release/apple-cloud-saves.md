@@ -1,11 +1,10 @@
 # Apple cloud-save distribution
 
-The checked-in configuration is deliberately **unprovisioned and disabled**.
-Source checks do not register a container, deploy a schema or prove signing.
-A correctly provisioned shipping build enables `apple_cloud/enabled`; its
-existing `icloud_saves` preference defaults true, with an Options switch and
-local/offline saving available. No player-specific setup within the game is
-required beyond an available signed-in Apple account.
+The **macOS App Store** and **iOS** presets enable CloudKit with the
+`apple_store_icloud` feature. A signed App Store build uses the shared
+Production container. The `icloud_saves` preference defaults to true and can
+be changed in Options. Local saving works offline. Players use the Apple
+account signed in on their device.
 
 ## Account-owner prerequisites
 
@@ -29,8 +28,8 @@ current authentication must be verified, not inferred from these strings.
    Test with disposable synthetic cities and authorized test accounts/devices.
    Deploy the record schema to **Production**, then independently test a
    Production-signed build. Do not copy user records across environments.
-4. Enable a private export configuration only after those prerequisites. Keep
-   unsigned, editor, headless, simulator and unconfigured execution unavailable.
+4. Supply the matching local signing inputs before exporting. Editor,
+   headless, simulator and unsigned builds cannot sync.
 
 Official setup: [Xcode iCloud services](https://developer.apple.com/documentation/xcode/configuring-icloud-services),
 [CloudKit enablement](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app),
@@ -93,7 +92,10 @@ and give that copy a unique `application/config/custom_user_dir_name`. Never
 run a verification export against a player's directory. Keep signing inputs
 outside `res://` and outside version control.
 
-In that private copy, set these two ProjectSettings together:
+The App Store presets already set the export feature, the sealed Info.plist
+flags, and the Production CloudKit entitlements. Use the settings below only
+to opt a separate private configuration into CloudKit, such as the Developer
+ID route.
 
 ```ini
 [apple_cloud]
@@ -134,23 +136,23 @@ PCK. Empty or invalid/missing embedding fails the signed-product gate.
 
 ### Mac App Store PKG
 
-Use the separate `macOS App Store` preset, distribution 2, sandbox, outgoing
-network access, user-selected read/write files, universal architecture and
-matching Application/Installer distribution identities. Supply the validated
-profile via `codesign/provisioning_profile`. Use a disposable copy of
-`mac-app-store.entitlements` as the custom entitlement file. Confirm the actual
-certificate names available to the account; checked-in identity labels do not
-prove installation. Notarization is retained for Developer ID, not this route.
+Use the separate `macOS App Store` preset with matching Application and
+Installer distribution identities. It keeps the sandbox, outgoing network
+access and user-selected read access. Set
+`GODOT_MACOS_CODESIGN_PROVISIONING_PROFILE` to the absolute path of the
+validated Mac App Store profile, or select it locally in Godot. The preset
+adds the CloudKit entitlements to Godot's generated sandbox entitlements.
+Place the verified CloudKit-linked template at
+`game/export/apple-cloud/macos.zip`, which Git ignores. The Mac exporter
+requires the debug executables only for debug exports.
 
 ### iOS Xcode project
 
-Keep arm64, iOS 17, iPhone+iPad and the existing Files/share behavior. With
-`apple_cloud/enabled` true, the export plugin links and embeds
-`SCDDAppleCloud.framework` outside the PCK (an export of the public project,
-where the setting is false, leaves the library out). The public
-preset uses automatic signing, empty profile specifiers, and Apple Development
-for both Debug and Release. Archive with Xcode, then let Organizer re-sign for
-distribution when exporting the archive.
+The iOS preset keeps arm64, iOS 17, iPhone and iPad, and the existing Files
+and share behavior. The export plugin links and embeds
+`SCDDAppleCloud.framework` outside the PCK. Archive with Xcode and use an
+App Store distribution profile that authorizes the shared CloudKit container
+when signing the archive or exporting it from Organizer.
 
 For a separate private configuration with an explicit provisioning profile, fill
 `application/provisioning_profile_specifier_debug|release` with the corresponding
@@ -158,7 +160,7 @@ profile. Godot generates manual signing when the explicit profile is supplied;
 use Apple Development for Debug and Apple Distribution for a Production Release
 with its matching distribution profile. A generic Apple Distribution identity
 alone does not switch an otherwise automatic project to manual signing.
-Set `entitlements/additional` to an XML fragment with these three keys:
+The store preset supplies these keys in `entitlements/additional`:
 
 ```xml
 <key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.sierraburkhart.sincitydesertdreams</string></array>
@@ -185,9 +187,8 @@ native bridge is insufficient for App Sandbox's CloudKit service access. See
 The product checker now verifies this independently of native-bridge linkage.
 
 Prepare a **separate private ZIP before export** from the Mac template, then let
-Godot perform its normal final signing. Keep installed templates and tracked
-project/preset flags unchanged. Obtain and verify the official template archive
-first; the explicit SHA below must be the expected
+Godot perform its normal final signing. Leave the installed templates in place.
+Obtain and verify the official template archive first. The SHA below must be the expected
 digest of its verified `macos.zip`, not a hash taken from an unknown download.
 
 ```sh
@@ -198,9 +199,10 @@ python3 tools/prepare_apple_cloud_macos_template.py \
   --manifest /private/export-inputs/cloud-macos-manifest.json
 ```
 
-In the **private** Mac export preset, set both `custom_template/debug` and
-`custom_template/release` to that output ZIP. The preparer accepts exactly one
-executable layout and patches every executable in it:
+For the Mac App Store, copy the prepared ZIP to
+`game/export/apple-cloud/macos.zip`. For an opt-in Developer ID export, point
+both custom template options in the private preset at the ZIP. The preparer
+accepts one executable layout and patches every executable in it:
 
 - Godot 4.7: `macos_template.app/Contents/MacOS/godot_macos_debug.universal` and
   `godot_macos_release.universal`.
@@ -213,7 +215,8 @@ executable layout and patches every executable in it:
   rejects mixed layouts and any other `godot_*` member. (godotengine/godot has no tag for 4.8 beta 3; these
   links use its build commit, `c51ff06e8`, the one the editor reports.)
 
-**The official 4.8 beta 3 template cannot be prepared.** Its executables are
+**The official 4.8 beta 3 and RC 3 templates have too little header space.** The
+beta 3 executables are
 linked with LLD and leave only 32 (arm64) and 16 (x86_64) bytes after the load
 commands; the CloudKit command needs 96. The preparer stops with
 `insufficient unused header padding` and writes nothing. (4.7.2's Apple-linker
@@ -332,4 +335,4 @@ behavior, offline retry, interrupted upload/download, quota and disabled sync
 on authorized devices before release. Private exports are verification artifacts;
 no release upload, publishing, licensing change or privacy declaration follows
 a source/test pass. Existing policy URL/contact/provider-retention questions
-remain open. Proposed commit boundary: `build: configure Apple cloud-save distribution`.
+remain open.

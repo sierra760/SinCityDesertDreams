@@ -11,6 +11,7 @@ config_version=5
 [apple_cloud]
 
 enabled=false
+enabled.apple_store_icloud=true
 container_id="iCloud.com.sierraburkhart.sincitydesertdreams"
 
 [application]

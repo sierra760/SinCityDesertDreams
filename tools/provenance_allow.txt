@@ -68,10 +68,10 @@ tools/blender_exploration/check_neighborhood_resorts.py:157
 
 # Placeholders for the verified official and custom template hashes, and an
 # Apple technote number.
-docs/release/apple-cloud-saves.md:196
-docs/release/apple-cloud-saves.md:259
-docs/release/apple-cloud-saves.md:326
-tools/check_apple_cloud_export.py:47
+docs/release/apple-cloud-saves.md:197
+docs/release/apple-cloud-saves.md:262
+docs/release/apple-cloud-saves.md:329
+tools/check_apple_cloud_export.py:52
 
 # Agriculture enclosure checksum constant (a SHA-256 name, not an address)
 # and the generator line that rewrites it.

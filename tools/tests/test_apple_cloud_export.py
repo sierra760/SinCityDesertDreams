@@ -69,6 +69,24 @@ class ExportTests(unittest.TestCase):
         self.assertEqual([], self.errors())
         self.assertEqual([], self.check.check_source(ROOT))
 
+    def test_packed_store_override_requires_its_export_feature(self):
+        settings = {
+            'apple_cloud/enabled': False,
+            'apple_cloud/enabled.apple_store_icloud': True,
+            'apple_cloud/container_id': CONTAINER,
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'Game.pck'
+            path.write_bytes(pack(dict(settings, _custom_features='mobile,apple_store_icloud')))
+            self.assertEqual([], self.check.inspect_pack(path))
+            self.assertTrue(self.check.inspect_pack(path, require_enabled=False))
+            for missing_tag in ('mobile', 'apple_store_icloud_extra', True):
+                with self.subTest(custom_features=missing_tag):
+                    path.write_bytes(pack(dict(settings, _custom_features=missing_tag)))
+                    self.assertTrue(self.check.inspect_pack(path))
+            path.write_bytes(pack(settings))
+            self.assertEqual([], self.check.inspect_pack(path, require_enabled=False))
+
     def test_profile_service_wildcard_authorizes_only_exact_signed_cloudkit(self):
         key = 'com.apple.developer.icloud-services'
         profile = copy.deepcopy(self.profile)

@@ -20,7 +20,7 @@ var _suspect: Dictionary = {}
 func _init() -> void:
 	if Engine.is_editor_hint() or OS.has_feature("editor") or DisplayServer.get_name() == "headless": return
 	if OS.get_name() not in ["macOS", "iOS"]: return
-	if ProjectSettings.get_setting("apple_cloud/enabled", false) != true: return
+	if ProjectSettings.get_setting_with_override("apple_cloud/enabled") != true: return
 	if ProjectSettings.get_setting("apple_cloud/container_id", "") != CONTAINER: return
 	if not ClassDB.class_exists("SCDDAppleCloud"):
 		var status := GDExtensionManager.load_extension(CONFIG)
