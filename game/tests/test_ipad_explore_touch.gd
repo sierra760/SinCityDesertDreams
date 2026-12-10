@@ -200,6 +200,81 @@ func test_vehicle_feedback_and_cancellation_never_leave_a_pressed_button() -> vo
 	touch.set_suspended(false)
 	check(not ascend.button_pressed,"suspension/resume leaves no held appearance")
 
+func test_tablet_walking_actions_stay_direct_and_low() -> void:
+	if not _setup_touch(): return
+	var bounds := Rect2(0,44,1024,680)
+	var primary: Button = touch._buttons[&"interact"]
+	check_eq(primary.theme_type_variation,&"PrimaryButton")
+	check(not primary.has_theme_stylebox_override("normal"),"the primary fill stays visible at rest")
+	for action: StringName in [&"jump",&"sprint",&"interact",&"attack",&"weapon"]:
+		var button: Button = touch._buttons[action]
+		var rect: Rect2 = touch.control_rect(action)
+		check(button.is_visible_in_tree(),"tablet offers " + str(action) + " directly")
+		check_eq(button.get_rect(),rect,"the input router matches the visible target")
+		check_ge(rect.position.y,bounds.end.y-136.0,"action sits in the lower two rows")
+		check(bounds.encloses(rect))
+	check_eq(touch._buttons[&"weapon"].text,"Next weapon")
+	check(not touch._buttons[&"weapons"].visible)
+
+
+func test_open_world_left_of_center_can_look_with_the_stick_held() -> void:
+	if not _setup_touch(): return
+	var center: Vector2 = touch.control_rect(&"move").get_center()
+	var world := Vector2(300,390)
+	touch.handle_event(_finger(0,center,true))
+	touch.handle_event(_drag(0,center + Vector2(0,-24),Vector2(0,-24)))
+	check(touch.handle_event(_finger(1,world,true)),"an open point left of center owns look")
+	touch.handle_event(_drag(1,world+Vector2(12,6),Vector2(12,6)))
+	check_eq(touch.take_look_delta(),Vector2(12,6))
+	check_eq(touch.sample_frame().move,Vector2(0,-.5))
+	touch.handle_event(_finger(1,world,false))
+	touch.set_status_rect(Rect2(world,Vector2(140,60)))
+	check(not touch.handle_event(_finger(2,world+Vector2(1,1),true)),"the new look region excludes status")
+	touch.handle_event(_drag(2,world+Vector2(80,100),Vector2(80,100)))
+	check_eq(touch.take_look_delta(),Vector2.ZERO)
+
+
+func test_phone_weapon_disclosure_preserves_other_fingers_and_resets() -> void:
+	if not _setup_touch(): return
+	touch.set_phone_layout(true)
+	touch.set_usable_rect(Rect2(0,32,375,620))
+	var interact: Rect2 = touch.control_rect(&"interact")
+	var stick: Vector2 = touch.control_rect(&"move").get_center()
+	touch.handle_event(_finger(0,stick,true))
+	touch.handle_event(_drag(0,stick+Vector2(0,-20),Vector2(0,-20)))
+	_tap_action(&"weapons",1)
+	check(touch._buttons[&"attack"].visible and touch._buttons[&"weapon"].visible)
+	_tap_action(&"weapon",1)
+	check(touch.sample_frame().next_weapon,"the secondary control cycles the weapon")
+	touch.handle_event(_finger(2,touch.control_rect(&"attack").get_center(),true))
+	check(touch.sample_frame().attack,"the secondary control triggers the action")
+	_tap_action(&"weapons",1)
+	check(not touch._buttons[&"attack"].visible)
+	check_eq(touch._contacts[2].role,&"blocked","closing Weapons retires its held finger")
+	touch.handle_event(_drag(2,Vector2(200,200),Vector2(10,0)))
+	check_eq(touch.take_look_delta(),Vector2.ZERO)
+	check_eq(touch.sample_frame().move,Vector2(0,-.5),"the movement finger survives both changes")
+	touch.handle_event(_finger(2,Vector2.ZERO,false))
+	touch.handle_event(_finger(0,stick,false))
+	for transition in ["pause","mode","rotation"]:
+		_tap_action(&"weapons",1)
+		if transition == "pause":
+			touch.set_suspended(true)
+			touch.set_suspended(false)
+		elif transition == "mode":
+			touch.set_mode(ExploreActorProfile.Mode.DRIVE)
+			touch.set_mode(ExploreActorProfile.Mode.WALK)
+		else:
+			touch.set_usable_rect(Rect2(24,0,620,354))
+		check(not touch._buttons[&"attack"].visible,"fold the group on " + transition)
+		if transition != "rotation": check_eq(touch.control_rect(&"interact"),interact)
+
+
+func _tap_action(action: StringName, id: int) -> void:
+	var at: Vector2 = touch.control_rect(action).get_center()
+	touch.handle_event(_finger(id,at,true))
+	touch.handle_event(_finger(id,at,false))
+
 func test_world_captions_have_contrasting_backing_and_ignore_input() -> void:
 	if not _setup_touch(): return
 	for caption: Label in [touch._move_label,touch._look_label]:

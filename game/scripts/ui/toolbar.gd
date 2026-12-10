@@ -148,6 +148,11 @@ static func caption_for(tool: int) -> String:
 
 
 var selected_label: Label
+var touch_layout := false
+var touch_selection: PanelContainer
+var touch_tool_name: Label
+var touch_tool_price: Label
+var done_button: Button
 var active_tool := -1
 var stage := Stage.PLAY
 ## tool -> Button
@@ -210,6 +215,8 @@ func _build() -> void:
 	selected_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	selected_label.name = "SelectedTool"
 	shell.add_child(selected_label)
+	touch_selection = _make_touch_selection()
+	shell.add_child(touch_selection)
 	section_picker = OptionButton.new()
 	section_picker.name = "ToolSection"
 	section_picker.allow_reselect = true
@@ -362,6 +369,40 @@ func _make_editing_panel() -> VBoxContainer:
 	return editing_panel
 
 
+## The same tool readout lives in the tablet toolbar or floats on the phone
+## when its drawer closes. Price has its own line even for long tool names.
+func _make_touch_selection() -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := UITheme.window_stylebox()
+	style.set_content_margin_all(0)
+	style.content_margin_left = 8
+	panel.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	panel.add_child(row)
+	var identity := VBoxContainer.new()
+	identity.add_theme_constant_override("separation", 0)
+	identity.alignment = BoxContainer.ALIGNMENT_CENTER
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(identity)
+	touch_tool_name = UIFactory.make_label("", UITheme.FONT_BODY)
+	touch_tool_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	identity.add_child(touch_tool_name)
+	touch_tool_price = UIFactory.make_label("", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
+	identity.add_child(touch_tool_price)
+	done_button = UIFactory.make_button("Done", "Put away this tool and pan the city")
+	done_button.pressed.connect(func() -> void: tool_selected.emit(-1))
+	row.add_child(done_button)
+	panel.hide()
+	return panel
+
+
+func set_touch_layout(on: bool) -> void:
+	if touch_layout == on: return
+	touch_layout = on
+	set_button_labels_visible(button_labels_visible)
+	_update_selected_identity()
+
+
 func _make_button(tool: int) -> Button:
 	var b := Button.new()
 	b.name = "Tool%d" % tool
@@ -420,13 +461,17 @@ static func _icon_texture(icon: StringName) -> Texture2D:
 	return tex
 
 
+static func price_for(tool: int, free: bool) -> String:
+	var price := 0 if free else Tools.cost(tool)
+	return "free" if price <= 0 else "$" + UIFactory.commafy(price)
+
+
 ## "Road — $10" plus the lock reason on a second line when locked. `free`
 ## overrides the price (terrain tools before founding).
 ## `key_hints` is false on a touch device with no keyboard, where naming a
 ## key helps no one.
 static func tooltip_for(tool: int, reason: String, free: bool = false, bindings: ControlBindings = null, key_hints: bool = true) -> String:
-	var price := 0 if free else Tools.cost(tool)
-	var text := "%s — %s" % [Tools.display_name(tool), "free" if price <= 0 else "$" + UIFactory.commafy(price)]
+	var text := "%s — %s" % [Tools.display_name(tool), price_for(tool, free)]
 	var input := bindings if bindings != null else ControlBindings.new()
 	if key_hints and tool == Tools.Kind.QUERY: text += " [%s]" % input.caption(&"query")
 	elif key_hints and tool == Tools.Kind.BULLDOZE: text += " [hold %s]" % input.caption(&"bulldoze")
@@ -605,7 +650,12 @@ func set_active(tool: int) -> void:
 
 func _update_selected_identity() -> void:
 	var identity := tooltip_for(active_tool, String(lock_reasons.get(active_tool,"")), is_free(active_tool),controls,key_hints) if buttons.has(active_tool) else "None"
-	var text := "Tool: " + identity.get_slice("\n",0)
+	var text := "Pan · Drag to move" if touch_layout and active_tool < 0 else "Tool: " + identity.get_slice("\n",0)
+	if touch_layout and buttons.has(active_tool):
+		touch_tool_name.text = caption_for(active_tool).replace("\n", " ")
+		touch_tool_price.text = price_for(active_tool, is_free(active_tool))
+		touch_selection.tooltip_text = identity
+	selected_label.visible = not touch_layout or not buttons.has(active_tool)
 	var changed := text != selected_label.text
 	selected_label.text = text
 	selected_label.tooltip_text = identity
@@ -680,6 +730,7 @@ func set_stage(new_stage: int) -> void:
 				b.visible = editing or not Tools.is_editing_only(buttons.find_key(b))
 				any = any or b.visible
 			(_action_blocks[g] as Control).visible = shown and any
+	if touch_layout: set_button_labels_visible(button_labels_visible)
 	for tool in buttons:
 		(buttons[tool] as Button).tooltip_text = tooltip_for(tool, String(lock_reasons.get(tool, "")), is_free(tool), controls, key_hints)
 	_update_selected_identity()
@@ -731,9 +782,12 @@ func set_button_labels_visible(on: bool) -> void:
 		var button: Button = buttons[tool]
 		var caption := caption_for(tool)
 		if not caption.contains("\n"): caption += "\n"
-		button.text = caption if on else ""
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if on else VERTICAL_ALIGNMENT_CENTER
+		if touch_layout:
+			caption += ("" if caption.ends_with("\n") else "\n") + price_for(tool, is_free(tool))
+		button.text = caption if on else (price_for(tool, is_free(tool)) if touch_layout else "")
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if on or touch_layout else VERTICAL_ALIGNMENT_CENTER
 		button.custom_minimum_size = Vector2(BUTTON_SIZE, BUTTON_SIZE) if on else Vector2(ICON_ONLY_BUTTON_SIZE, ICON_ONLY_BUTTON_SIZE)
+		if touch_layout: button.custom_minimum_size.y += 18
 	apply_layout(_compact)
 	_reveal_focused_tool()
 

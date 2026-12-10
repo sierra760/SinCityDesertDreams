@@ -141,7 +141,7 @@ func begin_editing(city: City, settings: Dictionary) -> bool:
 	host.menu_bar.set_shown(&"city_found", true)
 	host.select_tool(GameHost.NO_TOOL)
 	host.status_bar.show_editing(city.name)
-	host.status_bar.set_message(editing_message(city.name))
+	host.status_bar.set_message("Drag to pan. Open Tools to shape the land and found your city." if host.shell.phone_layout else editing_message(city.name))
 	return true
 
 
@@ -502,7 +502,7 @@ func begin_city(city: City, snapshot: Dictionary, seed_value: int, stats: CitySt
 	host.menu_bar.set_shown(&"city_found", false)
 	host.title_screen.close()
 	host.shell.set_chrome_visible(true)
-	host.select_tool(Tools.Kind.QUERY)
+	host.select_tool(GameHost.NO_TOOL if host.toolbar.touch_layout else Tools.Kind.QUERY)
 	host.sync_status_speed()
 	host.status_bar.refresh(sim)
 	host.refresh_toolbar()

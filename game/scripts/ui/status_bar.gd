@@ -10,6 +10,7 @@ extends PanelContainer
 signal emergency_requested
 ## The player pressed the pause control: pause the city or resume it.
 signal pause_requested
+signal speed_requested(speed: int)
 
 const BAR_HEIGHT := 48
 const DEMAND_LIMIT := 999
@@ -27,6 +28,7 @@ var date_label: Label
 var population_label: Label
 var tourists_label: Label
 var _counts_row: HBoxContainer
+var _funds := 0
 var _population := 0
 var _population_details := ""
 var _tourists := 0
@@ -38,8 +40,11 @@ var _full_date := "—"
 var _demand_caption: Label
 ## The speed readout is also the pause control: a press pauses or resumes.
 var speed_label: SpeedButton
-## A phone keeps its own small pause control on the footer's face.
-var _phone_pause: SpeedButton
+## Touch layouts put a play/pause action beside the current speed.
+var _touch_clock: HBoxContainer
+var _touch_pause: SpeedButton
+var touch_speed: OptionButton
+var _speed: int = GameClock.Speed.PAUSED
 ## True while the last input came from a controller.
 var _pad_hints := false
 var controls := ControlBindings.new()
@@ -57,6 +62,7 @@ var key_hints := true
 ## True while no tool is selected ("Tool: None").
 var _no_tool := true
 var _phone := false
+var _mobile := false
 var _details_open := false
 var _phone_face: HBoxContainer
 var _phone_text: VBoxContainer
@@ -90,11 +96,12 @@ func _draw() -> void:
 	if _bottom_edge_fill.z <= 0.0: return
 	draw_rect(Rect2(-_bottom_edge_fill.x,size.y,size.x+_bottom_edge_fill.x+_bottom_edge_fill.y,_bottom_edge_fill.z),UITheme.PANEL_FACE)
 
-func set_phone_layout(on: bool) -> void:
-	_phone = on
+func set_device_layout(phone: bool, mobile: bool) -> void:
+	_phone = phone
+	_mobile = mobile
 	for label: Label in [population_label,tourists_label]:
-		label.add_theme_font_size_override("font_size",UITheme.FONT_SMALL if on else UITheme.FONT_BODY)
-	if on and _details_button == null:
+		label.add_theme_font_size_override("font_size",UITheme.FONT_SMALL if phone else UITheme.FONT_BODY)
+	if phone and _details_button == null:
 		_details_button = UIFactory.make_button("Details")
 		_details_button.pressed.connect(func() -> void: set_details_open(not _details_open))
 		# Spans both face lines so the counts get their own row without
@@ -116,18 +123,29 @@ func set_phone_layout(on: bool) -> void:
 		_details_content.add_child(details_label)
 		_column.add_child(_details_scroll)
 	if _details_scroll != null:
-		var parent: Control = _details_content if on else _column
+		var parent: Control = _details_content if phone else _column
 		if _metrics_row.get_parent() != parent: _metrics_row.reparent(parent,false)
 		if alert_label.get_parent() != parent: alert_label.reparent(parent,false)
-		if not on:
+		if not phone:
 			_column.move_child(_metrics_row,1)
 			_column.move_child(alert_label,2)
-	if on:
+	if phone:
 		if _counts_row.get_parent() != _phone_text: _counts_row.reparent(_phone_text,false)
 		_phone_text.move_child(_counts_row,1)
 	else:
 		if _counts_row.get_parent() != _metrics_row: _counts_row.reparent(_metrics_row,false)
 		_metrics_row.move_child(_counts_row,3)
+	# Two points of vertical padding keep a tablet's 44-point controls inside
+	# the ordinary 48-point footer.
+	var panel := get_theme_stylebox("panel") as StyleBoxFlat
+	panel.content_margin_top = 2.0 if mobile and not phone else 4.0
+	panel.content_margin_bottom = panel.content_margin_top
+	if mobile and _touch_clock == null: _build_touch_clock()
+	if _touch_clock != null:
+		touch_speed.get_popup().hide()
+		var parent: Container = _phone_face if phone else _metrics_row
+		if _touch_clock.get_parent() != parent: _touch_clock.reparent(parent,false)
+		parent.move_child(_touch_clock,1 if phone else demand_meter.get_index() + 1)
 	set_details_open(false)
 	_sync_speed_hint()
 
@@ -159,20 +177,15 @@ func apply_phone_height_limit(height: float) -> void:
 	_phone_height_limit = height
 	if not _phone or _details_scroll == null: return
 	var fixed_height := _phone_face.get_combined_minimum_size().y + get_theme_stylebox("panel").get_minimum_size().y + 8.0
+	if _counts_row.visible and _counts_row.get_parent() == _column:
+		fixed_height += _counts_row.get_combined_minimum_size().y + _column.get_theme_constant("separation")
 	_details_scroll.custom_minimum_size.y = minf(_details_content.get_combined_minimum_size().y,maxf(44.0,height-fixed_height))
 
-## One line beside Details: treasury, short date, paused state and tool.
+## Keep the treasury and date beside the clock. The toolbar shows the tool.
 ## The counts take the second line; the full fields stay in Details.
 func _sync_phone_summary() -> void:
 	_sync_counts()
 	if _phone_summary == null or _details_button == null: return
-	var paused := speed_label != null and speed_label.text == String(GameClock.SPEED_NAMES[GameClock.Speed.PAUSED])
-	var parts := PackedStringArray()
-	if not _editing: parts.append(funds_label.text)
-	parts.append(_short_date(_full_date))
-	if paused: parts.append("Paused")
-	if not _no_tool: parts.append(_tool_name)
-	_phone_summary.text = " · ".join(parts)
 	_phone_summary.tooltip_text = "\n".join(PackedStringArray(([] if _editing else [funds_label.text]) + [_full_date, speed_label.text if speed_label != null else "", "Tool: " + _tool_name]))
 	_details_button.text = "Less" if _details_open else ("Alerts" if not alert_label.text.is_empty() else "Details")
 	_details_button.add_theme_color_override("font_color",UITheme.MONEY_NEGATIVE if not alert_label.text.is_empty() else UITheme.TEXT_PRIMARY)
@@ -265,6 +278,10 @@ class SpeedButton:
 		var color := get_theme_color("font_pressed_color" if button_pressed else "font_color")
 		var height := minf(12.0,size.y - 8.0)
 		var left := (size.x - 10.0) * 0.5 if text.is_empty() else get_theme_stylebox("normal").content_margin_left - BARS + 2.0
+		if button_pressed and text.is_empty():
+			var top := (size.y - height) * 0.5
+			draw_colored_polygon(PackedVector2Array([Vector2(left,top), Vector2(left + 10.0,size.y * 0.5), Vector2(left,top + height)]),color)
+			return
 		for bar in 2:
 			draw_rect(Rect2(left + bar * 6.0,(size.y - height) * 0.5,4.0,height),color)
 
@@ -369,6 +386,36 @@ func _build() -> void:
 	_message_timer.timeout.connect(_on_message_timeout)
 	add_child(_message_timer)
 
+func _build_touch_clock() -> void:
+	_touch_clock = HBoxContainer.new()
+	_touch_clock.name = "TouchClock"
+	_touch_clock.add_theme_constant_override("separation",2)
+	_touch_clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_metrics_row.add_child(_touch_clock)
+	_touch_pause = SpeedButton.new(false)
+	_touch_pause.name = "TouchPause"
+	_touch_pause.pressed.connect(_on_pause_pressed)
+	_touch_clock.add_child(_touch_pause)
+	touch_speed = OptionButton.new()
+	touch_speed.name = "TouchSpeed"
+	# Open after the finger lifts, before the popup takes the next contact.
+	touch_speed.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	touch_speed.theme = UITheme.control_theme()
+	# Size for the caption and arrow. OptionButton's longest-item sizing
+	# also reserves room for the popup's checkmark, which the face lacks.
+	touch_speed.fit_to_longest_item = false
+	touch_speed.custom_minimum_size = Vector2(80,44)
+	touch_speed.accessibility_name = "Simulation speed"
+	touch_speed.tooltip_text = "Choose simulation speed"
+	for speed: int in GameClock.Speed.values():
+		touch_speed.add_item(GameClock.SPEED_NAMES[speed],speed)
+	touch_speed.item_selected.connect(func(index: int) -> void:
+		speed_requested.emit(touch_speed.get_item_id(index))
+		# The clock can be held by Explore or a dialog.
+		touch_speed.select(touch_speed.get_item_index(_speed)))
+	_touch_clock.add_child(touch_speed)
+
+
 func _cell(row: Container, text: String, min_width: int, color := UITheme.TEXT_PRIMARY) -> Label:
 	var l := UIFactory.make_label(text, UITheme.FONT_BODY, color)
 	l.custom_minimum_size = Vector2(min_width,0)
@@ -402,6 +449,7 @@ func set_tool_text(text: String) -> void:
 
 
 func set_funds(funds: int) -> void:
+	_funds = funds
 	funds_label.text = ("-$" if funds < 0 else "$") + UIFactory.commafy(funds)
 	funds_label.add_theme_color_override("font_color",
 		UITheme.MONEY_NEGATIVE if funds < 0 else UITheme.MONEY_POSITIVE)
@@ -450,8 +498,21 @@ func _fit_metrics() -> void:
 	var available := _content_width()
 	if _phone or is_inf(available):
 		_apply_compact(0)
-		if _phone and not _editing and _counts_width() > available - _details_width():
-			_set_count_texts(true)
+		if _phone:
+			var room := available - _details_width()
+			var date := _short_date(_full_date)
+			_phone_summary.text = date if _editing else funds_label.text + " · " + date
+			if _editing: return
+			if _ink_width(_phone_summary) > room:
+				var money := ("-$" if _funds < 0 else "$") + _compact_count(absi(_funds))
+				_phone_summary.text = money + " · " + date
+			if _counts_width() > room: _set_count_texts(true)
+			# On the smallest phone, large counts can use the footer's full
+			# width below the controls. Keep both values legible and visible.
+			var parent: Container = _column if _counts_width() > room else _phone_text
+			if _counts_row.get_parent() != parent:
+				_counts_row.reparent(parent,false)
+				parent.move_child(_counts_row,1)
 		return
 	for level in COMPACT_LEVELS:
 		_apply_compact(level)
@@ -499,8 +560,8 @@ func _counts_width() -> float:
 func _details_width() -> float:
 	if _details_button == null: return 0.0
 	var separation := float(_phone_face.get_theme_constant("separation"))
-	var pause_width := _phone_pause.get_combined_minimum_size().x + separation if _phone_pause != null and _phone_pause.visible else 0.0
-	return _details_button.get_combined_minimum_size().x + separation + pause_width
+	var clock_width := _touch_clock.get_combined_minimum_size().x + separation if _touch_clock != null and _touch_clock.visible and not _editing else 0.0
+	return _details_button.get_combined_minimum_size().x + separation + clock_width
 
 
 ## Natural one-line width of a label's current text, including its style.
@@ -548,6 +609,7 @@ func set_city_held(on: bool) -> void:
 
 func set_speed(speed: int) -> void:
 	if _city_held: speed = GameClock.Speed.PAUSED
+	_speed = speed
 	speed_label.text = "Stopped" if _editing else String(GameClock.SPEED_NAMES.get(speed, "Paused"))
 	_sync_speed_hint()
 	_sync_phone_summary()
@@ -572,26 +634,18 @@ func _sync_speed_hint() -> void:
 	var paused := not _editing and speed_label.text == String(GameClock.SPEED_NAMES[GameClock.Speed.PAUSED])
 	speed_label.set_available(not _editing)
 	speed_label.set_pressed_no_signal(paused)
-	if _phone and _phone_pause == null and _details_button != null:
-		_phone_pause = SpeedButton.new(false)
-		_phone_pause.name = "PhonePause"
-		_phone_pause.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_phone_pause.pressed.connect(_on_pause_pressed)
-		_phone_face.add_child(_phone_pause)
-		_phone_face.move_child(_phone_pause,_details_button.get_index())
+	speed_label.visible = not _mobile or _editing
+	if _touch_clock != null:
+		_touch_clock.visible = _mobile and not _editing
+		_touch_pause.set_pressed_no_signal(paused)
+		_touch_pause.tooltip_text = "Resume the city" if paused else "Pause the city"
+		_touch_pause.accessibility_name = _touch_pause.tooltip_text
+		touch_speed.select(touch_speed.get_item_index(_speed))
 	if _editing: speed_label.tooltip_text = "Found City before the simulation clock can run."
 	elif _pad_hints: speed_label.tooltip_text = "Simulation speed. %s pauses or resumes; the left and right triggers change the speed." % InputDevice.pad_label(&"pause")
 	elif _phone: speed_label.tooltip_text = "Simulation speed. Tap to pause or resume. Change the speed from Menu → Speed."
 	elif not key_hints: speed_label.tooltip_text = "Simulation speed. Tap to pause or resume. Change the speed from the Speed menu."
 	else: speed_label.tooltip_text = "Simulation speed. Click to pause or resume; %s pauses or resumes too. Change the speed from the Speed menu." % controls.caption(&"pause")
-	if _phone_pause != null:
-		var shown := _phone and not _editing
-		if _phone_pause.visible != shown:
-			_phone_pause.visible = shown
-			# The counts share the face's width with it.
-			_fit_metrics()
-		_phone_pause.set_pressed_no_signal(paused)
-		_phone_pause.tooltip_text = "Resume the city" if paused else "Pause the city"
 
 
 ## The host answers through set_speed; a request it turns down leaves the

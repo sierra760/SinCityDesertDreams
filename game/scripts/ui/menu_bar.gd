@@ -50,6 +50,8 @@ var phone_inspect_button: Button
 var _phone := false
 var _camera_wings := false
 var _tools_open := false
+var _tool_selected := false
+var _narrow_portrait := false
 var _inspect_available := false
 var _bindings: ControlBindings
 var _surface: Panel
@@ -134,24 +136,27 @@ func _style_phone_menu() -> void:
 		if phone_tools_button.has_theme_color(color):
 			_phone_menu.add_theme_color_override(color,phone_tools_button.get_theme_color(color))
 
-func set_phone_build_available(on: bool, tools_open: bool = false, inspect_on: bool = true) -> void:
+func set_phone_build_available(on: bool, tools_open: bool = false, inspect_on: bool = true, tool_selected: bool = false) -> void:
 	if _phone_row == null: return
 	_tools_open = tools_open
+	_tool_selected = tool_selected
 	_inspect_available = on and inspect_on
 	phone_tools_button.disabled = not on
 	phone_inspect_button.disabled = not _inspect_available
 	# Outside the city view (Explore) the build buttons have nothing to do;
 	# hide them instead of floating two disabled buttons over the street.
 	phone_tools_button.visible = on
-	phone_inspect_button.visible = on and not _camera_wings
+	var compact_selection := _narrow_portrait and _tool_selected and not tools_open
+	phone_inspect_button.visible = on and not (_camera_wings or compact_selection)
+	_phone_menu.custom_minimum_size.x = 60 if _camera_wings or compact_selection else 80
 	phone_tools_button.text = "Close tools" if tools_open and not _camera_wings else "Tools"
 	phone_tools_button.tooltip_text = "Close tools" if tools_open else "Open tools"
-	_sync_phone_inspect()
+	_sync_phone_inspect(_camera_wings or compact_selection)
 
-func _sync_phone_inspect() -> void:
+func _sync_phone_inspect(in_menu: bool) -> void:
 	var popup := _phone_menu.get_popup()
 	var index := popup.get_item_index(PHONE_INSPECT_ID)
-	if _camera_wings:
+	if in_menu:
 		if index < 0:
 			popup.add_item("Inspect",PHONE_INSPECT_ID)
 			index = popup.get_item_index(PHONE_INSPECT_ID)
@@ -169,6 +174,7 @@ func apply_display_layout(metrics: Dictionary) -> Rect2:
 	var corner := 16.0 / multiplier
 	var wing_width := (full.size.x-CAMERA_GUARD_POINTS/multiplier)*.5-corner
 	_camera_wings = edge_phone and full.size.y>full.size.x and safe.position.y*multiplier>=44.0 and wing_width>=60.0
+	_narrow_portrait = full.size.y > full.size.x and safe.size.x < 480
 	var bar := Rect2(safe.position,Vector2(safe.size.x,BAR_HEIGHT))
 	var float_margin := PHONE_FLOAT_MARGIN if _phone and not _camera_wings else 0.0
 	if edge_phone:
@@ -180,12 +186,11 @@ func apply_display_layout(metrics: Dictionary) -> Rect2:
 		phone_tools_button.add_theme_font_size_override("font_size",UITheme.FONT_SMALL if _camera_wings else UITheme.FONT_BODY)
 		_phone_menu.add_theme_font_size_override("font_size",UITheme.FONT_SMALL if _camera_wings else UITheme.FONT_BODY)
 		phone_tools_button.custom_minimum_size.x = 60 if _camera_wings else 44
-		_phone_menu.custom_minimum_size.x = 60 if _camera_wings else 80
 		_phone_row.offset_left = corner if _camera_wings else safe.position.x-bar.position.x+float_margin
 		_phone_row.offset_right = -corner if _camera_wings else safe.end.x-bar.end.x-float_margin
 		_phone_row.offset_top = (bar.size.y-BAR_HEIGHT)*.5 if _camera_wings else safe.position.y-bar.position.y
 		_phone_row.offset_bottom = _phone_row.offset_top+BAR_HEIGHT-bar.size.y
-		set_phone_build_available(not phone_tools_button.disabled,_tools_open,_inspect_available)
+		set_phone_build_available(not phone_tools_button.disabled,_tools_open,_inspect_available,_tool_selected)
 	return bar
 
 

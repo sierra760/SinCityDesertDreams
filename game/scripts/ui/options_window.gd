@@ -47,7 +47,7 @@ var binding_buttons: Dictionary = {}
 var binding_hint: Label
 var _footer_label: Label
 var _guidance_label: Label
-const TOUCH_GUIDANCE := "Build: drag with one finger to preview; lift to apply. Add a second finger to cancel, then pan or pinch.\nExplore: movement pad on the left; drag on the right to look. Menu pauses movement; Resume starts it again."
+const TOUCH_GUIDANCE := "Build: drag to pan. Choose a tool, drag to preview, then lift to apply. Tap Done to pan again. A second finger cancels the preview so you can pan or pinch to zoom.\nExplore: movement pad on the left; drag across open scenery to look. Menu pauses movement; Resume starts it again."
 const MOUSE_GUIDANCE := "Build: left drag uses your tool, right click inspects, middle drag pans and the wheel zooms.\nExplore: move the mouse to orbit. Escape opens the menu; Resume captures the pointer."
 var _groups: Dictionary = {}
 var _fullscreen_binding_row: Array[Control] = []

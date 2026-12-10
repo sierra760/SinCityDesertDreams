@@ -12,9 +12,10 @@ for the compact phone controls.
 | Build | Choose a construction tool, then touch or drag the city. Its preview targets the tile under your finger. Lift to apply the highlighted action at the final contact. |
 | Inspect | The pale outline follows the fingertip. Adjust your finger, then lift to inspect that tile. A stronger teal outline and faint fill mark the Inspect panel’s selected tile until you close it. With a mouse, hover shows the target and click selects it; right-click also inspects. |
 | Locked tools | Tap a locked tool for its name and unlock requirement. Close details returns to the sidebar; the tool remains unavailable. |
-| Pan and zoom | Put two fingers on the city. The second finger cancels a pending tool action; drag to pan and pinch to zoom. Lift both before starting another tool action. |
+| Pan and zoom | Drag with one finger in Pan mode. Tap Done after using a tool to return to Pan. With any tool selected, a second finger cancels its preview. Drag with two fingers to pan or pinch to zoom. Lift both before starting another tool action. |
+| City clock | Tap Play to resume or Pause to stop. Tap the speed beside it to choose a pace. |
 | Rotate and analyze | Use the View menu for rotation, zoom, underground view and data overlays. |
-| Walk | Use the left analog joystick; drag on the right to look. Hold Sprint or tap Jump. |
+| Walk | Use the left analog joystick; drag across open scenery to look. Hold Sprint or tap Jump. On iPad, Attack and Next weapon are also within reach beside Interact. The city menu and footer return when you pause Explore or go back to Build. |
 | Drive | Push the pad forward to accelerate, backward to brake/reverse and sideways to steer. Hold Brake to stop. |
 | Fly | Use the movement pad for horizontal travel; hold Climb or Descend. Release controls to hover. |
 | Interact | Tap Interact to call/ride a lift or enter/exit a nearby vehicle. Stop or land before exiting, and leave room to step out. Walk through open passenger-train doors. |

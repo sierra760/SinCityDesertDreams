@@ -257,7 +257,7 @@ func _ready() -> void:
 	explore_hud.invert_y = preferences["explore_invert_y"]
 	add_child(explore_hud)
 	explore_hud.bind_layout(display_layout)
-	explore_hud.suspension_changed.connect(func() -> void: shell.schedule())
+	explore_hud.chrome_changed.connect(shell.schedule)
 	explore_hud.settings_requested.connect(func() -> void:
 		var options := window_manager.open("options") as OptionsWindow
 		if options != null: options.tabs.current_tab = 1)
@@ -332,6 +332,7 @@ func _build_chrome() -> void:
 	toolbar.regenerate_requested.connect(func() -> void: files.request_city_action(&"regenerate"))
 	status_bar.emergency_requested.connect(go_to_emergency)
 	status_bar.pause_requested.connect(toggle_pause)
+	status_bar.speed_requested.connect(_request_speed)
 	status_bar.set_gamepad_hints(InputDevice.is_gamepad())
 	query_panel.demolish_requested.connect(construction._on_demolish_requested)
 	query_panel.rename_requested.connect(construction.prompt_rename)
@@ -843,9 +844,11 @@ func select_tool(new_tool: int, preserve_gesture: bool = false) -> void:
 		drop_temporary_bulldoze()
 		cancel_map_gesture()
 	tool = new_tool
-	presentation.set_query_tool_active(tool == Tools.Kind.QUERY)
+	presentation.set_tool_input(tool)
 	presentation.pick_purpose = 1 if tool == Tools.Kind.QUERY or tool == Tools.Kind.BULLDOZE else 0
 	toolbar.set_active(tool)
+	shell.update_phone_tools()
+	shell.schedule()
 	status_bar.set_tool_text(Tools.display_name(tool) if tool != NO_TOOL else "none")
 	presentation.preview.clear()
 	if in_game and not preserve_gesture:
@@ -1104,7 +1107,7 @@ func _begin_keyboard_navigation() -> bool:
 ## not among them.
 func _is_city_chrome(control: Control) -> bool:
 	if control == null or _is_text_field(control): return false
-	for owner: Control in [toolbar, status_bar, menu_bar, query_panel, shell.city_name_button, getting_started]:
+	for owner: Control in [toolbar, status_bar, menu_bar, query_panel, shell.city_name_button, toolbar.touch_selection, getting_started]:
 		if is_instance_valid(owner) and (owner == control or owner.is_ancestor_of(control)): return true
 	return false
 
@@ -1656,7 +1659,7 @@ func touch_ui_owned(point: Vector2) -> bool:
 	if not display_layout.logical_rect().has_point(point): return true
 	if menu_bar.owns_point(point): return true
 	if shell.city_name_button.is_visible_in_tree() and shell.city_name_button.get_global_rect().has_point(point): return true
-	for control: Control in [status_bar,toolbar,query_panel,getting_started]:
+	for control: Control in [status_bar,toolbar,toolbar.touch_selection,query_panel,getting_started]:
 		if control.is_visible_in_tree() and control.get_global_rect().has_point(point): return true
 	if is_exploring() and explore_hud.navigation.owns_touch(point): return true
 	if mini_map.visible and mini_map.frame_rect().has_point(point): return true

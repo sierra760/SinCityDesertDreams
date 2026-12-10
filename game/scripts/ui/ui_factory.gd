@@ -147,6 +147,20 @@ static func make_window_chrome(title: String) -> Dictionary:
 	return chrome
 
 
+## Keep the 44-point close target while giving short phone dialogs more body space.
+static func set_short_dialog_chrome(panel: PanelContainer, short: bool) -> void:
+	var chrome: Dictionary = panel.get_meta("window_chrome")
+	var frame := UITheme.window_stylebox()
+	var bar := UITheme.title_bar_stylebox()
+	if short:
+		frame.set_content_margin_all(6.0)
+		bar.content_margin_top = 0
+		bar.content_margin_bottom = 0
+	panel.add_theme_stylebox_override("panel", frame)
+	(chrome.title_bar as PanelContainer).add_theme_stylebox_override("panel", bar)
+	(chrome.title_bar.get_parent() as VBoxContainer).add_theme_constant_override("separation", 4 if short else UITheme.VSEP)
+
+
 ## Constrain keyboard navigation only while this modal is visible. Dialog owners
 ## call after creating choices; ordinary information windows remain nonmodal.
 static func contain_modal_focus(modal: Control, preferred: Control = null) -> void:

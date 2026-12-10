@@ -47,6 +47,7 @@ func before_each() -> void:
 	owner.input_blocked = func(): return blocked
 	root.add_child(owner)
 	owner.bind_city(city)
+	owner.select_tool(Tools.Kind.ROAD)
 	view.set_camera_state(Vector3(64, 4, 64), 0, 64.0)
 	owner.drag_started.connect(func(_a, _b): begins += 1)
 	owner.drag_ended.connect(func(a, b):
@@ -90,6 +91,24 @@ func test_single_touch_previews_at_finger_and_draws_selected_tool() -> void:
 		check(Buildings.is_road_like(city.building.at(x, 45)), "road follows the contacted row")
 		check_eq(city.building.at(x, 40), Buildings.NONE, "above-finger row stays empty")
 	check_eq(city.funds, funds - 4 * Tools.cost(Tools.Kind.ROAD))
+
+func test_empty_hand_pans_without_picking_or_charging() -> void:
+	owner.select_tool(-1)
+	var center := view.center
+	var funds := city.funds
+	touch(0, true)
+	move(0, Vector2(450, 448))
+	check(view.center.distance_to(center) > 0.5, "one finger moves the city with no tool")
+	touch(1, true, Vector2(600, 448))
+	move(1, Vector2(650, 448))
+	check_lt(view.camera_size, 64.0, "a second finger adds pinch zoom")
+	touch(1, false, Vector2(650, 448))
+	owner.select_tool(Tools.Kind.ROAD)
+	touch(0, false, Vector2(450, 448))
+	check_eq(begins, 0)
+	check_eq(ends, 0)
+	check(view.points.is_empty())
+	check_eq(city.funds, funds)
 
 func test_second_finger_cancels_before_release_and_navigation_never_commits() -> void:
 	var funds := city.funds

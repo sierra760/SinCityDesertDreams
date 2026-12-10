@@ -47,6 +47,9 @@ var _ticks: Array[Tick] = []
 var _lines: Array[Label] = []
 var _finish_label: Label
 var _placed: Array = []
+var _compact_button := false
+var _panel_style := UITheme.window_stylebox()
+var _button_only_style := StyleBoxEmpty.new()
 var _clock_inputs: Array = []
 var _menu_offered := false
 
@@ -75,7 +78,7 @@ class Tick:
 func _init() -> void:
 	name = "GettingStarted"
 	theme = UITheme.control_theme()
-	add_theme_stylebox_override("panel", UITheme.window_stylebox())
+	add_theme_stylebox_override("panel", _panel_style)
 	# Presses on the list stay with it and never reach the map beneath.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
@@ -139,7 +142,15 @@ func _build() -> void:
 func bind(host: GameHost) -> void:
 	_host = host
 	host.sim.map_changed.connect(_on_map_changed)
+	host.toolbar.tool_selected.connect(_on_tool_selected)
 	host.menu_bar.set_enabled(&"getting_started", false)
+
+
+## Let the player read the first steps before building. Opening a tool on
+## the tablet folds the list once; tapping the folded list can reopen it.
+func _on_tool_selected(tool: int) -> void:
+	if _shown and not collapsed and tool >= 0 and _host.toolbar.touch_layout:
+		set_collapsed(true)
 
 
 ## A city has just been founded: start a fresh list, and show it unless the
@@ -195,7 +206,6 @@ func set_collapsed(on: bool) -> void:
 	# An opened list is given its full time to be read.
 	if not on: _finished_left = FINISHED_SECONDS
 	_scroll.visible = not on
-	collapse_button.text = "Show" if on else "Hide"
 	collapse_button.tooltip_text = "Open the list of first steps" if on else "Fold the list down to its title"
 	_placed = []
 	_sync_title()
@@ -203,13 +213,13 @@ func set_collapsed(on: bool) -> void:
 
 ## The last step names the control that starts the clock on the device in
 ## use: a controller's Start button, a tap on the footer, or a click or key.
-static func clock_step_text(device: InputDevice.Kind, phone: bool, pause_key: String) -> String:
+static func clock_step_text(device: InputDevice.Kind, touch_clock: bool, pause_key: String) -> String:
 	match device:
 		InputDevice.Kind.GAMEPAD:
 			return "Start the clock: press %s." % InputDevice.pad_label(&"pause")
 		InputDevice.Kind.TOUCH:
-			return "Start the clock: tap the %s in the footer." % ("pause button" if phone else "speed readout")
-	return "Start the clock: click the speed readout in the footer or press %s." % pause_key
+			return "Start the clock: tap the %s in the footer." % ("Play button" if touch_clock else "speed readout")
+	return "Start the clock: click the %s in the footer or press %s." % ["Play button" if touch_clock else "speed readout", pause_key]
 
 
 ## The tools and the list share one focus loop, so the keyboard and a
@@ -242,7 +252,7 @@ func _input(event: InputEvent) -> void:
 		if not toolbar.focus_tools(): return
 	elif backward and never_check.is_visible_in_tree():
 		never_check.grab_focus()
-	elif backward:
+	elif backward and close_button.is_visible_in_tree():
 		close_button.grab_focus()
 	else:
 		collapse_button.grab_focus()
@@ -319,10 +329,12 @@ func _sync() -> void:
 	# A touch screen with no keyboard gets touch wording before its first touch.
 	var device := InputDevice.last
 	if device == InputDevice.Kind.KEYBOARD_MOUSE and not _host.key_hints_shown(): device = InputDevice.Kind.TOUCH
-	var inputs: Array = [device, phone, _host.controls.caption(&"pause")]
+	var touch_clock := bool(_host.display_layout.metrics.get("mobile", false))
+	var inputs: Array = [device, touch_clock, _host.controls.caption(&"pause")]
 	if inputs != _clock_inputs:
+		_sync_title()
 		_clock_inputs = inputs
-		_lines[Step.CLOCK].text = clock_step_text(device, phone, String(inputs[2]))
+		_lines[Step.CLOCK].text = clock_step_text(device, touch_clock, String(inputs[2]))
 	# A phone player who opens Tools has read the list: it folds to its title
 	# so the map stays clear for building.
 	if phone and shell.phone_tools_open and not collapsed: set_collapsed(true)
@@ -385,6 +397,14 @@ func _show_progress() -> void:
 func _sync_title() -> void:
 	if title_label == null: return
 	title_label.text = "Getting started  %d/%d" % [steps_done(), Step.size()]
+	var compact := collapsed and is_instance_valid(_host) and _host.toolbar.touch_layout
+	if _compact_button != compact:
+		_compact_button = compact
+		title_label.visible = not compact
+		close_button.visible = not compact
+		add_theme_stylebox_override("panel", _button_only_style if compact else _panel_style)
+		_placed.clear()
+	collapse_button.text = title_label.text if compact else ("Show" if collapsed else "Hide")
 
 
 ## Sit in the bottom-left corner of the map: right of the tools, above the
@@ -405,7 +425,8 @@ func _place() -> void:
 	above.append(_host.shell.city_name_button)
 	for control: Control in above:
 		if control != null and control.is_visible_in_tree(): top = maxf(top, control.get_global_rect().end.y + MARGIN)
-	var width := maxf(44.0, minf(WIDTH, right - left))
+	var desired_width := collapse_button.get_combined_minimum_size().x if _compact_button else WIDTH
+	var width := maxf(44.0, minf(desired_width, right - left))
 	# Wrapped lines settle over a frame or two; their height is an input too.
 	var natural := 0.0 if collapsed else _body.get_combined_minimum_size().y
 	var inputs: Array = [left, top, width, bottom, natural, collapsed]

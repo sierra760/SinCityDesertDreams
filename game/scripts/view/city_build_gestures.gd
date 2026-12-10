@@ -10,6 +10,7 @@ extends RefCounted
 ## Naming opts into taps; construction and Query keep the default routing.
 const TAP_SLOP := 12.0
 var tap_only := false
+var pan_without_tool := true
 var _tap_origin := Vector2.ZERO
 var _fingers: Dictionary = {}
 var _drawing := -1
@@ -51,7 +52,8 @@ func handle(event: InputEvent, ui_owned: bool, blocked: bool) -> Dictionary:
 			if _fingers.size() == 1 and not _latched and not ui_owned and not blocked:
 				_drawing = index
 				_tap_origin = event.position
-				action["begin"] = event.position
+				if not pan_without_tool or tap_only:
+					action["begin"] = event.position
 			else:
 				if cancel(): action["cancel"] = true
 				_latched = true
@@ -62,18 +64,23 @@ func handle(event: InputEvent, ui_owned: bool, blocked: bool) -> Dictionary:
 					if cancel(): action["cancel"] = true
 				else:
 					_drawing = -1
-					action["commit"] = event.position
+					if not pan_without_tool or tap_only:
+						action["commit"] = event.position
 			_fingers.erase(index)
 			_finish_release()
 			_update_pair(blocked)
 	elif known:
+		var previous: Vector2 = _fingers[index].position
 		_fingers[index].position = event.position
 		_fingers[index].over_ui = ui_owned
 		if ui_owned and cancel(): action["cancel"] = true
 		if tap_only and _drawing == index and event.position.distance_to(_tap_origin) > TAP_SLOP:
 			if cancel(): action["cancel"] = true
 		if _drawing == index and not blocked:
-			action["update"] = event.position
+			if pan_without_tool and not tap_only:
+				action["pan"] = event.position - previous
+			else:
+				action["update"] = event.position
 		elif _update_pair(blocked):
 			var a: Vector2 = _fingers[_pair[0]].position
 			var b: Vector2 = _fingers[_pair[1]].position

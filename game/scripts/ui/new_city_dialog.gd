@@ -39,6 +39,9 @@ var start_button: Button
 var cancel_button: Button
 var panel: PanelContainer
 var form_columns: GridContainer
+var _city_fields: GridContainer
+var _guide: Label
+var _short_phone := false
 
 var source := "procedural"
 var source_choice: OptionButton
@@ -89,9 +92,9 @@ func _build() -> void:
 	panel.name = "Panel"
 	(chrome["close_button"] as Button).pressed.connect(close)
 	var body: VBoxContainer = chrome["body"]
-	var guide := UIFactory.make_label("Choose your landscape. Shape it for free, then select Found City to open your treasury.", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
-	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(guide)
+	_guide = UIFactory.make_label("Choose your landscape. Shape it for free, then select Found City to open your treasury.", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
+	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_guide)
 	var columns := GridContainer.new()
 	columns.columns = 2
 	form_columns = columns
@@ -103,9 +106,15 @@ func _build() -> void:
 	form.add_theme_constant_override("separation", 4)
 	columns.add_child(form)
 
-	form.add_child(UIFactory.make_section_header("City name"))
+	_city_fields = GridContainer.new()
+	_city_fields.columns = 1
+	_city_fields.add_theme_constant_override("v_separation", 4)
+	_city_fields.add_theme_constant_override("h_separation", 12)
+	form.add_child(_city_fields)
+	_city_fields.add_child(UIFactory.make_section_header("City name"))
 	var name_row := UIFactory.WrappingActions.new()
-	form.add_child(name_row)
+	name_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_city_fields.add_child(name_row)
 	name_edit = LineEdit.new()
 	name_edit.name = "NameEdit"
 	name_edit.custom_minimum_size.y = 44
@@ -117,7 +126,7 @@ func _build() -> void:
 	reroll_button.pressed.connect(reroll_name)
 	name_row.add_child(reroll_button)
 
-	form.add_child(UIFactory.make_section_header("Difficulty"))
+	_city_fields.add_child(UIFactory.make_section_header("Difficulty"))
 	difficulty_button = OptionButton.new()
 	difficulty_button.fit_to_longest_item = false
 	difficulty_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -127,19 +136,19 @@ func _build() -> void:
 		difficulty_button.add_item("%s — $%s to start" % [DIFFICULTY_NAMES[i],
 			UIFactory.commafy(int(City.STARTING_FUNDS[i]))], i)
 	difficulty_button.select(0)
-	form.add_child(difficulty_button)
+	_city_fields.add_child(difficulty_button)
 
-	form.add_child(UIFactory.make_section_header("Founding year"))
+	_city_fields.add_child(UIFactory.make_section_header("Founding year"))
 	year_button = OptionButton.new()
 	year_button.custom_minimum_size.y = 44
 	year_button.name = "Year"
 	for i in YEARS.size():
 		year_button.add_item(str(YEARS[i]), i)
 	year_button.select(0)
-	form.add_child(year_button)
+	_city_fields.add_child(year_button)
 
 	_source_header = UIFactory.make_section_header("Terrain source")
-	form.add_child(_source_header)
+	_city_fields.add_child(_source_header)
 	source_choice = OptionButton.new()
 	# Keep full names in the popup while the selected caption fits narrow phones.
 	source_choice.fit_to_longest_item = false
@@ -148,7 +157,7 @@ func _build() -> void:
 	source_choice.custom_minimum_size.y = 44
 	source_choice.add_item("Procedural")
 	source_choice.add_item("Real-world terrain · Online")
-	form.add_child(source_choice)
+	_city_fields.add_child(source_choice)
 	source_choice.item_selected.connect(func(index: int) -> void:
 		set_source("procedural" if index == 0 else "real_world")
 		if source == "real_world": open_real_world())
@@ -261,7 +270,7 @@ func _build() -> void:
 			terrain_importer.set_visible(true)
 		_update_online_entry()
 		if visible: UIFactory.contain_modal_focus(self, source_retry if import_button.disabled else import_button))
-	resized.connect(func() -> void: apply_layout(size.x < 1000))
+	resized.connect(func() -> void: apply_layout(size.x < 1000, _short_phone))
 	for slider: HSlider in [hills_slider, water_slider, trees_slider]:
 		slider.value_changed.connect(func(_value: float): _mark_preview_changed())
 	for choice: OptionButton in [difficulty_button, year_button, coast_button]:
@@ -507,7 +516,12 @@ func _gui_input(event: InputEvent) -> void:
 		else: close()
 		accept_event()
 
-func apply_layout(compact: bool) -> void:
+func apply_layout(compact: bool, short_phone: bool = false) -> void:
+	if _short_phone != short_phone:
+		_short_phone = short_phone
+		UIFactory.set_short_dialog_chrome(panel, short_phone)
+		_city_fields.columns = 2 if short_phone else 1
+		_guide.text = "Shape the land for free, then found your city." if short_phone else "Choose your landscape. Shape it for free, then select Found City to open your treasury."
 	form_columns.columns = 1 if compact else 2
 	terrain_dialog.apply_layout(compact)
 

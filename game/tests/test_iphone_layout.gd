@@ -49,11 +49,60 @@ func test_phone_tools_selection_closes_drawer_without_changing_city() -> void:
 	check(not host.toolbar.visible,"choosing a tool returns to the city")
 	check_eq(SaveFormat.encode_city(host.sim.city),original,"opening and choosing are not construction")
 
+func test_touch_tools_show_price_and_done_in_phone_and_ipad_build() -> void:
+	for profile: Array in [
+		[Vector2i(375,667), Rect2i(0,20,375,647)],
+		[Vector2i(375,812), Rect2i(0,44,375,734)],
+		[Vector2i(440,956), Rect2i(0,62,440,860)],
+		[Vector2i(667,375), Rect2i(0,0,667,375)],
+		[Vector2i(1194,834), Rect2i(0,24,1194,790)]]:
+		root.size = profile[0]
+		host.display_layout.refresh_with_mobile_metrics(profile[0], 1.0, profile[1], 0, "iOS")
+		host.begin_city(flat_city(), {}, 123, null)
+		await HostFixture.settle(self, 6)
+		check_eq(host.tool, GameHost.NO_TOOL, "a touch city opens ready to pan")
+		var bar := host.toolbar
+		var before := SaveFormat.encode_city(host.sim.city)
+		if host.shell.phone_layout: host.shell.set_phone_tools_open(true)
+		var road := bar.button_for(Tools.Kind.ROAD)
+		check(road.text.contains("$10"), "tile price is visible before selection")
+		check(bar.selected_label.text.contains("Drag"), "tools explain one-finger navigation")
+		road.pressed.emit()
+		await HostFixture.settle(self, 6)
+		var chip := bar.touch_selection.get_global_rect()
+		check(bar.touch_selection.is_visible_in_tree(), "tool and Done remain on screen")
+		check_eq(bar.touch_tool_name.text, "Road")
+		check_eq(bar.touch_tool_price.text, "$10")
+		check(host.display_layout.logical_rect().grow(.1).encloses(chip))
+		check(not chip.intersects(host.shell.city_name_button.get_global_rect()))
+		if profile[0] == Vector2i(375,667):
+			var row := host.menu_bar.phone_tools_button.get_global_rect()
+			check_eq(chip.position.y, row.position.y, "selected tool shares the single top row")
+			check_eq(host.shell.city_name_button.position.y, row.position.y)
+			check(not host.menu_bar.phone_inspect_button.is_visible_in_tree())
+			check_ge(host.menu_bar._phone_menu.get_popup().get_item_index(GameMenuBar.PHONE_INSPECT_ID), 0)
+			check(not chip.intersects(row))
+			check(not chip.intersects(host.menu_bar._phone_menu.get_global_rect()))
+		check_ge(bar.done_button.size.y, 44.0)
+		check(host.touch_ui_owned(bar.done_button.get_global_rect().get_center()))
+		check_eq(bar.is_visible_in_tree(), not host.shell.phone_layout, "iPad keeps its tools")
+		bar.done_button.pressed.emit()
+		await HostFixture.settle(self, 4)
+		check_eq(host.tool, GameHost.NO_TOOL)
+		check(not bar.touch_selection.is_visible_in_tree())
+		check_eq(SaveFormat.encode_city(host.sim.city), before)
+	host.display_layout.refresh_with_metrics(Vector2i(1280,800), 1.0)
+	host.begin_city(flat_city(), {}, 123, null)
+	check_eq(host.tool, Tools.Kind.QUERY, "desktop opens in Inspect")
+	check_eq(host.toolbar.button_for(Tools.Kind.ROAD).text, "Road\n")
+	check(not host.toolbar.touch_selection.is_visible_in_tree())
+
+
 func test_phone_status_details_preserve_metrics_and_keyboard_roundtrip() -> void:
 	await phone(Vector2i(375,667),Rect2i(0,20,375,647))
 	host.status_bar.set_details_open(true)
 	await HostFixture.settle(self, 6)
-	for label: Control in [host.status_bar.funds_label,host.status_bar.date_label,host.status_bar.population_label,host.status_bar.tool_label,host.status_bar.speed_label]:
+	for label: Control in [host.status_bar.funds_label,host.status_bar.date_label,host.status_bar.population_label,host.status_bar.tool_label,host.status_bar.touch_speed]:
 		check(label.is_visible_in_tree(),"expanded detail retains "+str(label.get("text")))
 	host.status_bar.set_details_open(false)
 	await phone(Vector2i(375,667),Rect2i(0,20,375,647),260)
@@ -108,13 +157,27 @@ func test_phone_large_ui_scale_keeps_actions_within_the_safe_width() -> void:
 	check(host.display_layout.logical_rect().grow(.1).encloses(host.menu_bar.phone_inspect_button.get_global_rect()))
 	check_ge(host.menu_bar.phone_inspect_button.size.y*float(host.display_layout.metrics.effective_percent)/100.0,44.0)
 
-func test_phone_summary_keeps_current_tool_and_alert_identity_visible() -> void:
+func test_phone_shows_current_tool_and_alert_without_crowding_the_summary() -> void:
 	await phone(Vector2i(390,844),Rect2i(0,47,390,763))
 	host.select_tool(Tools.Kind.ROAD)
 	host.status_bar.set_alerts(PackedStringArray(["Emergency"]))
 	await HostFixture.settle(self, 6)
-	check(host.status_bar._phone_summary.text.contains("Road"),"closed tools keep the selected tool identity")
+	check(host.toolbar.touch_tool_name.is_visible_in_tree() and host.toolbar.touch_tool_name.text == "Road","selected tool stays visible above the city")
+	check(not host.status_bar._phone_summary.text.contains("Road"),"the footer leaves room for treasury and date")
 	check_eq(host.status_bar._details_button.text,"Alerts","collapsed warnings have an explicit touch target")
+
+func test_narrow_footer_fits_treasury_and_date_with_each_speed() -> void:
+	await phone(Vector2i(320,568),Rect2i(0,20,320,548))
+	var bar := host.status_bar
+	for amount: int in [20000,-2147483647]:
+		bar.set_funds(amount)
+		for speed: int in GameClock.Speed.values():
+			bar.set_speed(speed)
+			await HostFixture.settle(self,4)
+			check_ge(bar._phone_summary.size.x,StatusBar._ink_width(bar._phone_summary),"treasury and date fit at " + bar.touch_speed.text)
+			check(bar._phone_summary.text.contains("Jan 1900"))
+			check_eq(bar.funds_label.text, "$20,000" if amount > 0 else "-$2,147,483,647","Details retains the exact balance")
+
 
 func test_phone_look_caption_clears_interaction_status() -> void:
 	await phone(Vector2i(390,844),Rect2i(0,47,390,763))
