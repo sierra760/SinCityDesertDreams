@@ -307,9 +307,10 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	_speed = move_toward(_speed,target,(1.1 if opposing else .55)*dt)
 	if absf(_speed)>cap: _speed = move_toward(_speed,signf(_speed)*cap,RAMP_BRAKING*dt)
 	if frame.brake: _speed = move_toward(_speed,0,1.5*dt)
-	var steering := clampf(frame.move.x,-1,1)
+	# Right input is +X, which turns the -Z heading toward negative yaw.
+	var steering := -clampf(frame.move.x,-1,1)
 	if absf(_speed)>.001:
-		rotation.y -= steering*signf(_speed)*(2.5/(1.0+absf(_speed)*2.0))*dt
+		rotation.y += steering*signf(_speed)*(2.5/(1.0+absf(_speed)*2.0))*dt
 	global_basis = global_basis.orthonormalized()
 	_align(support,dt)
 	var direction := -global_basis.z

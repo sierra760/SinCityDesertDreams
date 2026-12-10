@@ -425,6 +425,41 @@ func test_ambient_stop_line_records_only_accepted_substep_distance() -> void:
 	check(absf(float(traffic._detail_clocks[1].distance)-.009)<.000001,"wheels record actual stop-line creep instead of nominal speed")
 	check(absf(float(traffic._detail_clocks[1].time)-.1)<.000001)
 
+func test_ambient_train_wheels_follow_travel_through_terminal_reversal() -> void:
+	host=Node3D.new()
+	root.add_child(host)
+	var traffic := CityTraffic3D.new()
+	host.add_child(traffic)
+	var city := flat_city()
+	var terminal := Vector2i(23,20)
+	for x in range(20,24):
+		city.building.put(x,20,NetworkShapes.shape_id(NetworkShapes.Family.RAIL,10))
+	traffic.bind_city(city)
+	traffic.set_detail_enabled(true)
+	var visual := CityTrafficCatalog.make_detailed_visual(&"train") as ExploreActorVisual
+	host.add_child(visual)
+	for reversed: bool in [false,true]:
+		for progress: float in [.25,.496,.75,.99,.2]:
+			var cell := terminal if progress!=.2 else terminal+Vector2i.LEFT
+			var previous := cell+Vector2i.LEFT
+			var next := previous if cell==terminal else terminal
+			var train := {"id":1,"kind":&"train","type":&"rail","domain":&"rail","cell":cell,"previous":previous,"next":next,"lane":0,"t":progress,"variant":0,"turns":0,"side":1.0,"speed":.5,"length":.6,"stopped":false,"reversed":reversed}
+			traffic.actors.assign([train])
+			traffic._detail_clocks.clear()
+			var before := traffic.actor_pose(train)
+			traffic._step(.1)
+			var after := traffic.actor_pose(train)
+			var travel := (after.origin-before.origin).dot(-before.basis.z)
+			var state := traffic.visual_states()[0]
+			var stage := "terminal progress %.3f, initially reversed %s" % [progress,str(reversed)]
+			check_gt(absf(travel),.0001,stage+" actually moves")
+			check_between(state.distance,travel-.00001,travel+.00001,stage+" records signed physical distance")
+			visual.sample_owned_state(state)
+			var phases: Dictionary = visual.debug_state().wheel_phases
+			check_eq(phases.size(),6,"all imported train wheels are sampled")
+			for phase: float in phases.values():
+				check_lt(phase*travel,0,stage+" wheel rolls in the direction of travel")
+
 func test_highway_partial_distance_uses_segment_length() -> void:
 	host=Node3D.new()
 	root.add_child(host)

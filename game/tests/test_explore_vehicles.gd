@@ -206,13 +206,21 @@ func test_car_forward_cap_handbrake_and_idle_friction() -> void:
 func test_car_measured_turning_and_reverse_yaw() -> void:
 	if not setup(CAR): return
 	await physics_frame
+	var visual: ExploreActorVisual = actor.get("_visual")
+	var front := visual.find_child("WheelFrontLeft",true,false) as Node3D
+	check(front!=null,"the imported front wheel has a steering pivot")
+	if front==null: return
 	var run := await drive([{"ticks":90,"move":Vector2(.4,-.4)}])
 	check(absf(run.headings[-1]-run.headings[0])>.1,"steering changes actual heading")
 	check(absf(run.positions[-1].x-run.positions[0].x)>.02,"steering bends actual trajectory")
+	check_gt((-front.global_basis.z).dot(actor.global_basis.x),0,"front wheels point right on a right turn")
 	var forward_sign := signf(run.headings[-1]-run.headings[0])
 	actor.call("stop_input")
 	var reverse := await drive([{"ticks":90,"move":Vector2(.4,1)}])
 	check(signf(reverse.headings[-1]-reverse.headings[0]) == -forward_sign,"same steering reverses yaw response while backing")
+	check_gt((-front.global_basis.z).dot(actor.global_basis.x),0,"front wheels still point right while backing")
+	await drive([{"ticks":15,"move":Vector2(-.4,1)}])
+	check_lt((-front.global_basis.z).dot(actor.global_basis.x),0,"front wheels point left on left input")
 	check(reports.is_empty())
 
 func test_car_steering_rate_reduces_at_high_speed() -> void:
