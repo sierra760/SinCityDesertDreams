@@ -18,6 +18,7 @@ var _support_transform := Transform3D.IDENTITY
 var _world: CityTraversalWorld3D
 var _visual: ExploreActorVisual
 var _shape: Shape3D
+var _step_contact := KinematicCollision3D.new()
 var _jump_time := 0.0
 var _reported := false
 var _reported_pose := Vector3.ZERO
@@ -150,20 +151,30 @@ func _inside(feet: Vector3) -> bool:
 func _exclude() -> Array[RID]:
 	return [get_rid()]
 
+func _step_edge_normal(normal: Vector3, direction: Vector3) -> Vector3:
+	if absf(normal.y)>=.5 or normal.dot(direction)>=-.01: return Vector3.ZERO
+	return Vector3(normal.x,0,normal.z).normalized()
+
 func _step_up(motion: Vector3) -> bool:
 	if motion.length_squared()<.000000001: return false
-	var obstructed := test_move(global_transform,motion)
+	var direction := motion.normalized()
+	var obstructed := test_move(global_transform,motion,_step_contact)
+	var edge := _step_edge_normal(_step_contact.get_normal(),direction) if obstructed else Vector3.ZERO
 	# move_and_slide can stop at its separation margin while the next tiny
 	# acceleration step is too short to register in test_move. Also count
 	# last frame's wall contacts that oppose this requested direction.
-	for index: int in get_slide_collision_count():
-		var normal := get_slide_collision(index).get_normal()
-		if absf(normal.y)<.5 and normal.dot(motion.normalized())<-.5:
-			obstructed = true
-	if not obstructed: return false
+	if edge == Vector3.ZERO:
+		for index: int in get_slide_collision_count():
+			edge = _step_edge_normal(get_slide_collision(index).get_normal(),direction)
+			if edge != Vector3.ZERO: break
+	if not obstructed and edge == Vector3.ZERO: return false
 	# Probe past the capsule lip, then require a real top within the step budget.
-	# The short forward sweep remains bounded even on a stalled frame.
-	var forward := motion.normalized()*maxf(motion.length(),.024)
+	# At a shallow angle the capsule hits the curb with its side. Reach across
+	# the edge by the capsule radius while keeping the requested along-edge move.
+	var forward := direction*maxf(motion.length(),.024)
+	var reach := ExploreActorProfile.WALK_RADIUS+SKIN*3.0
+	if edge != Vector3.ZERO and -forward.dot(edge)<reach:
+		forward = motion.slide(edge)-edge*reach
 	var support := _support_near(global_position+forward,STEP+.002,.003)
 	if support.is_empty(): return false
 	var rise: float = support.position.y-global_position.y
