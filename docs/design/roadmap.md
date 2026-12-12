@@ -1,7 +1,6 @@
 # Roadmap
 
-Desert Dreams is an early release (version 0.1). This page summarizes what the
-game has today and what may come next.
+This page summarizes what Desert Dreams has today and what may come next.
 
 | Area | Current state |
 | --- | --- |
@@ -14,7 +13,7 @@ game has today and what may come next.
 | Explore | Walking, driving, flying, sailing and riding rail and subway trains through the city |
 | Entities | Procedural 3D traffic, pedestrians, disasters and emergency crews |
 | Audio | Ten original songs, interface sounds and effects, with Sound settings (see [audio](audio.md)) |
-| Distribution | macOS and Windows downloads; export presets also exist for Linux, iOS/iPadOS, Android, the Mac App Store and Meta Quest |
+| Distribution | Paid app-store releases starting with v1.0.0. [Personal builds from source](../../README.md#playing-from-source) are welcome. |
 
 ## Next
 

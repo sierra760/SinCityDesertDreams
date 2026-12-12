@@ -23,10 +23,10 @@ python3 -m pytest tools/tests
 
 GitHub Actions runs the same checks on every pull request and on `main`
 (`.github/workflows/ci.yml`). It runs the Godot suite in four shards each on
-Windows and macOS, exports unsigned Windows and macOS builds and smoke-launches
-them headless, and builds the exported iOS Xcode project without signing.
-Download the builds from the run's artifacts. Release signing and
-notarization are not part of CI.
+Windows and macOS, exports and smoke-tests Windows, Linux and macOS builds,
+and builds the exported iOS Xcode project without signing. GitHub Actions
+attaches these test builds to the CI run for verification. Official binary
+releases go through app stores starting with v1.0.0.
 
 On Windows, set `GODOT` to the `_console.exe` editor so the runner can read its
 output. `python3 tools/run_tests.py --shard 2/4` runs every fourth test file

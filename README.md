@@ -25,17 +25,11 @@ any of those cars.
 
 ![Helicopter view along Juniper Basin's casino strip with a diagonal day-to-night wipe. Neon lights up the rocket-shaped casino tower and searchlights sweep the sky.](images/day-night-explore.webp)
 
-## Download
+## Get the game
 
-Builds for **macOS** and **Windows** are on the
-[Releases page](https://github.com/sierra760/SinCityDesertDreams/releases).
-The project version is 1.0.0. Godot also has native export presets for Linux,
-iOS/iPadOS, Android, the Mac App Store and Meta Quest.
-
-| Platform | Package | Notes |
-| --- | --- | --- |
-| macOS 13 or later on Apple silicon, macOS 12 or later on Intel | `.dmg`, universal (Apple silicon and Intel) | Drag the app to Applications and open it. The app is signed and notarized by Apple. macOS checks it online the first time it opens, so be connected to the internet for that first launch. |
-| Windows 10/11, 64-bit (x64) | `.zip` holding the `.exe` and three `.dll` files | Unzip everything into one folder and run the `.exe`. The game data is built into the `.exe`. Keep `SCDDGeometry.windows.x86_64.dll`, `SCDDExploreLua.windows.x86_64.dll` and `SCDDQr.windows.x86_64.dll` beside it: without them the game still starts, but it uses slower fallback code, Explore missions do not run and QR codes cannot be read. If SmartScreen appears, choose **More info → Run anyway**. A GPU with Vulkan support is recommended. |
+With v1.0.0, official binary releases move from GitHub to paid app-store
+downloads. GitHub continues to host the source code and version tags.
+You're welcome to [run the game from source or build it for your own devices](#playing-from-source).
 
 The game works offline. It has no game accounts, telemetry, ads or in-app
 purchases. The macOS App Store and iOS builds can sync cities through your
@@ -193,12 +187,25 @@ See the [performance notes](docs/design/performance.md).
 
 ## Playing from source
 
-Install the standard build of [Godot 4.8](https://godotengine.org/download/archive/),
-RC 2 or newer (no .NET needed), then open `game/project.godot` and press Play, or run:
+Clone this repository and install the standard build of
+[Godot 4.8](https://godotengine.org/download/archive/), RC 2 or newer
+(no .NET needed). Open `game/project.godot` in Godot and press Play, or run
+this command from the repository root:
 
 ```sh
 godot --path game
 ```
+
+To build a standalone copy for your own device, install the export templates
+that match your Godot version. Open **Project → Export**, select your
+platform's preset, and choose **Export Project**. Presets cover macOS, Windows
+x64, Linux, iOS/iPadOS, Android and Meta Quest, with a separate macOS App Store
+preset for store packaging. For a local Mac export, use **Testing**, ad-hoc
+signing and no notarization in the **macOS** preset. For iPhone or iPad, see the
+[device build steps](docs/release/ipad.md#creating-a-device-build).
+
+Keep the Windows export's DLLs beside the executable so it can use native
+geometry, run Explore missions and read QR codes.
 
 Prebuilt native libraries are included under `game/addons/*/bin`. The geometry
 kernel and the Lua runtime for Explore missions cover macOS, iOS and Windows
