@@ -106,7 +106,8 @@ drawn from `NATURAL_WEIGHTS` restricted to the kinds whose precondition holds:
 | Kind | Precondition |
 |---|---|
 | fire, firestorm | any flammable tile |
-| flood, major_flood, hurricane | shoreline (dry land touching water) |
+| flood, major_flood | shoreline low enough for adjacent water to reach |
+| hurricane | shoreline (dry land touching water) |
 | riot | `average_crime >= RIOT_CRIME` or `approval <= RIOT_APPROVAL` |
 | mass_riots | riot precondition and `population >= MASS_RIOT_POPULATION` |
 | hazard | a pollution cell at or above `HAZARD_POLLUTION` |
@@ -242,11 +243,13 @@ passed. The disaster ends when it is gone.
 ### 9. Floods
 
 A flood begins at shoreline tiles near its point (`FLOOD_SEEDS`; `major_flood`
-uses `MAJOR_FLOOD_SEEDS`). Flooded tiles are recorded in `city.flood_overlay`
-and count as water for everything else. While the flood's remaining days exceed
-`FLOOD_RECEDE_DAYS`, each flooded tile spreads each day with chance 1 in
-`FLOOD_SPREAD_ODDS` to a random cardinal land neighbor that is no higher than
-itself; a developed building on a flooded tile is wrecked with chance 1 in
+uses `MAJOR_FLOOD_SEEDS`). Floods and storm surge can only start where the
+bank edge is low enough for the adjacent water to reach. Flooded tiles are
+recorded in `city.flood_overlay` and count as water for everything else. While
+the flood's remaining days exceed `FLOOD_RECEDE_DAYS`, each flooded tile
+spreads each day with chance 1 in `FLOOD_SPREAD_ODDS` to a random cardinal land
+neighbor if the connecting edges are at or below the source tile's base height.
+A developed building on a flooded tile is wrecked with chance 1 in
 `FLOOD_WRECK_ODDS` per day. During the last `FLOOD_RECEDE_DAYS` each flooded tile
 drains with chance 1 in `FLOOD_DRAIN_ODDS` per day, and everything drains on the
 final day. The disaster ends when the overlay is empty. Durations are
@@ -271,7 +274,7 @@ beyond the last entry. A building of several tiles gets one try. The result
 is a band of damage along the track, worst down the middle; roads and power
 lines are cut where the band crosses them and nowhere else.
 
-Storm surge floods up to `HURRICANE_FLOOD_SEEDS` dry shoreline tiles a day,
+Storm surge floods up to `HURRICANE_FLOOD_SEEDS` low shoreline tiles a day,
 chosen among those within `HURRICANE_SURGE_REACH` tiles of that day's stretch
 of track. Floodwater spreads and drains as in Rule 9 on the
 `HURRICANE_FLOOD_DAYS` schedule. The camera opens on the eye and follows it

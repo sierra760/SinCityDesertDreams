@@ -8,6 +8,59 @@ func visible(city: City, cell: Vector2i) -> Array:
 	return CityGeometry3D.build_chunk(city,Rect2i(cell,Vector2i.ONE)).mesh.surface_get_arrays(0)
 
 
+func test_temporary_flood_follows_the_visible_ground_facets() -> void:
+	var cell := Vector2i.ZERO
+	for native: bool in [false, true]:
+		var city := flat_city()
+		if native:
+			var surface := TerrainSurface.new(4)
+			surface.set_vertex(0, 0, 6)
+			surface.set_vertex(1, 0, 5)
+			surface.set_vertex(1, 1, 5)
+			surface.project(city)
+		else:
+			city.terrain.put(0, 0, Terrain.SLOPE_N)
+			city.terrain.put(1, 0, Terrain.SLOPE_N)
+			city.set_heights(1, 0, 5)
+		var ground := CityGeometry3D.visible_cell_corners(city, cell)
+		city.set_heights(0, 0, city.ground_height(0, 0), 12)
+		city.flood_overlay[cell] = 1
+		check_eq(CityGeometry3D.visible_cell_corners(city, cell), ground, "flooding leaves the ground shape intact")
+		var center := CityGeometry3D.visible_ground_height(city, cell) + CityGeometry3D.BED_FILM
+		check(is_equal_approx(CityGeometry3D.water_surface_height(city, cell), center), "the water height query follows the terrain")
+		var data := CityGeometry3D.build_chunk(city, Rect2i(cell, Vector2i.ONE))
+		var water_triangles := 0
+		for i: int in range(0, data.faces.size(), 3):
+			if not data.colors[i].is_equal_approx(CityGeometry3D.WATER_COLOR): continue
+			var a: Vector3 = data.faces[i]
+			var b: Vector3 = data.faces[i + 1]
+			var c: Vector3 = data.faces[i + 2]
+			# Include the edge-fall lip, and sample the surface interior to catch a mismatched diagonal.
+			var vertical := is_zero_approx((b - a).cross(c - a).y)
+			var samples: Array[Vector3] = [a, b, c]
+			if not vertical: samples.append((a + b + c) / 3.0)
+			for p: Vector3 in samples:
+				if p.y <= 0.0: continue # Bottom of the map-edge waterfall.
+				var local := Vector2(p.x, p.z).clamp(Vector2.ZERO, Vector2.ONE)
+				var height := CityGeometry3D.point_over_corners(ground, cell, local).y
+				check(is_equal_approx(p.y - height, CityGeometry3D.BED_FILM), "water stays just above the ground")
+			if not vertical: water_triangles += 1
+		check_eq(water_triangles, 2, "both flooded facets are drawn")
+
+
+func test_flooded_bank_does_not_raise_the_adjacent_lake() -> void:
+	var city := flat_city()
+	var surface := TerrainSurface.new(5)
+	var lake := Vector2i(10, 10)
+	surface.set_vertex(lake.x, lake.y, 4)
+	surface.set_water(lake.x, lake.y, 7)
+	surface.project(city)
+	var before := CityGeometry3D.water_surface_height(city, lake)
+	for neighbor: Vector2i in [Vector2i(9, 9), Vector2i(10, 9), Vector2i(9, 10)]:
+		city.flood_overlay[neighbor] = 1
+	check_eq(CityGeometry3D.water_surface_height(city, lake), before)
+
+
 func test_shallow_standing_water_patch_cannot_form_an_elevated_hill() -> void:
 	var city := flat_city(20000, 4)
 	var surface := TerrainSurface.new(4)
