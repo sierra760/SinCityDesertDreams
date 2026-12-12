@@ -1,38 +1,24 @@
 {
   "title": "Bonanza Gap, Explore \u00b7 Night",
-  "created_date": "2026-12-05",
+  "created_date": "2026-12-11",
   "city": "assets/cities/Bonanza Gap.sc2d",
-  "city_sha256": "7658b78670a709fa60f479749954583b2c5204d59b85fe3f3e8014252f894c73",
-  "provenance": "Native in-game render from the bundled city, through CityView3D with interface chrome excluded and a posed camera. City, models and textures retain their existing terms.",
+  "provenance": "Native in-game screenshot supplied by the project owner. City, models and textures retain their existing terms.",
   "capture": {
-    "ambient_traffic": true,
-    "engine": "Godot 4.8 RC 2",
-    "renderer": "Mobile / Metal",
-    "width": 1800,
-    "height": 1200,
+    "width": 3183,
+    "height": 1808,
     "mode": "Explore",
     "lighting": "Night",
-    "tile_grid": false,
-    "eye": [
-      118.6,
-      5.12,
-      80.7
-    ],
-    "fov": 48.0,
-    "target": [
-      120.45,
-      5.87,
-      75.15
-    ]
+    "source_format": "PNG",
+    "source_sha256": "ac0b279e403b8b4e558445029d0e6f5261247a9e086da9e3ea414d5ac0e4aa9d"
   },
   "files": [
     {
       "file": "bonanza-gap.webp",
-      "bytes": 135322,
-      "sha256": "068d36076d75e6807de538d634dcd5ab9d066cc20baf7939436db2f930bf11c4",
+      "bytes": 116744,
+      "sha256": "6a802d102d135b5fde0397a8dfb9a5be9cd9b83873a75d53d0ad482ece84ebc5",
       "width": 1440,
-      "height": 960
+      "height": 818
     }
   ],
-  "encoding": "Lanczos downscale and WebP encoding"
+  "encoding": "Display P3 converted to sRGB, Lanczos downscale, and WebP encoding at quality 90."
 }
