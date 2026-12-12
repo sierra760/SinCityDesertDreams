@@ -4,6 +4,7 @@
 extends "res://tests/exploration/async_test_case.gd"
 
 const Edges := preload("res://scripts/view/casino_neon_edges.gd")
+const Batcher := preload("res://scripts/view/city_mesh_batcher_3d.gd")
 const CODES := [251,252,253,254,256,257,258,259,260,261,262,263,264,265]
 const LIGHT_NAMES := ["sign_logo_letters","sign_logo_neon_a","sign_logo_neon_b","sign_logo_bulbs"]
 
@@ -110,9 +111,28 @@ func test_all_fourteen_keep_sign_materials_when_compiled() -> void:
 			if kept.has("sign_logo_letters"):
 				var light := CityNightMode.new()
 				light.amount=1.0
-				light._consider(kept["sign_logo_letters"],code)
-				check_gt((kept["sign_logo_letters"].emission as Color).r,.7,"imported light-map gain is not baked dim %d"%code)
+				var face: StandardMaterial3D = kept["sign_logo_letters"]
+				var day := CityNightMode._save(face)
+				# A batch can be visited first, before the lot supplies its code.
+				light._consider(face)
+				check(face.next_pass == null)
+				light._consider(face,code)
+				var panel := face.next_pass as ShaderMaterial
+				check(panel != null,"illustrated backlight %d"%code)
+				if panel != null:
+					check_eq(panel.shader,preload("res://shaders/casino_sign.gdshader"))
+					check_eq(panel.get_shader_parameter("artwork"),face.albedo_texture)
+					check_eq(panel.get_shader_parameter("lights"),day.emission_texture)
+					check_eq(panel.get_shader_parameter("pale_panel"),code in [252,263])
+					check_eq(panel.get_shader_parameter("ribbon"),code == 257)
+					check_eq(panel.get_shader_parameter("portrait"),code in [251,262,264])
+					check_eq(face.emission_energy_multiplier,day.emission_energy_multiplier,"no second boost to patchy highlights")
+					check(Batcher._material_supported(face),"lit sign can still batch")
+					light._consider(face,code)
+					check_eq(face.next_pass,panel,"reuse the same pass")
 				light._restore_all()
+				check(face.next_pass == null,"backlight removed at dawn")
+				check_eq(CityNightMode._save(face),day,"day restores the original illustrated panel")
 				light.free()
 			compiled.free()
 		source.free()
@@ -186,6 +206,7 @@ func test_despicables_sign_faces_keep_their_maps_and_night_fade() -> void:
 		check(material.albedo_texture != null and material.emission_texture != null)
 		var day := CityNightMode._save(material)
 		night._consider(material,126)
+		check(material.next_pass == null,"corner stores keep their own lighting")
 		check_gt(material.emission_energy_multiplier,1.0)
 		night._restore_all()
 		check_eq(CityNightMode._save(material),day)
@@ -249,7 +270,7 @@ func test_rotated_lots_new_construction_and_removal_during_night() -> void:
 			var materials := _materials(lot)
 			check(materials.has("sign_logo_letters"),"new rotated lot carries the textured sign")
 			if materials.has("sign_logo_letters"):
-				check_gt(materials["sign_logo_letters"].emission_energy_multiplier,1.0,"constructed at night")
+				check(materials["sign_logo_letters"].next_pass is ShaderMaterial,"backlit when constructed at night")
 		check(found)
 		for y: int in range(20,24):
 			for x: int in range(20,24):city.building.put(x,y,Buildings.NONE)

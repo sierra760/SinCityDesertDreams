@@ -646,6 +646,11 @@ static func _material_supported(material: Material) -> bool:
 	# Transparent sorting and billboards need their own draws.
 	if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or base.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
 		return false
+	# Casino panels add light in UV space. Their additive pass needs neither
+	# per-instance transforms nor transparent sorting when batching at night.
+	var panel := base.next_pass as ShaderMaterial
+	if panel != null and panel.shader == preload("res://shaders/casino_sign.gdshader"):
+		return panel.next_pass == null
 	return _material_supported(base.next_pass)
 
 
