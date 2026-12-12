@@ -20,7 +20,7 @@ for the compact phone controls.
 | Drive | Push the pad forward to accelerate, backward to brake/reverse and sideways to steer. Hold Brake to stop. |
 | Fly | Use the movement pad for horizontal travel; hold Climb or Descend. Release controls to hover. |
 | Interact | Tap Interact to call/ride a lift or enter/exit a nearby vehicle. Stop or land before exiting, and leave room to step out. Walk through open passenger-train doors. |
-| Explore menu | Tap Menu for Resume, station destinations, Recover, Reset camera, Control settings and Return to Build. |
+| Explore menu | Tap Menu for Resume, Recover, Reset camera, Control settings and Return to Build. |
 
 Explore uses Godot’s built-in `VirtualJoystick` for movement, styled to match
 the game. Its actions are private to the active touch controller, so the stick

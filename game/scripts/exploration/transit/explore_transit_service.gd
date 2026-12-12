@@ -524,13 +524,12 @@ func status() -> Dictionary:
 	var nearby := _guidance_nearby(passenger,occupied_lift)
 	return {"active":state!="idle","nearby":nearby,"station_id":_station_id,"station":station.get("name",""),
 		"destination":destination.get("name",""),"next_stop":next.get("name",""),"doors":state,
-		"current_stop":station.get("name","") if stopped else "","selected_destination":destination.get("id",-1),
-		"can_choose_destination":nearby and not passenger and not occupied_lift,"transit_kind":"subway" if station.get("subway",false) else "train",
+		"current_stop":station.get("name","") if stopped else "","transit_kind":"subway" if station.get("subway",false) else "train",
 		"departure_seconds":maxi(0,ceili(ExploreTransitTrain.DWELL-_timer)) if state=="boarding" else -1,
 		"doorway_blocked":is_instance_valid(train) and train.doorway_occupied(walker.global_position),
 		"speed_mps":speed*16.0,"door_state":train.doors if is_instance_valid(train) else "closed",
 		"message_literal":_unavailable_anchor!=Vector2i(-1,-1) and lift_prompt.is_empty() and message==_message,
-		"message":(lift_prompt if not lift_prompt.is_empty() else message) if nearby else "","elevator_prompt":lift_prompt,"interior":indoors(walker.global_position) if is_instance_valid(walker) else false,"passenger":passenger,"destinations":network.destinations(_station_id) if network != null and _station_id>=0 else [],
+		"message":(lift_prompt if not lift_prompt.is_empty() else message) if nearby else "","elevator_prompt":lift_prompt,"interior":indoors(walker.global_position) if is_instance_valid(walker) else false,"passenger":passenger,
 		"cabin_bounds":ExploreTransitTrain.CABIN,"cabin_transform":train.global_transform if is_instance_valid(train) else Transform3D.IDENTITY}
 
 func _guidance_nearby(passenger: bool, occupied_lift: bool) -> bool:

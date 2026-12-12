@@ -2,14 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## The Explore heads-up display: status, controls hint, transit destination
-## choice and the pause panel, laid out in logical UI coordinates. Pointer
+## The Explore heads-up display, including transit status, control hints and
+## the pause panel, laid out in logical UI coordinates. Pointer
 ## motion for looking around is handled by the Explore session.
 class_name ExploreHUD
 extends CanvasLayer
 
 signal chrome_changed
-signal destination_selected(station_id: int, destination_id: int)
 signal resume_requested
 signal menu_requested
 signal touch_input_canceled
@@ -42,9 +41,6 @@ var _message_label: Label
 var _objective_label: Label
 var _journal_label: Label
 var _transit_label: Label
-var _destination_picker: OptionButton
-var _transit_station := -1
-var _destinations: Array = []
 var touch_controls: ExploreTouchControls
 ## The shell's city-name button sits above the active phone summary, beside
 ## Map/Menu. It does not take height from thumb controls or the expanded map.
@@ -72,7 +68,6 @@ var _resume_button: Button
 var _camera_view_picker: OptionButton
 ## The paused phone panel's Map entry; see `ExploreNavigation.hide_compact`.
 var _panel_map_button: Button
-var _destination_header: Label
 ## Full-screen black used for door transitions.
 var _fade: ColorRect
 var _fade_tween: Tween
@@ -428,20 +423,6 @@ func _build() -> void:
 	_transit_label.name = "TransitStatus"
 	_transit_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_column.add_child(_transit_label)
-	_destination_header = UIFactory.make_section_header("Destination")
-	_destination_header.name = "TransitDestinationHeader"
-	column.add_child(_destination_header)
-	_destination_header.hide()
-	_destination_picker = OptionButton.new()
-	_destination_picker.name = "TransitDestination"
-	_destination_picker.custom_minimum_size.y = 44
-	_destination_picker.fit_to_longest_item = false
-	_destination_picker.theme = UITheme.control_theme()
-	_destination_picker.item_selected.connect(func(index: int) -> void:
-		destination_selected.emit(_transit_station,int(_destination_picker.get_item_metadata(index))))
-	column.add_child(_destination_picker)
-	_destination_picker.hide()
-	_destination_picker.tooltip_text="Choose your destination while waiting at a station."
 	var settings := UIFactory.make_button("Control settings")
 	settings.pressed.connect(func() -> void: settings_requested.emit())
 	column.add_child(settings)
@@ -699,13 +680,6 @@ func set_transit_status(status: Dictionary) -> void:
 			var seconds := int(status.get("departure_seconds",-1))
 			if bool(status.get("doorway_blocked",false)): text+=" · Keep doorway clear"
 			elif seconds>=0: text+=" · Departs in %ds" % seconds
-	elif show_transit and int(status.get("station_id",-1)) >= 0 and (status.get("destinations",[]) as Array).size() > 1 \
-			and bool(status.get("can_choose_destination",true)):
-		# Waiting on a platform: name the chosen service and how to change it.
-		var chosen := _destination_name(status)
-		if not chosen.is_empty():
-			var line := "To: %s — %s to change" % [chosen,InputDevice.pad_label(&"menu") if _gamepad_active else ("Menu" if _touch_enabled else "Esc")]
-			text = line if text.is_empty() else text+"\n"+line
 	_update_hint()
 	var changed := _set_label_text(_actor_label,actor_text)
 	if _transit_passenger or was_passenger:
@@ -713,32 +687,7 @@ func set_transit_status(status: Dictionary) -> void:
 		changed = _set_label_text(_speed_label,"Speed: " + MeasurementUnits.speed_text(speed)) or changed
 	changed = _set_label_text(_transit_label,text) or changed
 	changed = _set_visible(_transit_label,not text.is_empty()) or changed
-	var destinations: Array = status.get("destinations",[]) if show_transit else []
-	var station := int(status.get("station_id",-1))
-	if destinations != _destinations or station != _transit_station:
-		changed = true
-		_destinations = destinations.duplicate(true)
-		_transit_station = station
-		_destination_picker.clear()
-		for destination: Dictionary in destinations:
-			_destination_picker.add_item(str(destination.get("name","Station")))
-			_destination_picker.set_item_metadata(_destination_picker.item_count-1,int(destination.get("id",-1)))
-	changed = _set_visible(_destination_picker,destinations.size()>1) or changed
-	changed = _set_visible(_destination_header,destinations.size()>1) or changed
-	_destination_picker.disabled=not bool(status.get("can_choose_destination",not bool(status.get("passenger",false))))
-	var selected := int(status.get("selected_destination",-1))
-	for index: int in _destination_picker.item_count:
-		if int(_destination_picker.get_item_metadata(index))==selected:
-			_destination_picker.select(index)
-			break
 	if changed: _reflow()
-
-static func _destination_name(status: Dictionary) -> String:
-	var selected := int(status.get("selected_destination",-1))
-	for destination: Variant in status.get("destinations",[]):
-		if destination is Dictionary and int(destination.get("id",-1)) == selected:
-			return str(destination.get("name",""))
-	return str(status.get("destination",""))
 
 func set_navigation_expanded(on: bool) -> void:
 	if not is_instance_valid(navigation): return

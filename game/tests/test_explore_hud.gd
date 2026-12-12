@@ -9,45 +9,30 @@ const HUD_PATH := "res://scripts/ui/explore_hud.gd"
 func before_each() -> void:
 	MeasurementUnits.current = MeasurementUnits.METRIC
 
-func test_distant_transit_status_hides_reminders_and_destination_controls() -> void:
+func test_distant_transit_status_hides_boarding_reminders() -> void:
 	var hud := ExploreHUD.new()
 	root.add_child(hud)
-	var status := {"nearby":true,"station_id":0,"message":"Walk through the open doorway to board or leave.","destinations":[{"id":2,"name":"West"},{"id":3,"name":"East"}],"selected_destination":3,"can_choose_destination":true}
+	var status := {"nearby":true,"message":"Walk through the open doorway to board or leave."}
 	hud.set_transit_status(status)
 	check(hud._transit_label.visible,"nearby walking player sees boarding guidance")
-	check(hud._destination_picker.visible)
 	status.nearby=false
 	hud.set_transit_status(status)
-	check(not hud._transit_label.visible,"walking away removes door reminder and destination hint")
-	check(not hud._destination_picker.visible,"walking away hides station-only choices")
-	check(not hud._destination_header.visible)
+	check(not hud._transit_label.visible,"walking away removes the door reminder")
 	status.nearby=true
 	hud.set_transit_status(status)
 	check(hud._transit_label.visible,"returning restores boarding guidance")
-	check(hud._destination_picker.visible)
 	for mode: int in [ExploreActorProfile.Mode.DRIVE,ExploreActorProfile.Mode.FLY]:
 		hud.set_status({"mode":mode,"vehicle":"car"})
 		hud.set_transit_status(status)
 		check(not hud._transit_label.visible,"vehicle occupants do not receive boarding reminders")
-		check(not hud._destination_picker.visible)
 	hud.free()
 
-func test_destination_picker_matches_service_and_locks_during_a_ride() -> void:
+func test_subway_ride_has_the_correct_status() -> void:
 	var hud := ExploreHUD.new()
 	root.add_child(hud)
-	var status := {"station_id":0,"destinations":[{"id":2,"name":"West"},{"id":3,"name":"East"}],"selected_destination":3,"can_choose_destination":true}
-	hud.set_transit_status(status)
-	check_eq(hud._destination_picker.get_selected_metadata(),3,"selected item is the actual service destination")
-	status.passenger=true
-	status.transit_kind="subway"
-	status.can_choose_destination=false
-	hud.set_transit_status(status)
-	check(hud._destination_picker.disabled,"riding cannot show a misleading editable destination")
-	check(hud._actor_label.text.contains("subway"),"subway ride has the correct name")
-	status.passenger=false
-	status.can_choose_destination=true
-	hud.set_transit_status(status)
-	check(not hud._destination_picker.disabled,"alighting restores selection")
+	hud.set_transit_status({"passenger":true,"transit_kind":"subway","next_stop":"West","destination":"East"})
+	check_eq(hud._actor_label.text,"Riding subway")
+	check(hud._transit_label.text.contains("Next: West · To: East"),"riders see both the next stop and the terminus")
 	hud.free()
 
 func test_elevator_action_is_not_repeated_and_stopped_rides_show_the_platform() -> void:

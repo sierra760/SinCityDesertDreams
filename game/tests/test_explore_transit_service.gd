@@ -28,7 +28,6 @@ func test_boarding_guidance_disappears_after_walking_away_and_returns_near_platf
 		walker.global_position = station.platform+Vector3(2,.002,2)
 		var status := service.status()
 		check_eq(status.message,"","walking away hides "+state_name+" reminder")
-		check(not bool(status.can_choose_destination),"distant station cannot advertise route changes")
 		walker.global_position = station.platform+Vector3(.5,.002,0)
 		check(not String(service.status().message).is_empty(),"approaching platform restores "+state_name+" guidance")
 	walker.global_position = station.platform+Vector3(1.1,.002,0)
@@ -64,7 +63,6 @@ func test_platform_guidance_tracks_doors_and_the_actual_next_departure() -> void
 	check_eq(status.get("current_stop"),origin.name,"stopped train reports its current platform")
 	check_eq(status.next_stop,destination.name,"next means the next departure, not the platform beneath the train")
 	check_eq(status.destination,destination.name,"terminus reversal is reflected before departure")
-	check_eq(status.get("selected_destination"),destination.id,"picker reports the actual prepared route")
 	for i: int in 81: service.step(.1,walker)
 	check_eq(service.state,"closing")
 	check(service.status().message.contains("closing"),"platform tells users not to board closing doors")
@@ -72,16 +70,15 @@ func test_platform_guidance_tracks_doors_and_the_actual_next_departure() -> void
 	for i: int in 20: service.step(.1,walker)
 	check(service.status().message.contains("depart"),"platform reports the departing train")
 
-func test_destination_control_is_locked_only_while_occupying_a_train_or_lift() -> void:
+func test_internal_route_changes_reject_an_occupied_train_or_lift() -> void:
 	await _setup(true)
 	check(_wait_boarding())
-	check(bool(service.status().get("can_choose_destination",false)),"waiting passenger can choose service")
+	check(service.choose_destination(0,1),"the train is empty and the route is valid")
 	walker.global_position=service.train.global_transform*Vector3(0,.027,0)
-	check(not bool(service.status().get("can_choose_destination",true)),"riding passenger cannot select an unapplied route")
+	check(not service.choose_destination(0,1),"occupied train rejects a route change")
 	check_eq(service.status().get("transit_kind"),"subway")
 	var lift: Node3D=service.world.elevators[0]
 	walker.global_position=lift.cabin.global_position+Vector3.UP*.002
-	check(not bool(service.status().get("can_choose_destination",true)),"occupied lift cannot rebuild its own shaft")
 	check(not service.choose_destination(0,1),"rejected lift choice is not queued silently")
 
 func _setup(subway: bool = false, supplied: City = null) -> void:

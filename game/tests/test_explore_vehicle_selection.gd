@@ -4,26 +4,29 @@
 
 extends "res://tests/exploration/vehicle_selection_case.gd"
 
-func test_destination_choice_refreshes_the_suspended_explore_panel_immediately() -> void:
+func test_pause_at_a_subway_station_keeps_the_automatic_route() -> void:
 	var city := TransitFixtures.subway_city()
 	city.building.put(25,20,Buildings.SUBWAY_STATION)
 	city.underground.put(25,20,Underground.STATION_LINK)
 	if not await _setup(city,Vector3(20.5,.5,21.5)): return
-	var service := session.transit_service
-	service._prepare(service.network.route(0,1))
+	var service: ExploreTransitService = session.transit_service
+	var routes := service.network.destinations(0)
+	check_eq(routes.size(),2,"fixture has multiple reachable stations")
+	check(not service.route_data.is_empty(),"service prepares a route on Explore entry")
+	if service.route_data.is_empty() or routes.size()!=2: return
+	check_eq(service.route_data.to,routes[0].id,"service chooses a route automatically")
 	session.pedestrian.global_position=service.network.station_for_route(service.route_data,0).platform+Vector3.UP*.002
 	service.set_suspended(false)
 	for i: int in 240:
 		service.step(.1,session.pedestrian)
 		if service.state=="boarding": break
 	check_eq(service.state,"boarding")
-	session._publish_status()
-	session.suspend()
-	check_eq(hud._destination_picker.get_selected_metadata(),1)
-	hud.destination_selected.emit(0,2)
-	check_eq(service.route_data.to,2,"service accepts the new route")
-	check_eq(hud._destination_picker.get_selected_metadata(),2,"paused panel refreshes without waiting for Resume")
-	check(session.is_suspended(),"selecting a destination does not release the menu or start movement")
+	session.pause()
+	check(session.is_suspended() and hud._panel.visible,"the Explore pause panel is open")
+	check(hud.find_child("TransitDestination*",true,false)==null,"pause panel has no destination controls")
+	check(not hud._transit_label.text.contains("to change"),"platform has no prompt to change destinations")
+	check_eq(hud._transit_label.text,service.status().message,"boarding guidance remains visible")
+	check_eq(service.route_data.to,routes[0].id,"pausing keeps the automatic route")
 
 func test_empty_network_rejects_vehicle_and_plane_without_city_changes() -> void:
 	var city := flat_city()
