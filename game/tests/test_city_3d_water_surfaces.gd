@@ -595,8 +595,20 @@ func _water_area(data: Dictionary) -> float:
 
 
 func test_river_tiles_beside_a_water_body_fuse_with_it() -> void:
-	# Seed 3's river runs down the side of its estuary before entering it.
-	var city := TerrainGenerator.new().generate({"river": true, "coast": "south"}, SimRng.new(3))
+	# Lay out a channel along a bay so the shared edge is explicit.
+	var city := flat_city(20000, 5)
+	var surface := TerrainSurface.new(5)
+	for y in range(10, 17):
+		for x in range(10, 17):
+			surface.set_tile_height(x, y, 4)
+	for y in range(8, 15):
+		surface.set_tile_height(17, y, 5)
+		surface.set_water(17, y, 6, false, TerrainSurface.Feature.STREAM)
+	for y in range(9, 18):
+		for x in range(9, 18):
+			if surface.tile_base(x, y) < 5:
+				surface.set_water(x, y, 5)
+	surface.project(city)
 	var before := SaveFormat.encode_city(city)
 	var fused := 0
 	var bodies := 0
@@ -627,9 +639,9 @@ func test_river_tiles_beside_a_water_body_fuse_with_it() -> void:
 	check_gt(fused, 2, "river tiles alongside and entering the estuary fuse with it")
 	check_gt(bodies, 10, "shoreline shelves are sampled")
 	# The estuary edge beside the fused river reach keeps no sand between them.
-	for y: int in [91, 92]:
-		var edge := Vector2i(29, y)
-		check(CityGeometry3D.fuses_with_body(city, Vector2i(30, y)), "river tile beside estuary fuses")
+	for y: int in [11, 12]:
+		var edge := Vector2i(16, y)
+		check(CityGeometry3D.fuses_with_body(city, Vector2i(17, y)), "river tile beside estuary fuses")
 		check_eq(CityGeometry3D.shore_shelf_mask(city, edge) & 3, 0, "no sand shelf separates the estuary from the fused river at row %d" % y)
 	check_eq(SaveFormat.encode_city(city), before, "fusing is presentation only")
 

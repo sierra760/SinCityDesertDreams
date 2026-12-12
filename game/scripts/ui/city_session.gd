@@ -97,7 +97,7 @@ func start_new_city(params: Dictionary, prebuilt: City = null) -> City:
 	var seed_value: int = int(params.get("seed", randi()))
 	var city := prebuilt
 	if city == null:
-		city = TerrainGenerator.new().generate(params, SimRng.new(seed_value))
+		city = TerrainGenerator.new().generate(params, SimRng.from_saved_seed(seed_value))
 	city.mayor = _mayor_credit()
 	var settings := params.duplicate()
 	settings["seed"] = seed_value
@@ -517,13 +517,12 @@ func begin_city(city: City, snapshot: Dictionary, seed_value: int, stats: CitySt
 	return true
 
 
-## A negative seed asks the simulation for a random one, so an imported
-## terrain's 64-bit tree seed is masked to stay non-negative.
+## Only an absent seed asks the simulation to pick a random one. Explicit
+## seeds (including signed terrain seeds) use the non-negative range.
 static func _simulation_seed(settings: Dictionary) -> int:
-	var seed_value := int(settings.get("seed", -1))
-	if settings.get("source") == "real_world":
-		return seed_value & 0x7fffffffffffffff
-	return seed_value
+	if not settings.has("seed"):
+		return -1
+	return int(settings["seed"]) & 0x7fffffffffffffff
 
 
 ## The player's mayor name as credited on a new or imported city.
