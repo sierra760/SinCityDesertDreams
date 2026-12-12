@@ -18,6 +18,8 @@ const DriveInShow := preload("res://scripts/view/drive_in_night_show.gd")
 const StadiumFloodlights := preload("res://scripts/view/stadium_floodlights_3d.gd")
 const NightBudget := preload("res://scripts/view/night_frame_budget.gd")
 
+const SIGN_BACKLIGHT := preload("res://shaders/casino_sign.gdshader")
+
 const FADE_SECONDS := 1.5
 
 ## Material roles, found by material name in the authored models.
@@ -514,7 +516,21 @@ static func _setup(material: BaseMaterial3D, role: int, saved: Dictionary, code:
 			if not bool(saved.emission_enabled) or material.emission == Color.BLACK:
 				material.emission = material.albedo_color
 		Role.LOGO:
-			material.emission_enabled = true
+			if Buildings.is_arcology(code) and material.albedo_texture != null \
+					and material.emission_texture != null and material.next_pass == null:
+				# Only the illustrated faces need a pass to remove at dawn.
+				saved.next_pass = material.next_pass
+				var panel := ShaderMaterial.new()
+				panel.shader = SIGN_BACKLIGHT
+				panel.set_shader_parameter("artwork",material.albedo_texture)
+				panel.set_shader_parameter("lights",material.emission_texture)
+				panel.set_shader_parameter("pale_panel",code in [Buildings.ARCOLOGY_JUNCTION,Buildings.ARCOLOGY_WOOLIER])
+				panel.set_shader_parameter("ribbon",code == Buildings.ARCOLOGY_ALIBI)
+				panel.set_shader_parameter("portrait",code in [
+					Buildings.ARCOLOGY_COMSTOCK,Buildings.ARCOLOGY_BODDY,Buildings.ARCOLOGY_STOCKGROWERS])
+				material.next_pass = panel
+			else:
+				material.emission_enabled = true
 		Role.HEADLIGHT:
 			material.emission_enabled = true
 			material.emission = Color(1.0,.93,.78)
@@ -540,6 +556,8 @@ func _apply_material(record: Dictionary) -> void:
 		var day: float = record.saved.emission_energy_multiplier if record.saved.emission_enabled else 0.0
 		material.emission_energy_multiplier = lerpf(day,maxf(day,1.0)*float(ENERGY[role])*boost,amount)
 	elif role == Role.LOGO:
+		# The panel fades with scdd_night. Leave its day emission alone.
+		if record.saved.has("next_pass"): return
 		var day: float = record.saved.emission_energy_multiplier if record.saved.emission_enabled else 0.0
 		# The importer may fold a sub-unit glTF emission strength into its
 		# color. Fade that dim day color toward full gain for a light map, or
