@@ -441,6 +441,40 @@ func test_flood_raises_overlay_then_recedes() -> void:
 	check(c.is_water(61, 40), "real water stays")
 
 
+func test_floods_and_storm_surge_do_not_start_on_high_banks() -> void:
+	for kind: StringName in [&"flood", &"major_flood", &"hurricane"]:
+		var c := flat_city()
+		_water_columns(c, 60, 60)
+		for y in City.HEIGHT:
+			c.set_heights(61, y, 8)
+		var h := _make(c, 71)
+		check(_request(h, kind, Vector2i(61, 64)))
+		_advance(h, 10)
+		check(not c.flood_overlay.is_empty(), "%s reaches the low bank" % kind)
+		var crossed := false
+		for tile: Vector2i in c.flood_overlay:
+			crossed = crossed or tile.x >= 61
+		check(not crossed, "%s leaves the high bank dry" % kind)
+
+
+func test_flood_does_not_cross_a_ridge_between_equal_base_heights() -> void:
+	var c := flat_city()
+	var surface := TerrainSurface.new(8)
+	for y: int in [40, 41]:
+		for x: int in range(40, 44):
+			surface.set_vertex(x, y, [3, 4, 5, 4][x - 40])
+	surface.set_water(40, 40, 4)
+	surface.project(c)
+	var slope := Vector2i(41, 40)
+	var beyond := Vector2i(42, 40)
+	check_eq(c.ground_height(slope.x, slope.y), c.ground_height(beyond.x, beyond.y))
+	var h := _make(c, 71)
+	check(_request(h, &"major_flood", slope))
+	check(c.flood_overlay.has(slope), "flood reaches the low side of the slope")
+	_advance(h, 30)
+	check(not c.flood_overlay.has(beyond), "the raised shared edge holds back the flood")
+
+
 func test_meltdown_needs_a_nuclear_plant() -> void:
 	var c := flat_city()
 	_fill_houses(c, 40, 40, 20, 20)
@@ -737,6 +771,16 @@ func test_hurricane_brings_wind_then_flood() -> void:
 	check(sys.active().is_empty(), "storm over")
 	check(sys.entities().is_empty(), "the eye is gone")
 	check_eq(c.flood_overlay.size(), 0)
+
+
+func test_hurricane_can_make_landfall_where_surge_cannot_reach() -> void:
+	var c := flat_city(20000, 8)
+	_water_columns(c, 63, 64)
+	var h := _make(c, 71)
+	check(_request(h, &"hurricane", Vector2i(62, 64)), "the storm can make landfall on high ground")
+	_advance(h, 10)
+	check(h.sys.is_emergency(), "the storm is still crossing the map")
+	check(c.flood_overlay.is_empty(), "the high banks keep the surge out")
 
 
 func test_hurricane_spares_neighborhoods_far_from_its_track() -> void:

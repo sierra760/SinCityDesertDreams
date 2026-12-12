@@ -50,7 +50,7 @@ static func ground_corners(city: City, cell: Vector2i) -> PackedVector3Array:
 	if _ground_sampling_city == city and _ground_corner_cache.has(cell):
 		return (_ground_corner_cache[cell] as PackedVector3Array).duplicate()
 	var points := cell_corners(city,cell)
-	if city.terrain_surface is TerrainSurface or city.is_water(cell.x,cell.y): return points
+	if city.terrain_surface is TerrainSurface or Terrain.is_water(city.terrain.atv(cell)): return points
 	for i: int in 4:
 		points[i].y = _shared_dry_vertex(city,int(points[i].x),int(points[i].z))
 	if _ground_sampling_city == city: _ground_corner_cache[cell] = points.duplicate()
@@ -187,7 +187,7 @@ static func _resolve_shared_dry_vertex(city: City, vx: int, vy: int) -> float:
 		for dx: int in range(-1,1):
 			var x := vx+dx
 			var y := vy+dy
-			if not city.in_bounds(x,y) or city.is_water(x,y): continue
+			if not city.in_bounds(x,y) or Terrain.is_water(city.terrain.at(x,y)): continue
 			var mask := Terrain.raised_corners(Terrain.slope(city.terrain.at(x,y)))
 			var bit: int = (8 if dx==0 else 1) if dy==0 else (4 if dx==0 else 2)
 			var height := float(city.ground_height(x,y)+(1 if mask & bit else 0))*HEIGHT
@@ -270,12 +270,12 @@ static func _maximum_facet_grade_squared(points: PackedVector3Array, nw_se: bool
 		else maxf(ne*ne+sw*sw,(se-sw)*(se-sw)+(se-ne)*(se-ne))
 
 
-## Depth of visible water over a native stream or waterfall bed.
+## Depth of visible water flowing over ground.
 const BED_FILM := 0.025
 
 
 ## Height of the visible water material, including temporary floods and streams.
-## On native terrain this is the center of `water_corners`.
+## Native water and flooded land use the center of `water_corners`.
 static func water_surface_height(city: City, cell: Vector2i) -> float:
 	var sampling := _ground_sampling_city == city and city.in_bounds(cell.x, cell.y)
 	var index := cell.y * City.WIDTH + cell.x
@@ -284,13 +284,12 @@ static func water_surface_height(city: City, cell: Vector2i) -> float:
 		var cached := _water_height_table[index]
 		if not is_nan(cached): return cached
 	var height: float
-	if _flow(city, cell) & _NATIVE:
+	if _is_land_flood(city, cell) or _flow(city, cell) & _NATIVE:
 		var water := _water_corners(city, cell)
 		if water[0].y == water[1].y and water[0].y == water[2].y and water[0].y == water[3].y:
 			height = water[0].y
 		else:
-			# Water facets split like the ground beneath, so bank-draped water
-			# stays at or below the bank's facets between its corners.
+			# Use the ground's diagonal, as in the rendered mesh.
 			height = point_over_facet(water, uses_nw_se_diagonal(visible_cell_corners(city, cell)), cell, Vector2(0.5, 0.5)).y
 	else:
 		height = _stored_water_surface(city, cell)
@@ -298,9 +297,14 @@ static func water_surface_height(city: City, cell: Vector2i) -> float:
 	return height
 
 
+static func _is_land_flood(city: City, cell: Vector2i) -> bool:
+	return city.flood_overlay.has(cell) and not Terrain.is_water(city.terrain.atv(cell))
+
+
 static func _stored_water_surface(city: City, cell: Vector2i) -> float:
 	var water := city.water_height(cell.x, cell.y) * HEIGHT + 0.025
 	if city.flood_overlay.has(cell):
+		# Preserve the stored presentation for overlays on permanent water.
 		water = maxf(water, ground_height(city, cell) + 0.12)
 	elif _imported_waterfall_block(city, cell):
 		# Imported waterfall words locate the lower baseline of a full-height
@@ -358,15 +362,14 @@ static func _native_water(city: City, cell: Vector2i) -> bool:
 ## shares its vertices with the dry banks, so drawing the stored level would
 ## leave the water hanging a full level above the channel and its banks. Their
 ## visible water is instead a film following the bed. Stored data is unchanged;
-## imported per-tile streams and temporary floods keep their own presentation.
+## imported per-tile streams keep their own presentation.
 static func is_bed_water(city: City, cell: Vector2i) -> bool:
 	return _flow(city, cell) & _BED != 0
 
 
-## Visible water surface corners in NW, NE, SW, SE order. Bed water follows its
-## bed, so a native waterfall is a sloped cascade. Each connected native
-## standing-water patch at the same stored level uses one plane, capped by its
-## lowest dry bank or stream bed. Its interior cannot bulge above its shoreline.
+## Visible water corners in NW, NE, SW, SE order. Flowing water and temporary
+## flooding follow the ground. Connected native standing water at the same
+## stored level shares a plane capped by the lowest bank or stream bed.
 static func water_corners(city: City, cell: Vector2i) -> PackedVector3Array:
 	return _water_corners(city, cell).duplicate()
 
@@ -396,6 +399,11 @@ static func _water_corner_slot(city: City, cell: Vector2i) -> int:
 
 
 static func _compute_water_corners(city: City, cell: Vector2i) -> PackedVector3Array:
+	if _is_land_flood(city, cell):
+		var flooded := visible_cell_corners(city, cell)
+		for i in 4:
+			flooded[i].y += BED_FILM
+		return flooded
 	var points: PackedVector3Array
 	var flags := _flow(city, cell)
 	if not flags & _NATIVE:
@@ -508,14 +516,13 @@ static func _vertex_water(city: City, vx: int, vy: int) -> int:
 	if city.terrain_surface is TerrainSurface:
 		features = (city.terrain_surface as TerrainSurface).feature
 	var terrain := city.terrain.data
-	var floods := city.flood_overlay
 	for dy: int in range(-1, 1):
 		for dx: int in range(-1, 1):
 			var x := vx + dx
 			var y := vy + dy
 			if x < 0 or y < 0 or x >= City.WIDTH or y >= City.HEIGHT: continue
-			# A water code is wet without a flood lookup; floods only wet dry codes.
-			if terrain[y * City.WIDTH + x] < Terrain.SUBMERGED and (floods.is_empty() or not floods.has(Vector2i(x, y))):
+			# A flooded bank still bounds the permanent body of water.
+			if terrain[y * City.WIDTH + x] < Terrain.SUBMERGED:
 				flags |= _TOUCHES_DRY
 				continue
 			# Streams are rare: the lattice feature byte rules most tiles out at once.
@@ -650,13 +657,14 @@ static func build_chunk(city: City, bounds: Rect2i) -> Dictionary:
 				var water := water_surface_height(city, cell)
 				var kind := Terrain.water_kind(city.terrain.at(x, y))
 				var native := _native_water(city, cell)
+				var flooded := city.flood_overlay.has(cell)
 				var bed := native and is_bed_water(city, cell) and not fuses_with_body(city, cell)
 				if bed:
 					_channel(city, cell, faces, cells, colors)
-				elif kind == Terrain.STREAM and not native and not city.flood_overlay.has(cell):
+				elif kind == Terrain.STREAM and not native and not flooded:
 					_stream(faces, cells, colors, cell, city.terrain.at(x,y)-Terrain.STREAM, water)
 				else:
-					if native:
+					if native or flooded:
 						var w := _water_corners(city, cell)
 						if uses_nw_se_diagonal(p):
 							quad(faces, cells, colors, w[1], w[3], w[0], w[2], cell, WATER_COLOR)
@@ -672,7 +680,7 @@ static func build_chunk(city: City, bounds: Rect2i) -> Dictionary:
 						if not native: _waterfall(city,cell,water,faces,cells,colors)
 						_mark_role(roles, faces.size(), PhysicalRole.WATER)
 						_mark_tint(tints, faces.size(), TINT_FIXED)
-					elif kind in [Terrain.SHORE,Terrain.SURFACE] and not city.flood_overlay.has(cell):
+					elif kind in [Terrain.SHORE,Terrain.SURFACE] and not flooded:
 						_shore(city,cell,water,p,sand,faces,cells,colors)
 						_mark_role(roles, faces.size(), PhysicalRole.FLOOR)
 						_mark_tint(tints, faces.size(), TINT_SAND)
@@ -995,13 +1003,7 @@ static func _edge_fall(city: City, cell: Vector2i, ground: PackedVector3Array,
 	var channel := native and is_bed_water(city, cell) and not fuses_with_body(city, cell)
 	var code := city.terrain.at(cell.x, cell.y)
 	var stream := not native and not flooded and Terrain.water_kind(code) == Terrain.STREAM
-	var top: PackedVector3Array
-	if native:
-		top = _water_corners(city, cell)
-	else:
-		var level := water_surface_height(city, cell)
-		top = PackedVector3Array([Vector3(cell.x, level, cell.y), Vector3(cell.x + 1, level, cell.y),
-			Vector3(cell.x, level, cell.y + 1), Vector3(cell.x + 1, level, cell.y + 1)])
+	var top := _water_corners(city, cell)
 	for edge: Array in CHUNK_EDGES:
 		var step: Vector2i = edge[2]
 		var outside: Vector2i = cell + step

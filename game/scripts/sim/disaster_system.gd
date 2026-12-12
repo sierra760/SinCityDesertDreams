@@ -177,7 +177,9 @@ func unavailable_reason(city: City, kind: StringName) -> String:
 	match kind:
 		&"fire", &"firestorm":
 			if not survey["has_flammable"]: return "Needs something that can burn."
-		&"flood", &"major_flood", &"hurricane":
+		&"flood", &"major_flood":
+			if not survey["has_flood_shore"]: return "Needs low ground beside water."
+		&"hurricane":
 			if not survey["has_shore"]: return "Needs shoreline."
 		&"riot", &"mass_riots":
 			if not survey["has_road"]: return "Needs a road."
@@ -615,7 +617,8 @@ func _precondition(stats: CityStats, survey: Dictionary, kind: StringName, natur
 		or stats.approval <= DisasterParams.RIOT_APPROVAL
 	match kind:
 		&"fire", &"firestorm": return survey["has_flammable"]
-		&"flood", &"major_flood", &"hurricane": return survey["has_shore"]
+		&"flood", &"major_flood": return survey["has_flood_shore"]
+		&"hurricane": return survey["has_shore"]
 		&"riot": return riot_ok and survey["has_road"]
 		&"mass_riots": return riot_ok and survey["has_road"] \
 			and (not natural or stats.population >= DisasterParams.MASS_RIOT_POPULATION)
@@ -636,7 +639,7 @@ func _precondition(stats: CityStats, survey: Dictionary, kind: StringName, natur
 func _survey(city: City) -> Dictionary:
 	var terrain := city.terrain.data
 	var s := {
-		"has_flammable": false, "has_shore": false, "has_road": false, "has_nuclear": false,
+		"has_flammable": false, "has_shore": false, "has_flood_shore": false, "has_road": false, "has_nuclear": false,
 		"has_microwave": false, "has_industrial": false, "has_runway": false,
 		"max_ground": 0, "volcano_vent": Vector2i(-1, -1),
 		"max_pollution": 0, "polluted": Vector2i(-1, -1),
@@ -665,8 +668,9 @@ func _survey(city: City) -> Dictionary:
 				if rise > 0 and vent_score > best_vent_score:
 					best_vent_score = vent_score
 					s["volcano_vent"] = Vector2i(x, y)
-				if not s["has_shore"] and _touches_water(terrain, x, y):
+				if not s["has_flood_shore"] and _touches_water(terrain, x, y):
 					s["has_shore"] = true
+					s["has_flood_shore"] = _can_flood_from_shore(city, Vector2i(x, y))
 	s["max_ground"] = max_ground
 	for cy in City.HALF:
 		for cx in City.HALF:
@@ -802,7 +806,7 @@ func _pick_point(ctx: SimContext, kind: StringName, at: Vector2i, survey: Dictio
 			return _random_tile_where(ctx, func(p: Vector2i) -> bool:
 				return not city.is_water(p.x, p.y) and _spread_odds(city.building_at(p.x, p.y)) > 0)
 		&"flood", &"major_flood", &"hurricane":
-			var shore := _shoreline(city)
+			var shore := _shoreline(city, kind != &"hurricane")
 			if shore.is_empty():
 				return Vector2i(-1, -1)
 			if given:
@@ -1670,9 +1674,12 @@ func _step_flood(ctx: SimContext) -> void:
 		for key_tile in wet:
 			var t: Vector2i = key_tile
 			if ctx.rng.chance(1, DisasterParams.FLOOD_SPREAD_ODDS):
-				var n := t + DIRS_4[ctx.rng.below(4)]
+				var edge := ctx.rng.below(4)
+				var n := t + DIRS_4[edge]
+				var level := city.ground_height(t.x, t.y)
 				if city.in_bounds(n.x, n.y) and not city.is_water(n.x, n.y) \
-						and city.ground_height(n.x, n.y) <= city.ground_height(t.x, t.y):
+						and _flood_edge_height(city, t, edge) <= level \
+						and _flood_edge_height(city, n, (edge + 2) % 4) <= level:
 					_flood_tile(ctx, n)
 			var id := city.building_at(t.x, t.y)
 			if Buildings.is_developed(id) and ctx.rng.chance(1, DisasterParams.FLOOD_WRECK_ODDS):
@@ -2059,8 +2066,35 @@ func _touches_water(terrain: PackedByteArray, x: int, y: int) -> bool:
 		or (x > 0 and Terrain.is_water(terrain[i - 1]))
 
 
-## Dry tiles that touch permanent water. Floodwater spreads under its own rules.
-func _shoreline(city: City) -> Array[Vector2i]:
+## Lowest point on a tile edge in N/E/S/W order. A tile's stored base can be
+## lower than both corners on the edge, such as where two slopes meet at a ridge.
+func _flood_edge_height(city: City, tile: Vector2i, edge: int) -> int:
+	if city.terrain_surface is TerrainSurface:
+		const CORNERS := [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.ONE, Vector2i.DOWN]
+		var surface: TerrainSurface = city.terrain_surface
+		var a: Vector2i = tile + CORNERS[edge]
+		var b: Vector2i = tile + CORNERS[(edge + 1) % 4]
+		return mini(surface.vertex(a.x, a.y), surface.vertex(b.x, b.y))
+	const EDGE_MASKS := [9, 3, 6, 12] # NE=1, SE=2, SW=4, NW=8.
+	var raised := Terrain.raised_corners(Terrain.slope(city.terrain.atv(tile)))
+	var mask: int = EDGE_MASKS[edge]
+	return city.ground_height(tile.x, tile.y) + int((raised & mask) == mask)
+
+
+func _can_flood_from_shore(city: City, tile: Vector2i) -> bool:
+	for edge in DIRS_4.size():
+		var water := tile + DIRS_4[edge]
+		if not city.in_bounds(water.x, water.y) or not Terrain.is_water(city.terrain.atv(water)):
+			continue
+		# Legacy wet tiles can carry a water word at or below their ground.
+		var level := maxi(city.water_height(water.x, water.y), city.ground_height(water.x, water.y))
+		if _flood_edge_height(city, tile, edge) <= level:
+			return true
+	return false
+
+
+## Dry tiles touching permanent water. Only the low banks can seed floods.
+func _shoreline(city: City, require_low_bank: bool = true) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var terrain := city.terrain.data
 	for y in City.HEIGHT:
@@ -2069,7 +2103,7 @@ func _shoreline(city: City) -> Array[Vector2i]:
 			if Terrain.is_water(terrain[row + x]) or not _touches_water(terrain, x, y):
 				continue
 			var p := Vector2i(x, y)
-			if not city.flood_overlay.has(p):
+			if not city.flood_overlay.has(p) and (not require_low_bank or _can_flood_from_shore(city, p)):
 				out.append(p)
 	return out
 
