@@ -615,3 +615,25 @@ func test_resort_commute_closure_demolition_restore_and_growth_feedback() -> voi
 	check(not transport.trace_trip(ctx.city,Vector2i(10,18)).reached)
 	check_eq(tourism.job_tiles().size(),0)
 	ctx.systems.clear()
+
+
+func test_repeated_local_trip_searches_keep_resident_index_stable() -> void:
+	var saved := SaveFormat.load("res://assets/cities/Valle del Mar.sc2d")
+	check(saved.ok)
+	var sim := Simulation.new()
+	sim.setup(saved.city, -1, null, saved.snapshot)
+	check_eq(sim.restore(saved.snapshot), OK)
+	var access := sim.tourism().access_routes()
+	var residents := access._resident_states.duplicate()
+	check(not residents.is_empty())
+	var venue: Vector2i = sim.tourism().report()[0].anchor
+	var first: Dictionary = {}
+	for month in 4:
+		access.begin_trip_pass()
+		for i in 65:
+			var result := access.trip_route(venue, "local", 131072)
+			if first.is_empty(): first = result
+			check_eq(result.status, first.status)
+			check_eq(result.path, first.path)
+		check_eq(access._resident_states, residents)
+	sim.free()

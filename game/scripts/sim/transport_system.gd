@@ -111,6 +111,7 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 	var city := ctx.city
 	var traffic := city.traffic.data
 	_decay(traffic)
+	var residual := traffic.duplicate()
 	_riders_month = {&"bus": 0, &"rail": 0, &"subway": 0}
 	_attempted = 0
 	_completed = 0
@@ -136,7 +137,7 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 	_unreachable = 0.0 if _attempted == 0 else float(_attempted - _completed) / float(_attempted)
 	_tourist_pass(ctx,traffic)
 	city.traffic.data = traffic
-	ctx.stats.average_traffic = _average(traffic)
+	ctx.stats.average_traffic = _average(traffic, residual)
 	if _jam_cooldown > 0:
 		_jam_cooldown -= 1
 	elif ctx.stats.average_traffic >= TransportParams.JAM_LEVEL:
@@ -295,12 +296,13 @@ static func _decay(traffic: PackedByteArray) -> void:
 			traffic[i] = v - (v >> TransportParams.TRAFFIC_DECAY_SHIFT)
 
 
-static func _average(traffic: PackedByteArray) -> int:
+static func _average(traffic: PackedByteArray, residual: PackedByteArray) -> int:
 	var sum := 0
 	var cells := 0
 	for i in traffic.size():
 		var v := traffic[i]
-		if v != 0:
+		# A lingering pixel at the decay floor only counts when new trips use it.
+		if v >= (1 << TransportParams.TRAFFIC_DECAY_SHIFT) or v > residual[i]:
 			sum += v
 			cells += 1
 	@warning_ignore("integer_division")

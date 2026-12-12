@@ -544,34 +544,33 @@ func begin_trip_pass() -> void:
 @warning_ignore("integer_division")
 func trip_route(anchor: Vector2i, gateway_id: String, budget: int, path_budget: int = TransportSystem.STATES) -> Dictionary:
 	if path_budget <= 0: return {"status":"pending","path":PackedInt32Array(),"work":0,"edges":0,"path_work":0}
-	var targets := PackedInt32Array()
-	if gateway_id == "local": targets = _resident_states
-	else:
-		for gateway in _gateways:
-			if gateway.id != gateway_id: continue
-			targets = gateway.states.duplicate()
-			# A bus arriving at the same physical road mouth is a real transit trip.
-			for state in gateway.states:
-				if state / TransportSystem.TILES == TransportSystem.MODE_CAR:
-					var bus: int = TransportSystem.MODE_BUS*TransportSystem.TILES+state%TransportSystem.TILES
-					if _graph.has(bus): targets.append(bus)
-	if gateway_id == "local":
-		for state in _resident_states:
-			if state / TransportSystem.TILES == TransportSystem.MODE_CAR:
-				var bus := TransportSystem.MODE_BUS*TransportSystem.TILES+state%TransportSystem.TILES
-				if _graph.has(bus): targets.append(bus)
-	if targets.is_empty(): return {"status":"disconnected","path":PackedInt32Array(),"work":0,"edges":0,"path_work":0}
 	if not _trip_searches.has(gateway_id):
+		var entrances := PackedInt32Array()
+		if gateway_id == "local":
+			entrances = _resident_states
+		else:
+			for gateway in _gateways:
+				if gateway.id == gateway_id:
+					entrances = gateway.states
+					break
+		if entrances.is_empty(): return {"status":"disconnected","path":PackedInt32Array(),"work":0,"edges":0,"path_work":0}
 		while not _trip_searches.is_empty() and (_trip_searches.size() >= TRIP_TREES or (_trip_searches.size()+1)*_graph.size() > TRIP_CACHE_ENTRIES):
 			var oldest: String = _trip_searches.keys()[0]
 			_trip_searches.erase(oldest)
 			_stats.trip_evictions += 1
 		var parent := {}
 		var queue := PackedInt32Array()
-		for state in targets:
+		for state in entrances:
 			if _graph.has(state) and not parent.has(state):
 				parent[state] = -1
 				queue.append(state)
+		# Keep the original target order, then add bus entrances at road mouths.
+		for state in entrances:
+			if state / TransportSystem.TILES != TransportSystem.MODE_CAR: continue
+			var bus := TransportSystem.MODE_BUS * TransportSystem.TILES + state % TransportSystem.TILES
+			if _graph.has(bus) and not parent.has(bus):
+				parent[bus] = -1
+				queue.append(bus)
 		_trip_searches[gateway_id] = {"parent":parent,"queue":queue,"head":0}
 	var tree: Dictionary = _trip_searches[gateway_id]
 	var seeds := _transport.target_entrances(_city,Rect2i(anchor,Buildings.size(_city.building_at(anchor.x,anchor.y))))
