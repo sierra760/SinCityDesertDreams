@@ -68,7 +68,7 @@ func test_project_name_has_the_colon_and_file_names_do_not() -> void:
 	var mac := String(project.get_value("application", "config/name.macos", ""))
 	check_eq(mac, "Sin City - Desert Dreams", "the Mac app file keeps its name")
 	check_eq(mac.validate_filename(), mac, "which is a valid file name")
-	check_eq(project.get_value("application", "config/name.ios", ""), "SC2D", "the short home-screen name stays")
+	check_eq(project.get_value("application", "config/name.ios", ""), "Sin City", "iOS keeps the short Home Screen name")
 	check_eq(project.get_value("application", "config/use_custom_user_dir", false), true, "saves stay in their own folder, whatever the name")
 	check(not String(project.get_value("application", "config/custom_user_dir_name", ":")).contains(":"))
 	var presets := _presets()
@@ -89,6 +89,10 @@ func test_presets_show_the_name() -> void:
 	for preset_name: String in ["macOS", "iOS", "macOS App Store"]:
 		var fragment := String(presets.get_value(_options(presets, preset_name), "application/additional_plist_content", ""))
 		check(fragment.contains("<string>%s City</string>" % NAME), "%s names its city files after the game" % preset_name)
+		check_eq(fragment.contains("<key>LSHasLocalizedDisplayName</key><true/>"), preset_name != "iOS", "only Mac presets opt into the display name resource")
+	var mac_strings := FileAccess.get_file_as_string("res://addons/apple_share/macos/InfoPlist.strings")
+	for key in ["CFBundleDisplayName", "CFBundleName"]:
+		check(mac_strings.contains('%s = "%s";' % [key, NAME]), "the Mac localization uses the full name")
 	var text := FileAccess.get_file_as_string("res://export_presets.cfg")
 	check(not text.contains("Sin City - Desert Dreams"), "no preset shows the old spelling")
 	check(not text.contains("SinCity:") and not text.contains("SinCity "), "and none runs the two words together")
