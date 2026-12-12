@@ -52,12 +52,26 @@ static func display_readings(window: Window) -> Dictionary:
 const INBOX_DIR := "user://Inbox"
 const RECEIVED_DIR := "user://received"
 
+static func received_classic_dir(environment: Dictionary = {}) -> String:
+	return String(environment.get("received_dir", RECEIVED_DIR))
+
+
+static func received_classic_cities(environment: Dictionary = {}) -> PackedStringArray:
+	var paths := PackedStringArray()
+	if not is_ios(environment): return paths
+	var folder := received_classic_dir(environment)
+	if not DirAccess.dir_exists_absolute(folder): return paths
+	for name in DirAccess.get_files_at(folder):
+		if name.get_extension().to_lower() == "sc2": paths.append(folder.path_join(name))
+	return paths
+
+
 static func take_incoming_cities(environment: Dictionary = {}) -> PackedStringArray:
 	var taken := PackedStringArray()
 	if not is_ios(environment): return taken
 	var inbox := String(environment.get("inbox_dir",INBOX_DIR))
 	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(inbox)): return taken
-	var targets := {SaveFormat.EXTENSION: String(environment.get("saves_dir",SaveFormat.default_dir())), "sc2": String(environment.get("received_dir",RECEIVED_DIR))}
+	var targets := {SaveFormat.EXTENSION: String(environment.get("saves_dir",SaveFormat.default_dir())), "sc2": received_classic_dir(environment)}
 	var names := Array(DirAccess.get_files_at(ProjectSettings.globalize_path(inbox)))
 	names.sort()
 	for file_name: String in names:

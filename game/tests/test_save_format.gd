@@ -551,3 +551,24 @@ func test_a_generator_source_of_the_wrong_kind_loads_as_ordinary() -> void:
 		var result := SaveFormat.load(path)
 		check(bool(result["ok"]), "loads with generator source %s" % str(value))
 		check(not (result["generator"] as Dictionary).has("terrain_origin"), "no real-world origin is read")
+
+
+func test_wrong_snapshot_type_is_distinct_from_an_omitted_legacy_snapshot() -> void:
+	var city := flat_city(16000)
+	var doc: Dictionary = JSON.parse_string(SaveFormat.to_bytes(city).get_string_from_utf8())
+	for invalid in [[], "damaged", null]:
+		doc["snapshot"] = invalid
+		check(not SaveFormat.load_document(doc).ok)
+	doc.erase("snapshot")
+	check(SaveFormat.load_document(doc).ok)
+	doc["snapshot"] = {}
+	check(SaveFormat.load_document(doc).ok)
+
+
+func test_editing_seed_survives_json_beyond_double_precision() -> void:
+	var city := flat_city()
+	for value in [123456789, 9007199254740993, -1234567890123456789]:
+		var bytes := SaveFormat.to_bytes(city, {}, SaveFormat.STAGE_EDITING, {"seed": value})
+		var loaded := SaveFormat.load_bytes(bytes)
+		check(loaded.ok)
+		check_eq(loaded.generator.get("seed"), value)

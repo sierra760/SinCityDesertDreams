@@ -91,8 +91,9 @@ static func default_dir() -> String:
 ##
 ## `encoded_city` is `encode_city(city)` when the caller has just computed it
 ## for this same city state; the document then reuses it instead of encoding
-## every layer a second time.
-static func save(path: String, city: City, sim_snapshot: Dictionary = {}, stage: String = STAGE_PLAY, generator: Dictionary = {}, explore_mods: Dictionary = {}, encoded_city: Dictionary = {}) -> Error:
+## every layer a second time. A supplied revision is checked after staging
+## the new bytes. An empty revision expects the destination to be absent.
+static func save(path: String, city: City, sim_snapshot: Dictionary = {}, stage: String = STAGE_PLAY, generator: Dictionary = {}, explore_mods: Dictionary = {}, encoded_city: Dictionary = {}, expected_revision: Variant = null) -> Error:
 	var built := _document(city, sim_snapshot, stage, generator, explore_mods, encoded_city)
 	if built.error != OK:
 		return built.error
@@ -101,7 +102,7 @@ static func save(path: String, city: City, sim_snapshot: Dictionary = {}, stage:
 		var made := DirAccess.make_dir_recursive_absolute(dir)
 		if made != OK:
 			return made
-	return _write_replacement(path, _document_bytes(built.doc))
+	return _write_replacement(path, _document_bytes(built.doc), expected_revision)
 
 
 ## The document `save` would write, as bytes, without touching any file. Empty
@@ -140,7 +141,9 @@ static func _document(city: City, sim_snapshot: Dictionary, stage: String, gener
 	var committed := progress.snapshot()
 	if not committed.is_empty(): doc["explore_mods"] = committed
 	if not generator.is_empty():
-		var stored_generator := generator.duplicate() if generator.get("source") == "real_world" else generator
+		var stored_generator := generator.duplicate()
+		if stored_generator.get("seed") is int:
+			stored_generator["seed"] = str(stored_generator["seed"])
 		if stored_generator.get("source") == "real_world":
 			stored_generator["terrain_origin"] = RealWorldManifest.sanitize_origin(generator.get("terrain_origin"))
 		doc["generator"] = stored_generator
@@ -156,7 +159,7 @@ static func _document_bytes(doc: Dictionary) -> PackedByteArray:
 ## Reserve a private sibling directory so an interrupted/parallel save cannot
 ## collide with or truncate another writer's temporary file. Only the final
 ## rename touches the destination; never delete the previous save as a fallback.
-static func _write_replacement(path: String, bytes: PackedByteArray) -> Error:
+static func _write_replacement(path: String, bytes: PackedByteArray, expected_revision: Variant = null) -> Error:
 	var absolute := ProjectSettings.globalize_path(path)
 	if DirAccess.dir_exists_absolute(absolute):
 		return ERR_FILE_CANT_WRITE
@@ -209,6 +212,12 @@ static func _write_replacement(path: String, bytes: PackedByteArray) -> Error:
 	if not matches:
 		_discard_staged_save(staging)
 		return ERR_FILE_CANT_WRITE
+	if expected_revision != null:
+		var exists := FileAccess.file_exists(absolute)
+		if (exists and (expected_revision == "" or FileAccess.get_sha256(absolute) != expected_revision)) \
+				or (not exists and expected_revision != ""):
+			_discard_staged_save(staging)
+			return ERR_ALREADY_EXISTS
 	return _publish_staged_save(staging, absolute, OS.has_feature("windows"))
 
 
@@ -376,6 +385,9 @@ static func _load_path(path: String, budget: LoadBudget) -> Dictionary:
 		return result
 	var text := file.get_as_text()
 	file.close()
+	# Remember which bytes were decoded even if the path changes while the
+	# simulation is being restored over multiple frames.
+	result["source_sha256"] = text.sha256_text()
 	if budget != null: return await _decode_text(text, result, budget)
 	return _load_text(text, result)
 
@@ -491,6 +503,11 @@ static func _decode_fields(doc: Dictionary, result: Dictionary, budget: LoadBudg
 		result["error"] = MESSAGE_DAMAGED
 		result["detail"] = "Save has no city."
 		return result
+	var snap: Variant = doc.get("snapshot", {})
+	if stage == STAGE_PLAY and not snap is Dictionary:
+		result["error"] = MESSAGE_DAMAGED
+		result["detail"] = "Save has no valid simulation snapshot."
+		return result
 	var decoded := _decode_city_layers(city_doc, version)
 	if decoded.city != null:
 		var topology := StreetTopology.new()
@@ -513,7 +530,6 @@ static func _decode_fields(doc: Dictionary, result: Dictionary, budget: LoadBudg
 	# The street topology built while validating names belongs to this City;
 	# callers may reuse it instead of rebuilding it from the same layers.
 	result["topology"] = decoded.get("topology", null)
-	var snap: Variant = doc.get("snapshot", {})
 	result["snapshot"] = snap if typeof(snap) == TYPE_DICTIONARY else {}
 	if not _parcel_references_valid(result["snapshot"],result["city"]):
 		result["city"] = null
@@ -541,6 +557,11 @@ static func _decode_fields(doc: Dictionary, result: Dictionary, budget: LoadBudg
 	result["stage"] = stage
 	var generator: Variant = doc.get("generator", {})
 	result["generator"] = generator if typeof(generator) == TYPE_DICTIONARY else {}
+	var seed: Variant = result["generator"].get("seed")
+	if seed is String and seed.is_valid_int():
+		result["generator"]["seed"] = int(seed)
+	elif (seed is int or seed is float) and _is_whole(seed):
+		result["generator"]["seed"] = int(seed)
 	var source: Variant = result["generator"].get("source")
 	if source is String and source == "real_world":
 		result["generator"]["terrain_origin"] = RealWorldManifest.sanitize_origin(generator.get("terrain_origin"))
@@ -870,70 +891,47 @@ static func _point_problem(value: Variant, where: String) -> String:
 ## Saves in a directory, newest first: [{path, name, date_text, population,
 ## year, day, funds, stage}]. No city layer decoding is needed for the headers.
 static func list_saves(dir: String = default_dir()) -> Array[Dictionary]:
+	return list_library(dir).filter(func(row: Dictionary) -> bool: return not row.get("damaged", false))
+
+
+static func list_unreadable(dir: String = default_dir()) -> Array[Dictionary]:
+	return list_library(dir).filter(func(row: Dictionary) -> bool: return row.get("damaged", false))
+
+
+## Read each document once and keep unreadable and newer files manageable.
+static func list_library(dir: String = default_dir()) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	recover_interrupted_saves(dir)
 	var d := DirAccess.open(dir)
-	if d == null:
-		return out
+	if d == null: return out
 	d.list_dir_begin()
 	var entry := d.get_next()
 	while entry != "":
 		if not d.current_is_dir() and entry.get_extension().to_lower() == EXTENSION:
-			var path := dir.path_join(entry)
-			var header := read_header(path)
-			if not header.is_empty():
-				out.append(header)
+			var row := read_library_row(dir.path_join(entry))
+			if not row.get("damaged", false) or not entry.begins_with("."):
+				out.append(row)
 		entry = d.get_next()
 	d.list_dir_end()
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["saved_at"]) > int(b["saved_at"]))
 	return out
 
 
-## City files in a directory that `list_saves` leaves out because they cannot
-## be read (cut short, empty or not a save), newest first:
-## [{path, name, saved_at, date_text, damaged, newer}]. The name is the file's
-## and the time is when the file last changed. `newer` marks a file a later
-## version of the game wrote, which is not damage.
-static func list_unreadable(dir: String = default_dir()) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var d := DirAccess.open(dir)
-	if d == null:
-		return out
-	d.list_dir_begin()
-	var entry := d.get_next()
-	while entry != "":
-		if not d.current_is_dir() and entry.get_extension().to_lower() == EXTENSION and not entry.begins_with("."):
-			var path := dir.path_join(entry)
-			if read_header(path).is_empty():
-				var changed := int(FileAccess.get_modified_time(path))
-				out.append({"path": path, "name": entry.get_basename(), "damaged": true, "newer": _written_by_newer_version(path), "saved_at": changed,
-					"date_text": Time.get_datetime_string_from_unix_time(changed, true) + " UTC"})
-		entry = d.get_next()
-	d.list_dir_end()
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["saved_at"]) > int(b["saved_at"]))
-	return out
-
-
-static func _written_by_newer_version(path: String) -> bool:
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() > MAX_DOCUMENT_BYTES: return false
-	var parsed: Variant = _parse_json(file.get_as_text())
-	if not parsed is Dictionary or typeof(parsed.get("format", "")) != TYPE_STRING or parsed.get("format", "") != FORMAT: return false
-	var doc: Dictionary = parsed
-	return (_is_whole(doc.get("version", 0)) and int(doc.get("version", 0)) > VERSION) or saved_by_newer_version(doc)
-
-
-## Header of one save, or an empty Dictionary when the file is not a save.
-## Always read current text; an unchanged validated document can reuse parsing.
+## Header of one readable save. Always check the current file contents.
 static func read_header(path: String) -> Dictionary:
+	var row := read_library_row(path)
+	return {} if row.get("damaged", false) else row
+
+
+static func read_library_row(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		_forget_header(path)
-		return {}
+		return _unreadable_row(path, FileAccess.get_modified_time(path))
 	if file.get_length() > MAX_DOCUMENT_BYTES:
 		file.close()
 		_forget_header(path)
-		return {}
+		return _unreadable_row(path, FileAccess.get_modified_time(path))
 	var text := file.get_as_text()
 	file.close()
 	var modified_time := FileAccess.get_modified_time(path)
@@ -945,25 +943,33 @@ static func read_header(path: String) -> Dictionary:
 		return (cached.header as Dictionary).duplicate(true)
 	_forget_header(path)
 	var parsed: Variant = _parse_json(text)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return {}
+	var result := _library_header(path, modified_time, parsed)
+	_remember_header(path, text, modified_time, result)
+	return result
+
+
+static func _unreadable_row(path: String, modified_time: int, newer: bool = false) -> Dictionary:
+	return {"path": path, "name": path.get_file().get_basename(), "damaged": true, "newer": newer,
+		"saved_at": modified_time, "date_text": Time.get_datetime_string_from_unix_time(modified_time, true) + " UTC"}
+
+
+static func _library_header(path: String, modified_time: int, parsed: Variant) -> Dictionary:
+	if not parsed is Dictionary or parsed.get("format", "") != FORMAT:
+		return _unreadable_row(path, modified_time)
 	var doc: Dictionary = parsed
-	if typeof(doc.get("format", "")) != TYPE_STRING or doc.get("format", "") != FORMAT:
-		return {}
+	var version: Variant = doc.get("version", 0)
+	if _is_whole(version) and int(version) > VERSION:
+		return _unreadable_row(path, modified_time, true)
 	var header: Variant = doc.get("header", {})
-	if typeof(header) != TYPE_DICTIONARY:
-		return {}
+	var fields := ["saved_at", "population", "year", "day", "funds"]
+	if not header is Dictionary or _field_problem(header, ["name", "stage"], fields) != "":
+		return _unreadable_row(path, modified_time, saved_by_newer_version(doc))
 	var h: Dictionary = header
-	# Wrong-typed fields make this not a save, like any other unreadable header.
-	if _field_problem(h, ["name", "stage"], ["saved_at", "population", "year", "day", "funds"]) != "":
-		return {}
-	# So do numbers no city holds: converted as they stand they would list a
-	# nonsense date, population or treasury.
-	for field: String in ["saved_at", "population", "year", "day", "funds"]:
+	for field: String in fields:
 		if h.has(field) and absf(float(h[field])) > HEADER_NUMBER_LIMIT:
-			return {}
+			return _unreadable_row(path, modified_time, saved_by_newer_version(doc))
 	if float(h.get("saved_at", 0)) < 0.0 or float(h.get("saved_at", 0)) > HEADER_SAVED_AT_LIMIT or float(h.get("population", 0)) < 0.0:
-		return {}
+		return _unreadable_row(path, modified_time, saved_by_newer_version(doc))
 	var saved_at := int(h.get("saved_at", modified_time))
 	var result := {
 		"path": path,
@@ -990,7 +996,6 @@ static func read_header(path: String) -> Dictionary:
 		else:
 			counts.population = result.population
 	result.merge(counts, true)
-	_remember_header(path,text,modified_time,result)
 	return result
 
 

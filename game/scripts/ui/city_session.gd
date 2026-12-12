@@ -319,7 +319,7 @@ func _apply_loaded_city(path: String, personal: bool, result: Dictionary) -> boo
 		settings["name"] = city.name
 		if not begin_editing(city, settings): return false
 		_restore_mod_progress(result)
-		_host.save_path = manual_path
+		_host.files.bind_manual_revision(manual_path, String(result.get("source_sha256", "")))
 		_host.files.mark_saved()
 		if personal and _host.cloud_saves != null: _host.cloud_saves.begin_session(path)
 		if CityFileFlow.is_application_recovery_path(path): _host.files.note_recovery_copy(city, path)
@@ -332,7 +332,7 @@ func _apply_loaded_city(path: String, personal: bool, result: Dictionary) -> boo
 	if not begin_city(city, snapshot, -1, null, topology): return false
 	_restore_mod_progress(result)
 	var sim := _host.sim
-	_host.save_path = manual_path
+	_host.files.bind_manual_revision(manual_path, String(result.get("source_sha256", "")))
 	_host.files.mark_saved()
 	if personal and _host.cloud_saves != null: _host.cloud_saves.begin_session(path)
 	if CityFileFlow.is_application_recovery_path(path): _host.files.note_recovery_copy(sim.city, path)

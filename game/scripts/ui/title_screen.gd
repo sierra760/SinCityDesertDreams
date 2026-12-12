@@ -243,7 +243,7 @@ func _build_actions() -> void:
 	_actions_scroll = ScrollContainer.new()
 	_actions_scroll.name = "CityActions"
 	_actions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_actions_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_actions_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_actions_scroll.follow_focus = true
 	_actions_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(_actions_scroll)
@@ -333,11 +333,12 @@ func _reflow() -> void:
 	var compact := available.size.x < 900 or available.size.y < 620
 	var portrait := available.size.x >= 340 and available.size.x < 850 \
 		and available.size.y >= 580 and available.size.y > available.size.x
-	var actions_only := (available.size.x < 620 and not portrait) or available.size.y < 300
-	var short := available.size.y < 300
-	var edge := 16.0 if compact else 24.0
+	var short_landscape := available.size.x > available.size.y and available.size.y <= 420
+	var actions_only := (available.size.x < 620 and not portrait) or available.size.y < 300 or short_landscape
+	var short := available.size.y < 300 or short_landscape
+	var edge := 8.0 if short_landscape else (16.0 if compact else 24.0)
 	var wanted := Vector2(minf(1120, available.size.x - edge * 2), minf(820 if portrait else 720, available.size.y - edge * 2))
-	var padding := 16 if compact else 32
+	var padding := 8 if short_landscape else (16 if compact else 32)
 	for side in ["left", "right", "top", "bottom"]:
 		_content_margin.add_theme_constant_override("margin_" + side, padding)
 	# Establish wrapped credit widths before the panel's minimum height is
@@ -372,7 +373,7 @@ func _reflow() -> void:
 	_eyebrow.size.x = maxf(1.0,greeting_column-16.0) # Reserve the vertical scrollbar before container layout.
 	_actions.custom_minimum_size.x = 0
 	_actions.add_theme_constant_override("separation", 8)
-	_city_actions.vertical = (not compact and not portrait) or actions_only
+	_city_actions.vertical = not short_landscape and ((not compact and not portrait) or actions_only)
 	for button: Button in [continue_button, new_button, load_button, import_button, settings_button, help_button, quit_button]:
 		button.custom_minimum_size = Vector2(44, 44 if compact else (54 if button in [new_button, continue_button] else 44))
 		button.add_theme_font_size_override("font_size", 16 if compact else 18)
@@ -402,7 +403,7 @@ func _reflow() -> void:
 				1: _eyebrow.visible = false
 				2: subtitle.visible = false
 				3:
-					padding = 16
+					padding = 8 if short_landscape else 16
 					for side in ["left", "right", "top", "bottom"]:
 						_content_margin.add_theme_constant_override("margin_" + side, padding)
 					_content.add_theme_constant_override("separation", 8)
@@ -469,6 +470,14 @@ func set_continue(city_name: String, saved_text: String = "") -> void:
 	continue_button.accessibility_name = continue_button.text
 	if had_focus and not continue_button.visible and visible: new_button.grab_focus()
 	_reflow()
+
+func set_received_classic_count(count: int) -> void:
+	var label := "Import Classic City (%d)" % count if count > 0 else "Import Classic City"
+	if import_button.text == label: return
+	import_button.text = label
+	import_button.accessibility_name = label
+	_reflow()
+
 
 func open() -> void:
 	visible = true
