@@ -105,9 +105,9 @@ func test_baked_panes_match_live_for_every_casino_and_facing() -> void:
 			var baked := {"node":wrapper,"code":code,"bounds":CityCasinoLights3D._bounds(wrapper),"signature":signatures.of(code)}
 			var live := baked.duplicate()
 			if not CityCasinoLights3D._prepared_pane_sources(baked).is_empty(): prepared_lots += 1
-			lights._add_panes(baked)
+			lights._add_panes(baked,lights)
 			model.remove_meta("night_geometry_source")
-			lights._add_panes(live)
+			lights._add_panes(live,lights)
 			model.set_meta("night_geometry_source",source)
 			var baked_mesh: MeshInstance3D = baked.get("panes")
 			var live_mesh: MeshInstance3D = live.get("panes")

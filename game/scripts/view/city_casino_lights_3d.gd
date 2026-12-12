@@ -58,16 +58,13 @@ const BEAM_LENGTH := 9.0
 const BEAM_TILT := deg_to_rad(16.0)
 const BEAM_SWEEP := .35
 
-## Lot records: {"node", "code", "bounds", "signature", "door", "neon",
-## "panes", "features"}.
+## Each projected lot has its own group of panes, neon, features and beams.
 var lots: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
 var _view: Node
 var _image: Image
 var _texture: ImageTexture
 var _time := 0.0
-## What the lights were last built from; see `lot_signature`.
-var _built_from: Array = []
 
 func bind(view: Node) -> void:
 	_view = view
@@ -85,66 +82,60 @@ func _sync_visibility() -> void:
 func _publish_wash() -> void:
 	Globals.set_wash(_texture if is_visible_in_tree() and not lots.is_empty() else null)
 
-## Find every casino lot and light it. Called on entering night and whenever
-## the city's buildings change while it is night.
+## Force a rebuild from the current city.
 func rebuild(budget: NightBudget = null) -> void:
 	clear()
-	_built_from = _signature()
-	if _view == null or not ("buildings" in _view) or _view.buildings == null: return
-	for node: Variant in _view.buildings.get_children():
-		if not is_instance_valid(node) or not node.has_meta("code") or not Signatures.has(int(node.get_meta("code"))): continue
-		if budget != null and budget.due():
-			if not (await budget.next_frame()): return
-			if not is_instance_valid(node) or node.get_parent() != _view.buildings: continue
-		var bounds := _bounds(node)
-		if bounds.size == Vector3.ZERO: continue
-		var code := int(node.get_meta("code"))
-		var signature: Dictionary = Signatures.of(code)
-		var cell: Vector2i = node.get_meta("cell",Vector2i.ZERO)
-		var door := _door(code,cell)
-		var record := {"node":node,"code":code,"bounds":bounds,"signature":signature,"door":door,"cell":cell}
-		lots.append(record)
-		_add_neon(record)
-		if budget == null:
-			_add_panes(record)
-		else:
-			await _add_panes(record,budget)
-			if not budget.active: return
-			if not is_instance_valid(node) or node.get_parent() != _view.buildings: continue
-			if budget.due() and not (await budget.next_frame()): return
-			if not is_instance_valid(node) or node.get_parent() != _view.buildings: continue
-		_add_features(record)
-		_add_beams(record)
-	_paint_wash()
-	set_process(not _beams.is_empty())
+	await refresh_during_dusk(budget)
 
-## Rebuild only if a casino lot was added, removed, moved, turned or given
-## another model since the lights were built. Most geometry changes are a
-## house somewhere else, and leave every casino light exactly as a rebuild
-## would make it. Returns true when it rebuilt.
+## Update only lots whose lighting inputs changed. Returns true when there
+## is lighting work to do.
 func refresh() -> bool:
-	if _signature() == _built_from: return false
-	rebuild()
-	return true
+	var changes := _changes()
+	_apply_changes(changes,null)
+	return not changes.removed.is_empty() or not changes.pending.is_empty()
 
 func refresh_during_dusk(budget: NightBudget) -> void:
-	if _signature() != _built_from:
-		await rebuild(budget)
+	await _apply_changes(_changes(),budget)
 
+func _changes() -> Dictionary:
+	var remaining := {}
+	for record: Dictionary in lots: remaining[record.key] = record
+	var pending: Array[Dictionary] = []
+	if is_instance_valid(_view) and "buildings" in _view and is_instance_valid(_view.buildings):
+		for node: Node3D in _view.buildings.get_children():
+			var code := int(node.get_meta("code",-1))
+			if not Signatures.has(code): continue
+			var cell: Vector2i = node.get_meta("cell",Vector2i.ZERO)
+			var key := Vector3i(cell.x,cell.y,code)
+			var old: Dictionary = remaining.get(key,{})
+			remaining.erase(key)
+			var door := _door(code,cell)
+			var geometry := _lighting_geometry(node)
+			if not old.is_empty() and old.geometry == geometry and old.door == door:
+				old.node = node
+				continue
+			pending.append({"node":node,"code":code,"cell":cell,"key":key,"door":door,
+				"geometry":geometry,"signature":Signatures.of(code),"previous":old})
+	return {"removed":remaining.values(),"pending":pending}
 
-func _signature() -> Array:
-	var out: Array = []
-	if _view == null or not ("buildings" in _view) or _view.buildings == null: return out
-	for node: Node in _view.buildings.get_children():
-		if not node.has_meta("code") or not Signatures.has(int(node.get_meta("code"))): continue
-		var code := int(node.get_meta("code"))
-		var cell: Vector2i = node.get_meta("cell",Vector2i.ZERO)
-		out.append_array([code,cell,_door(code,cell)])
-		lot_signature(node,out)
+## Growth may replace the scene nodes of an arcology even though its
+## shared meshes, placement and entrance are identical.
+static func _lighting_geometry(lot: Node3D) -> Array:
+	var out: Array = [lot.global_transform]
+	var model := lot.get_child(0) as Node3D if lot.get_child_count() > 0 else null
+	if model != null: out.append_array([model.global_transform,model.get_meta("night_geometry_source","")])
+	for child: Node in lot.find_children("*","MeshInstance3D",true,false):
+		var source := child as MeshInstance3D
+		if source.mesh == null: continue
+		var overrides := []
+		for surface: int in source.get_surface_override_material_count():
+			var material := source.get_surface_override_material(surface)
+			if material != null: overrides.append([surface,material.get_instance_id()])
+		var material_id := source.material_override.get_instance_id() if source.material_override != null else 0
+		out.append([source.mesh.get_instance_id(),source.global_transform,source.cast_shadow,material_id,overrides])
 	return out
 
-## Everything the lights read from a lot node: the node, where it stands and
-## each mesh in its model. Appended to `out`.
+## The Spheroid show also tracks the identity of its source nodes.
 static func lot_signature(lot: Node, out: Array) -> void:
 	out.append(lot.get_instance_id())
 	if lot is Node3D: out.append((lot as Node3D).global_transform)
@@ -153,16 +144,69 @@ static func lot_signature(lot: Node, out: Array) -> void:
 		out.append_array([source.get_instance_id(),source.mesh.get_instance_id() if source.mesh != null else 0,
 			source.global_transform,source.cast_shadow])
 
-func clear() -> void:
-	_built_from = []
-	for beam: Dictionary in _beams:
-		if is_instance_valid(beam.pivot): beam.pivot.free()
+func _apply_changes(changes: Dictionary, budget: NightBudget) -> void:
+	for record: Dictionary in changes.removed: _remove_lights(record)
+	if not changes.removed.is_empty(): _finish_changes()
+	var changed := false
+	for record: Dictionary in changes.pending:
+		if budget != null and budget.due() and not (await budget.next_frame()): break
+		if not _current_source(record.node): continue
+		var bounds := _bounds(record.node)
+		var old: Dictionary = record.previous
+		record.erase("previous")
+		if bounds.size == Vector3.ZERO:
+			if not old.is_empty():
+				_remove_lights(old)
+				changed = true
+			continue
+		record.bounds = bounds
+		var group := Node3D.new()
+		group.hide()
+		add_child(group)
+		record.lights = group
+		if budget == null:
+			_add_panes(record,group)
+		else:
+			await _add_panes(record,group,budget)
+			if budget.active and budget.due(): await budget.next_frame()
+			if not is_instance_valid(group): return
+			if not budget.active or not _current_source(record.node):
+				group.free()
+				if not budget.active: break
+				continue
+		_add_neon(record,group)
+		_add_features(record,group)
+		_add_beams(record,group)
+		if not old.is_empty(): _remove_lights(old)
+		lots.append(record)
+		_beams.append_array(record.beams)
+		_sweep(record.beams,_time)
+		set_process(not _beams.is_empty())
+		group.show()
+		changed = true
+	if changed: _finish_changes()
+
+func _current_source(node: Variant) -> bool:
+	return is_instance_valid(node) and node.get_parent() == _view.buildings
+
+func _remove_lights(record: Dictionary) -> void:
+	lots.erase(record)
+	for beam: Dictionary in record.beams: _beams.erase(beam)
+	(record.lights as Node3D).free()
+
+func _finish_changes() -> void:
+	# Stable order preserves the wash where lots overlap, even after a
+	# projected model was replaced and moved to the end of the scene tree.
+	lots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return Vector3i(a.key.y,a.key.x,a.key.z) < Vector3i(b.key.y,b.key.x,b.key.z))
 	_beams.clear()
-	for record: Dictionary in lots:
-		if is_instance_valid(record.get("panes")): record.panes.free()
-		if is_instance_valid(record.get("neon")): record.neon.free()
-		for feature: Variant in record.get("features",[]):
-			if is_instance_valid(feature): feature.free()
+	for record: Dictionary in lots: _beams.append_array(record.beams)
+	set_process(not _beams.is_empty())
+	_paint_wash()
+
+func clear() -> void:
+	for child: Node in get_children(): child.free()
+	_beams.clear()
 	lots.clear()
 	if _texture != null: Globals.set_wash(null)
 	set_process(false)
@@ -184,7 +228,7 @@ func _door(code: int, anchor: Vector2i) -> Dictionary:
 ## lit whole or not at all. Upper-floor panes glow in the casino's colour
 ## about half the time; lobby glass glows warm; skylights, canopy tops and
 ## large glass shapes stay unlit.
-func _add_panes(record: Dictionary, budget: NightBudget = null) -> void:
+func _add_panes(record: Dictionary, light_group: Node3D, budget: NightBudget = null) -> void:
 	var base: float = record.bounds.position.y
 	var colour: Color = record.signature.glass
 	var lobby := Color(1.0,.84,.6)
@@ -248,7 +292,7 @@ func _add_panes(record: Dictionary, budget: NightBudget = null) -> void:
 	instance.name = "LitPanes"
 	instance.mesh = mesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
+	light_group.add_child(instance)
 	record["panes"] = instance
 
 ## Keep the original mesh coordinates and normal sums. The current lot's
@@ -427,7 +471,7 @@ static func _clip_slab(polygon: Array, axis: Vector3, low: float, high: float) -
 ## Each signature feature (the Afterglow's sun, the Boulder Crown's turbine
 ## wheel...) is its own authored geometry, picked by material inside a box in
 ## model space and redrawn just in front of itself with its own glow.
-func _add_features(record: Dictionary) -> void:
+func _add_features(record: Dictionary, group: Node3D) -> void:
 	record["features"] = []
 	var specs: Array = Signatures.features(record.code)
 	if specs.is_empty() or record.node.get_child_count() == 0: return
@@ -474,7 +518,7 @@ func _add_features(record: Dictionary) -> void:
 		instance.name = "SignatureFeature"
 		instance.mesh = mesh
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(instance)
+		group.add_child(instance)
 		record.features.append(instance)
 
 ## Triangles of one surface whose centre (in model space) lies in `box`,
@@ -595,7 +639,7 @@ static func _bounds(lot: Node) -> AABB:
 ## Neon along the casino's own rooflines (and, for the fins and grid
 ## styles, its tall outer corners); chasing bulbs on low canopy and porch
 ## edges by the entrance. Nothing crosses the doorway below its top.
-func _add_neon(record: Dictionary) -> void:
+func _add_neon(record: Dictionary, group: Node3D) -> void:
 	record["neon"] = null
 	if record.node.get_child_count() == 0: return
 	var model := record.node.get_child(0) as Node3D
@@ -661,7 +705,7 @@ func _add_neon(record: Dictionary) -> void:
 	instance.name = "CasinoNeon"
 	instance.mesh = mesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
+	group.add_child(instance)
 	record["neon"] = instance
 
 ## A square tube from `a` to `b`; UV.x runs along it in tile units.
@@ -682,7 +726,9 @@ static func _tube(a: Vector3, b: Vector3, size: float, colour: Color, bulbs: flo
 		uvs.append_array(PackedVector2Array([Vector2(start,bulbs),Vector2(end,bulbs),Vector2(end,bulbs),Vector2(start,bulbs),Vector2(end,bulbs),Vector2(start,bulbs)]))
 		for k: int in 6: colours.append(colour)
 
-func _add_beams(record: Dictionary) -> void:
+func _add_beams(record: Dictionary, group: Node3D) -> void:
+	var beams: Array[Dictionary] = []
+	record.beams = beams
 	var count := int(record.signature.get("beams",0))
 	if count <= 0: return
 	var mesh := CylinderMesh.new()
@@ -711,9 +757,8 @@ func _add_beams(record: Dictionary) -> void:
 		beam.basis = Basis(Vector3.RIGHT,PI)
 		beam.position = Vector3(0,BEAM_LENGTH*.5,0)
 		pivot.add_child(beam)
-		add_child(pivot)
-		_beams.append({"pivot":pivot,"phase":float(i)*TAU/count+float(record.code)})
-	_sweep(0.0)
+		group.add_child(pivot)
+		beams.append({"pivot":pivot,"phase":float(i)*TAU/count+float(record.code)})
 
 ## Where each searchlight stands: on the highest flat roofs of the model
 ## itself, one per tower when equally tall towers are enough, otherwise
@@ -778,10 +823,10 @@ static func _spread(roof: PackedVector3Array, count: int) -> Array[Vector3]:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_sweep(_time)
+	_sweep(_beams,_time)
 
-func _sweep(time: float) -> void:
-	for beam: Dictionary in _beams:
+static func _sweep(beams: Array[Dictionary], time: float) -> void:
+	for beam: Dictionary in beams:
 		var pivot: Node3D = beam.pivot
 		if not is_instance_valid(pivot): continue
 		var start: float = beam.phase

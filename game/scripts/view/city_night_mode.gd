@@ -191,7 +191,7 @@ func _build_dusk(budget: NightBudget) -> void:
 		var children: Array[Node] = node.get_children()
 		for i: int in range(children.size()-1,-1,-1): stack.append(children[i])
 	if not (await budget.next_frame()): return
-	await _ensure_casinos().rebuild(budget)
+	await _ensure_casinos().refresh_during_dusk(budget)
 	if not budget.active or not (await budget.next_frame()): return
 	_ensure_spheroid().rebuild()
 	if not (await budget.next_frame()): return
@@ -210,7 +210,7 @@ func _refresh_dusk(budget: NightBudget) -> void:
 
 
 func _rebuild_effects() -> void:
-	_ensure_casinos().rebuild()
+	_ensure_casinos().refresh()
 	_ensure_spheroid().rebuild()
 	_ensure_drive_ins().rebuild()
 
