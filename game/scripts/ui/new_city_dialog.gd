@@ -179,6 +179,7 @@ func _build() -> void:
 	form.add_child(UIFactory.make_section_header("Terrain"))
 	hills_slider = _slider(form, "Hills", TerrainGenerator.DEFAULT_HILLS)
 	water_slider = _slider(form, "Water", TerrainGenerator.DEFAULT_WATER)
+	water_slider.tooltip_text = "Controls lake coverage and the size of the ocean and river when enabled."
 	trees_slider = _slider(form, "Trees", TerrainGenerator.DEFAULT_TREES)
 	var coast_row := HBoxContainer.new()
 	form.add_child(coast_row)
@@ -368,7 +369,7 @@ func set_params(values: Dictionary) -> void:
 	_mark_preview_changed()
 
 
-## The seed as a number: digits are read as-is, any other text is hashed.
+## Read a signed integer as-is or hash any other text.
 func seed_value() -> int:
 	var text := seed_edit.text.strip_edges()
 	if text.is_empty():
@@ -398,7 +399,7 @@ func generate_preview() -> City:
 	if p["name"].is_empty():
 		reroll_name()
 		p = params()
-	preview_city = TerrainGenerator.new().generate(p, SimRng.new(int(p["seed"])))
+	preview_city = TerrainGenerator.new().generate(p, SimRng.from_saved_seed(int(p["seed"])))
 	_preview_params = p.duplicate()
 	preview_rect.texture = ImageTexture.create_from_image(preview_image(preview_city))
 	preview_label.text = "%s\nFounding year %d\nSeed %s" % [preview_city.name, preview_city.founded_year, _seed_caption(int(p["seed"]))]

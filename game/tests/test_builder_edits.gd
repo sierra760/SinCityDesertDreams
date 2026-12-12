@@ -285,35 +285,21 @@ func test_a_ramp_stands_over_a_water_pipe() -> void:
 # ── Water ────────────────────────────────────────────────────────────────
 
 func test_trees_do_not_stand_in_water_the_land_lets_in() -> void:
-	var c := TerrainGenerator.new().generate({"coast": "west", "river": false, "hills": 10, "water": 0, "trees": 100}, SimRng.new(5))
+	var c := flat_city(1000000, 5)
 	c.founded_year = 2000
-	c.funds = 1000000
+	var surface := TerrainSurface.new(5)
+	surface.set_tile_height(8, 10, 4)
+	for y in range(9, 12):
+		for x in range(7, 10):
+			surface.set_water(x, y, 5)
+	surface.project(c)
+	c.building.put(10, 10, Buildings.TREES_1)
 	var b := Builder.new(c, CityStats.new())
-	var flooded := 0
-	for y in range(5, 120):
-		for x in range(1, 120):
-			if flooded >= 3:
-				break
-			if not (Buildings.is_tree(c.building_at(x, y)) and c.is_water(x - 1, y) and not c.is_water(x, y) and not c.is_water(x + 1, y)):
-				continue
-			var wet_before := 0
-			for yy in range(y - 3, y + 4):
-				for xx in range(x - 3, x + 5):
-					if c.in_bounds(xx, yy) and c.is_water(xx, yy):
-						wet_before += 1
-			var r := _charged(b, Tools.Kind.LOWER_LAND, Vector2i(x + 1, y))
-			if not bool(r["applied"]):
-				continue
-			var wet_after := 0
-			for yy in range(y - 3, y + 4):
-				for xx in range(x - 3, x + 5):
-					if not c.in_bounds(xx, yy) or not c.is_water(xx, yy):
-						continue
-					wet_after += 1
-					check(not Buildings.is_tree(c.building_at(xx, yy)), "no trees in the water at %d,%d" % [xx, yy])
-			if wet_after > wet_before:
-				flooded += 1
-	check_gt(flooded, 0, "the shore was lowered into the water")
+	check(c.is_water(9, 10) and not c.is_water(10, 10), "the tree starts on the dry bank")
+	var r := _charged(b, Tools.Kind.LOWER_LAND, Vector2i(11, 10))
+	check(bool(r["applied"]), r["reason"])
+	check(c.is_water(10, 10), "water reaches the lowered bank")
+	check_eq(c.building_at(10, 10), Buildings.NONE, "the newly flooded tree is cleared")
 
 
 func test_a_road_is_not_bridged_over_flooded_land() -> void:

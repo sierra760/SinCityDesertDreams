@@ -36,8 +36,9 @@ const NW := 3
 
 ## Water shoreline table indexed by wet neighbours N/E/S/W (bits 0..3).
 ## Straight channels and end caps use 0x40..45; bends and junctions use shores.
+## The four-way code (0x39) differs from the open-water code (0x30) on reload.
 const STREAM_CODES := [0x3d,0x45,0x42,0x38,0x43,0x40,0x35,0x31,
-	0x44,0x37,0x41,0x34,0x36,0x33,0x32,0x30]
+	0x44,0x37,0x41,0x34,0x36,0x33,0x32,0x39]
 
 ## Visits each vertex gets in the balanced relaxation pass; each visit halves
 ## the remaining gap, so a few are enough for any height difference.

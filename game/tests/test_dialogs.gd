@@ -82,6 +82,26 @@ func test_new_city_dialog_params_preview_and_start() -> void:
 	check_eq(d.seed_value(), "desert".hash(), "words hash to a seed")
 
 
+func test_new_city_signed_seed_keeps_the_map_when_previewing_again() -> void:
+	var d := NewCityDialog.new()
+	holder.add_child(d)
+	d.open()
+	d.set_params({"seed": -1, "water": 0, "trees": 0, "coast": "none", "river": false})
+	var dry := d.generate_preview()
+	var repeated := d.generate_preview()
+	check_eq(repeated.terrain_surface.vertices, dry.terrain_surface.vertices, "signed seeds reproduce the preview")
+	check_eq(d.params()["seed"], -1)
+	var started: Array[City] = []
+	d.started.connect(func(_params: Dictionary, city: City) -> void: started.append(city))
+	d.water_slider.value = 100
+	d.start()
+	check_eq(started.size(), 1)
+	if not started.is_empty():
+		check_eq(dry.terrain_surface.water.count(TerrainSurface.NO_WATER), City.WIDTH * City.HEIGHT)
+		check_lt(started[0].terrain_surface.water.count(TerrainSurface.NO_WATER), City.WIDTH * City.HEIGHT * 0.85,
+			"Shape City applies the changed slider even without a new preview")
+
+
 ## The dialog is narrower than 600 units, so its body labels wrap. Inline
 ## captions must stay wide enough for their word, or "Coast" stacks one
 ## letter per line and stretches its dropdown far past its 44-unit height.

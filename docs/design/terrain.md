@@ -61,7 +61,7 @@ the north, east, south and west neighbors carry water. `0x40` is a straight
 north–south channel and `0x41` east–west. One wet neighbor gives an end cap:
 `0x45` north, `0x42` east, `0x43` south, `0x44` west. Bends, junctions and a
 lone tile reuse codes from the surface band: bends `0x35..0x38`, three- and
-four-way junctions `0x30..0x34`, a lone tile `0x3d`.
+four-way junctions `0x31..0x34` and `0x39`, a lone tile `0x3d`.
 
 A **waterfall** is a stream tile on a slope: its upstream edge is one level
 above its downstream edge and the stream drops through it. A **stream** is
@@ -97,12 +97,13 @@ and have no lattice.
 ## Generation
 
 `TerrainGenerator.generate(params, rng)` returns a `City` with a bound surface.
-All randomness comes from the `SimRng`, so a seed reproduces a map.
+All randomness comes from the `SimRng`, so generating with the same seed and
+settings reproduces the map. An existing save loads its stored terrain.
 
 | Parameter | Default | Meaning |
 |---|---|---|
 | `hills` 0..100 | 40 | relief: amplitude `HILL_FLOOR + (hills/100)^HILL_CURVE * HILL_AMPLITUDE` levels, fine roughness that grows with the setting, one dome per 20 points and one wash per 34 |
-| `water` 0..100 | 40 | one lake per 34 points (larger with the setting) and a wider estuary; the sea band itself is a constant `COAST_BAND` tiles plus wobble and bay |
+| `water` 0..100 | 40 | grows freshwater lakes on all maps, extends an enabled coast farther inland, and widens the lower reach of an enabled river. At 0 there are no lakes and Coast and River can still add water |
 | `trees` 0..100 | 40 | share of open land under trees: `TREE_COVER_MAX * smoothstep(trees/100)^TREE_COVER_CURVE` |
 | `coast` | `"none"` | `none`, `north`, `south`, `east`, `west`: which edge is sea |
 | `river` | `true` | carve a river |
@@ -121,8 +122,9 @@ sharp steps. Steps, in order:
    fades over the 20 tiles nearest the sea edge, down to 35 %, so the shore
    is a lowland. The field is scaled by the amplitude and quantized to whole
    levels at or above sea level.
-2. **Coast.** Along the chosen edge, vertices inside a wavy band 17 tiles
-   deep (wobble ±4) are sunk below sea level, one level per four tiles of
+2. **Coast.** Along the chosen edge, vertices inside a wavy band 9 to 29
+   tiles deep (17 at the default Water setting, with a wobble of ±4)
+   are sunk below sea level, one level per four tiles of
    distance from the shore, with one bay (a parabolic notch 14..26 tiles in
    half-width and 0.8..1.6 bands deep). Tiles whose base is below sea level
    form the sea region; a distance-to-sea map is kept for the river.
@@ -133,24 +135,27 @@ sharp steps. Steps, in order:
    carving step below.
 4. **Washes.** One dry meandering channel plus one per 34 points of hills,
    each one level below the land it crosses (never below sea level).
-5. **Lakes.** One plus one per 34 points of water. For each, the lowest of
-   eight random interior spots is sunk into an oval basin (radius 2..4, plus
-   one per 50 water points): two levels below sea in the middle, one below
-   outside it. The slope limit then shapes the land around into a bowl.
-6. **River.** From the highest interior tile at least 56 tiles from the sea
+5. **River.** From the highest interior tile at least 56 tiles from the sea
    (or the highest tile when there is no coast) a 4-connected path meanders
    toward the coast, or toward the farthest edge without one. It never runs
-   alongside itself, never enters a lake, and keeps straight while the land
+   alongside itself and keeps straight while the land
    ahead or beside it falls, meandering only on level ground. Its bed never
    rises and drops one level only on straight tiles; a look-ahead bound makes
    it drop as soon as the land it will cross requires it, so it stays a level
-   below its banks, and it reaches sea level before the estuary when enough
-   straight tiles remain, so its water meets the sea flush. Each drop is a
+   below its banks. It reaches sea level before the broad lower reach,
+   so the stream meets the standing water flush. Each drop is a
    waterfall. The river's vertices are pinned; the slope limit then cuts a
-   valley down to them. When the river reaches the sea its last 28 tiles (at most half the
-   path) are an estuary: the tiles across the channel are sunk to just below
-   sea level, widening from one tile to 2 (3 at water 100) each side, and
-   flood as open water.
+   valley down to them. The slider increases the length and width of the
+   lower reach up to 56 tiles (at most half the path), with the channel
+   broadening toward its end. It forms an estuary where the river reaches
+   the sea. At Water 0 an inland river is a narrow channel along its whole
+   course and a coastal river can still have a small estuary.
+6. **Lakes.** Sample low-lying basin centers away from the map edge, sea,
+   and river. Rank the surrounding eligible ground by distance to the
+   basins and by relief. The Water setting carves up to 18% of that
+   eligible ground, with shallow rims and deeper interiors. The slope
+   limiter shapes the banks. On maps with neither a coast nor a river,
+   higher settings expand the same basins and open additional ones.
 7. **Saddles.** Tiles with two opposite corners raised on their own have one
    raised corner lowered to the tile's base, then the slope limit runs again;
    repeated until none remain. Normalization is then called with the river
