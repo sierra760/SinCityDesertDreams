@@ -519,7 +519,19 @@ func _open_startup_city() -> void:
 func _open_incoming_city() -> void:
 	if not _title_ready or is_companion_session(): return
 	var incoming := Platform.take_incoming_cities(incoming_environment)
-	if not incoming.is_empty() and title_screen.visible and not in_game: open_external_city(incoming[0])
+	refresh_received_classic_count()
+	if not incoming.is_empty() and title_screen.visible and not in_game:
+		open_external_city(incoming[0])
+	elif in_game:
+		var classic_count := 0
+		for path in incoming:
+			if path.get_extension().to_lower() == "sc2": classic_count += 1
+		if classic_count > 0:
+			show_message("%d classic %s received. Open Import Classic City to choose what to import." % [classic_count, "city" if classic_count == 1 else "cities"])
+
+
+func refresh_received_classic_count() -> void:
+	title_screen.set_received_classic_count(Platform.received_classic_cities(incoming_environment).size())
 
 
 ## The first argument that names an existing `.sc2d` or `.sc2` file, or "".
@@ -681,7 +693,7 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 	if _help_sources_open(): (windows.help as HelpWindow).sources_dialog.close()
 	if is_instance_valid(new_city_dialog) and new_city_dialog.is_open(): new_city_dialog.cancel_online_work()
 	var round_in_play := is_casino_open() and casino_overlay.round_in_progress()
-	if _application_suspended and not (resolve_round and round_in_play): return _background_save_error
+	if _application_suspended and _background_save_error == OK and not (resolve_round and round_in_play): return OK
 	_application_suspended = true
 	if is_instance_valid(_bankline): _bankline.set_held(true)
 	# A round in play is played out as it stands (not refunded, so leaving
@@ -702,18 +714,27 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 	var path := CityFileFlow.application_recovery_path() if recovery_path.is_empty() else recovery_path
 	# A copy another city left there, never opened since, joins that city's
 	# autosaves before this city's copy takes its place.
-	if is_instance_valid(files): files.preserve_unclaimed_recovery(path)
+	var preservation := files.preserve_unclaimed_recovery(path) if is_instance_valid(files) else OK
+	if preservation != OK:
+		_background_save_error = preservation
+		return preservation
+	var fallback := CityFileFlow.application_recovery_fallback_path()
+	var owns_fallback := is_instance_valid(files) and files.holds_recovery_copy(sim.city, fallback)
 	if cloud_saves != null and cloud_saves.prepare_application_recovery(path) != OK:
 		# If optional identity metadata cannot be invalidated, retain the old
 		# authenticated copy and put latest playable progress in a bounded file.
-		path = CityFileFlow.application_recovery_fallback_path()
-		if is_instance_valid(files): files.preserve_unclaimed_recovery(path)
+		path = fallback
+		preservation = files.preserve_unclaimed_recovery(path) if is_instance_valid(files) else OK
+		if preservation != OK:
+			_background_save_error = preservation
+			return preservation
 	_background_save_error = SaveFormat.save(path, sim.city, {}, SaveFormat.STAGE_EDITING, session.save_generator(), explore_progress_snapshot()) if stage == Stage.EDITING else SaveFormat.save(path, sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, explore_progress_snapshot())
 	if _background_save_error == OK and is_instance_valid(files) and CityFileFlow.is_application_recovery_path(path):
 		files.note_recovery_copy(sim.city, path)
 	var cloud_error: Error = cloud_saves.capture_background(path if _background_save_error == OK else "") if cloud_saves != null else OK
 	if _background_save_error == OK and cloud_error == OK and is_instance_valid(files) and CityFileFlow.is_tracked_application_recovery_path(path):
-		files.retire_fallback_recovery()
+		if owns_fallback or files.preserve_unclaimed_recovery(fallback) == OK:
+			files.retire_fallback_recovery()
 	return _background_save_error
 
 

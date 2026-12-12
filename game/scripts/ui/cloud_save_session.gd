@@ -58,22 +58,22 @@ func _init(host: GameHost, service: CloudSaveCoordinator, library: CloudSaveStor
 func begin_session(source_path: String = "", requested_slot: String = "", replaced_existing: bool = true) -> void:
 	if end_session() != OK: return
 	if not _host.in_game or _host.sim.city == null: return
-	var local_destination := ""
-	if CityFileFlow.is_tracked_application_recovery_path(source_path):
-		local_destination = CityFileFlow.recovery_destination(source_path)
+	var local_revision := CityFileFlow.recovery_manual_revision(source_path) if CityFileFlow.is_tracked_application_recovery_path(source_path) else {}
+	var local_destination := String(local_revision.get("manual", ""))
 	if not _cloud_active():
-		# Ordinary local behavior; a recovery keeps its named destination from
-		# its note (written while sync was off) or, read-only, from the receipt
-		# recorded while sync was on. Nothing is copied, decoded or journaled.
 		if local_destination.is_empty() and CityFileFlow.is_tracked_application_recovery_path(source_path):
-			var receipt: String = store.application_recovery_source(source_path).get("entry", {}).get("manual_path", "")
-			if CityFileFlow.valid_recovery_destination(receipt): local_destination = receipt
+			var receipt: Dictionary = store.application_recovery_source(source_path).get("entry", {})
+			var path := String(receipt.get("manual_path", ""))
+			var digest := String(receipt.get("manual_sha256", ""))
+			if CityFileFlow.valid_recovery_destination(path) and CityFileFlow.manual_revision_matches(path, digest):
+				local_destination = path
+				local_revision = {"sha256": digest}
 		var deferred := source_path
 		if CityFileFlow.is_application_recovery_path(source_path):
 			# A tracked recovery rejoins through its own receipt when sync starts.
 			if not CityFileFlow.is_tracked_application_recovery_path(source_path): deferred = ""
 			if not local_destination.is_empty():
-				_host.save_path = local_destination
+				_host.files.bind_manual_revision(local_destination, local_revision.sha256)
 				_host.files.forget_saved()
 		_deferred_city = weakref(_host.sim.city)
 		_deferred_source = deferred
@@ -133,7 +133,12 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 			# Even an absent future file needs a durable, exclusive reservation.
 			if error != OK or library.bind_manual_path(slot_id, _manual_path) != OK:
 				_manual_path = ""
-		_host.save_path = _manual_path
+		if not recovery.is_empty():
+			var digest: String = entry.get("manual_sha256", "")
+			var safe_path := _manual_path if CityFileFlow.manual_revision_matches(_manual_path, digest) else ""
+			_host.files.bind_manual_revision(safe_path, digest)
+		else:
+			_host.save_path = _manual_path
 		if entry.manual.is_empty(): _host.files.forget_saved()
 		elif entry.manual_sha256 != entry.continuation_sha256:
 			_host.files.set_saved_content(_loaded_content(entry.manual.path))
@@ -145,7 +150,7 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 		# A recovery written while sync was off retains its named destination;
 		# a later Save there associates the file through the ordinary flow.
 		_manual_path = local_destination
-		_host.save_path = local_destination
+		_host.files.bind_manual_revision(local_destination, local_revision.sha256)
 		_host.files.forget_saved()
 	elif not source_path.is_empty():
 		# Reserve cloud identity independently of the existing document flow:
@@ -283,7 +288,7 @@ func capture_background(recovery_path: String = "") -> Error:
 		# Sync is off: keep only the recovery's named destination, so a reopened
 		# recovery still saves to the player's file. No library work.
 		if CityFileFlow.is_tracked_application_recovery_path(recovery_path) and _host.in_game:
-			CityFileFlow.write_recovery_destination(recovery_path, _host.save_path)
+			CityFileFlow.write_recovery_destination(recovery_path, _host.save_path, _host.files.manual_revision_for(_host.save_path))
 		return OK
 	_activate()
 	var error: Error
@@ -325,7 +330,9 @@ func _capture(_reason: StringName, force: bool) -> Error:
 	# One owned temporary file; store.stage validates and publishes immutable bytes.
 	var path := library._root.path_join(CAPTURE_PREFIX + CloudSaveTypes.uuid() + ".sc2d")
 	var editing := _host.stage == GameHost.Stage.EDITING
-	var error := SaveFormat.save(path, _host.sim.city, {} if editing else _host.sim.snapshot(), SaveFormat.STAGE_EDITING if editing else SaveFormat.STAGE_PLAY, _host.session.save_generator(), _host.explore_progress_snapshot())
+	var error := SaveFormat.save(path, _host.sim.city, {} if editing else _host.sim.snapshot(),
+		SaveFormat.STAGE_EDITING if editing else SaveFormat.STAGE_PLAY,
+		content.generator, content.explore_mods, content.city)
 	if error == OK and library.stage(slot_id, path).is_empty(): error = ERR_CANT_CREATE
 	if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 	if error == OK:
@@ -651,7 +658,9 @@ func _resume_recovery() -> Error:
 	if entry.is_empty(): return ERR_CANT_CREATE
 	slot_id = entry.slot_id
 	_manual_path = entry.manual_path
-	_host.save_path = _manual_path
+	var digest: String = entry.get("manual_sha256", "")
+	var safe_path := _manual_path if CityFileFlow.manual_revision_matches(_manual_path, digest) else ""
+	_host.files.bind_manual_revision(safe_path, digest)
 	_pending_recovery = {}
 	_revoked = false
 	return OK

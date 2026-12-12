@@ -19,3 +19,18 @@ func test_fresh_phone_title_keeps_credits_and_new_city_inside_safe_bounds() -> v
 		check(title.privacy_button.size.y >= 44,"Privacy preserves its touch target")
 		check(title.developer_credit.get_line_count()<=4,"credit text wraps as words")
 		title.free()
+
+
+func test_short_landscape_keeps_primary_actions_in_scroll_view() -> void:
+	for bounds: Rect2 in [Rect2(0,0,568,320), Rect2(32,0,603,354), Rect2(44,0,756,369)]:
+		root.size = Vector2i(bounds.end)
+		var title := TitleScreen.new()
+		root.add_child(title)
+		title.apply_layout(bounds)
+		title.set_continue("Valle del Mar")
+		title.open()
+		for frame in 8: await process_frame
+		var clip := title._actions_scroll.get_global_rect().grow(.5)
+		for button in [title.continue_button, title.new_button, title.load_button]:
+			check(clip.encloses(button.get_global_rect()), "%s in %s" % [button.text, bounds])
+		title.free()

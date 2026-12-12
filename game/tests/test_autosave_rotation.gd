@@ -446,3 +446,85 @@ func test_title_with_continue_fits_desktop_tablet_and_phone_screens() -> void:
 			check(button.size.x >= 44 and button.size.y >= 44, "%s: %s keeps its touch target" % [bounds, button.text.left(12)])
 		check(title.continue_button.size.x <= title._actions_scroll.size.x + .5, "%s: a long city name does not widen the column" % bounds)
 	title.free()
+
+
+func test_saving_older_copy_preserves_newer_sibling() -> void:
+	for group in ["new-d1510200", "city-Rotation Wells"]:
+		var city := flat_city(10000)
+		city.name = NAME
+		var older := AUTOSAVES.path_join(group + ".1.sc2d")
+		var newer := AUTOSAVES.path_join(group + ".2.sc2d")
+		check_eq(SaveFormat.save(older, city), OK)
+		city.funds = 50000
+		check_eq(SaveFormat.save(newer, city), OK)
+		_stamp(newer, 20)
+		var newer_bytes := FileAccess.get_file_as_bytes(newer)
+		check(await host.files.load_autosave(older))
+		var saved := host.files.save_city_as(OTHER)
+		check_eq(_funds_in(saved), 10000)
+		check_eq(FileAccess.get_file_as_bytes(newer), newer_bytes, "saving the older branch keeps the newer copy")
+		DirAccess.remove_absolute(newer)
+
+
+func test_failed_continue_offers_an_older_copy_and_retries_changed_bytes() -> void:
+	var city := flat_city(10000)
+	city.name = NAME
+	var good := AUTOSAVES.path_join("new-d1510201.1.sc2d")
+	var latest := AUTOSAVES.path_join("new-d1510201.2.sc2d")
+	check_eq(SaveFormat.save(good, city), OK)
+	var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(good))
+	doc.header.saved_at += 300
+	var contents: Dictionary = doc.city
+	doc.erase("city")
+	check_eq(SaveFormat._write_replacement(latest, JSON.stringify(doc).to_utf8_buffer()), OK)
+	check_eq(String(host.files.continue_offer().get("path", "")), latest)
+	await host.files.continue_city()
+	check(not host.in_game)
+	check_eq(String(host.files.continue_offer().get("path", "")), good)
+	doc.city = contents
+	check_eq(SaveFormat._write_replacement(latest, JSON.stringify(doc).to_utf8_buffer()), OK)
+	check_eq(String(host.files.continue_offer().get("path", "")), latest)
+
+
+func test_suspension_archives_unrelated_fallback() -> void:
+	var city := flat_city(19000)
+	city.name = NAME
+	var fallback := CityFileFlow.application_recovery_fallback_path()
+	check_eq(SaveFormat.save(fallback, city), OK)
+	var original := FileAccess.get_file_as_bytes(fallback)
+	_open_city(OTHER, false)
+	check_eq(host.suspend_for_background(), OK)
+	check(not FileAccess.file_exists(fallback))
+	var preserved := false
+	for path in _autosave_files():
+		if FileAccess.get_file_as_bytes(path) == original: preserved = true
+	check(preserved, "retiring the fallback preserves unrelated bytes")
+	host.resume_from_background()
+
+
+func test_failed_recovery_archive_leaves_original_bytes_in_place() -> void:
+	var old := flat_city(19000)
+	old.name = NAME
+	var recovery := CityFileFlow.application_recovery_path()
+	check_eq(SaveFormat.save(recovery, old), OK)
+	var original := FileAccess.get_file_as_bytes(recovery)
+	_open_city(OTHER, false)
+	var backup := "user://autosaves-rotation-test-backup"
+	DirAccess.make_dir_recursive_absolute(AUTOSAVES)
+	var move := DirAccess.rename_absolute(AUTOSAVES, backup)
+	check_eq(move, OK)
+	if move != OK: return
+	var blocked := FileAccess.open(AUTOSAVES, FileAccess.WRITE)
+	check(blocked != null)
+	if blocked != null:
+		blocked.store_string("blocks archive creation")
+		blocked.close()
+	var error := host.suspend_for_background()
+	var retained := FileAccess.get_file_as_bytes(recovery)
+	DirAccess.remove_absolute(AUTOSAVES)
+	check_eq(DirAccess.rename_absolute(backup, AUTOSAVES), OK)
+	check_ne(error, OK)
+	check_eq(retained, original)
+	check_eq(host.suspend_for_background(), OK, "suspension can retry after archive storage becomes writable")
+	check_eq(SaveFormat.read_header(recovery).get("name"), OTHER)
+	host.resume_from_background()

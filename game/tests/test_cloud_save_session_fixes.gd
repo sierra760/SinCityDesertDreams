@@ -639,3 +639,25 @@ func test_save_after_inert_dont_save_cancels_the_discard() -> void:
 	cloud.end_session()
 	check_eq(_any_row(id).continuation.get("sha256", ""), before, "quitting after the save stages no discard")
 	check(not bool(_any_row(id).get("tombstone", false)))
+
+
+func test_recovery_checks_manual_revision_at_open_and_save() -> void:
+	coordinator.set_enabled(false)
+	var manual := _saved("changed-recovery-destination")
+	var original := FileAccess.get_file_as_bytes(manual)
+	host.sim.city.funds -= 17
+	check_eq(host.suspend_for_background(), OK)
+	var recovery := CityFileFlow.application_recovery_path()
+	var replacement := flat_city()
+	replacement.name = "Another city"
+	check_eq(SaveFormat.save(manual, replacement), OK)
+	var changed := FileAccess.get_file_as_bytes(manual)
+	check(host.load_city(recovery))
+	check_eq(host.save_path, "", "a changed manual file needs Save As")
+	check_eq(FileAccess.get_file_as_bytes(manual), changed)
+	check_eq(SaveFormat._write_replacement(manual, original), OK)
+	check(host.load_city(recovery))
+	check_eq(host.save_path, manual, "an unchanged destination is usable")
+	check_eq(SaveFormat._write_replacement(manual, changed), OK)
+	check_eq(host.files.save_city(), ERR_ALREADY_EXISTS, "the write rechecks the verified manual revision")
+	check_eq(FileAccess.get_file_as_bytes(manual), changed)

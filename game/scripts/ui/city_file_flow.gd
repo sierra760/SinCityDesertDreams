@@ -44,6 +44,12 @@ var _failed_save_name := ""
 ## (possibly newer) copy of a city with the same name is never deleted.
 var _recovery_city: WeakRef = null
 var _recovery_path := ""
+var _recovery_revision := ""
+var _manual_city: WeakRef
+var _manual_revision_path := ""
+var _manual_revision := ""
+var _failed_continue: Dictionary = {}
+var _received_only := false
 ## A recovered city that has never been saved under a name: its recovery copy
 ## is the only one on disk and is kept until the city is saved.
 var _unsaved_recovery_city: WeakRef = null
@@ -62,7 +68,7 @@ var _autosave_token := ""
 ## save: path -> write order. These are what Don't Save declines.
 var _autosave_written: Dictionary = {}
 var _autosave_order := 0
-## The autosave the open city was loaded from, with the older copies beside it.
+## The autosave the open city was loaded from.
 var _autosave_lineage := PackedStringArray()
 ## Copies this session neither writes over nor removes: the one the city was
 ## opened from and the newest one an earlier session left. Worked out when
@@ -102,33 +108,50 @@ func open_new_city_dialog() -> void:
 	dialog.open()
 
 
-func open_load_dialog() -> void:
+func open_load_dialog(received_only: bool = false) -> void:
 	var dialog := _host.load_dialog
 	if dialog.is_open(): return
 	if _host.title_screen.visible: _host.window_manager.close_all()
 	_host.modal_layer.move_child(dialog, _host.modal_layer.get_child_count() - 1)
 	_host.push_modal()
 	dialog.set_sync_status(_host.cloud_saves.coordinator.status())
-	dialog.open(_load_entries(), BundledCities.entries())
-	_host.cloud_saves.coordinator.refresh(&"visible")
+	_received_only = received_only
+	if received_only:
+		dialog.open(_received_entries(), [], true)
+	else:
+		dialog.open(_load_entries(), BundledCities.entries())
+		_host.cloud_saves.coordinator.refresh(&"visible")
 
 
 func _load_entries() -> Array[Dictionary]:
-	var saves := SaveFormat.list_saves()
-	saves.append_array(_unreadable_entries())
+	var saves := SaveFormat.list_library()
+	saves.append_array(_received_entries())
+	var manual_headers: Dictionary = {}
+	for row in saves:
+		if row.get("damaged", false):
+			row["autosave_hint"] = not autosave_files("city-" + String(row["path"]).get_file().get_basename()).is_empty()
+		manual_headers[CloudSaveStore.path_key(row.path)] = row
 	SaveFormat.recover_interrupted_saves(autosave_path().get_base_dir())
-	var backup := SaveFormat.read_header(autosave_path())
+	var backup := SaveFormat.read_library_row(autosave_path()) if FileAccess.file_exists(autosave_path()) else {}
 	if not backup.is_empty():
 		backup["automatic_backup"] = true
 		saves.append(backup)
-	saves.append_array(autosave_entries())
+	saves.append_array(autosave_entries(manual_headers))
 	for path in [application_recovery_path(), application_recovery_fallback_path()]:
-		var recovery := SaveFormat.read_header(path)
+		var recovery := SaveFormat.read_library_row(path) if FileAccess.file_exists(path) else {}
 		if not recovery.is_empty():
 			recovery["suspended_recovery"] = true
 			saves.append(recovery)
 	saves.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["saved_at"]) > int(b["saved_at"]))
 	return _host.cloud_saves.coordinator.library_entries(saves)
+
+
+func _received_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for path in MobilePlatform.received_classic_cities(_host.incoming_environment):
+		entries.append({"path": path, "name": path.get_file().get_basename(),
+			"received_classic": true, "saved_at": FileAccess.get_modified_time(path)})
+	return entries
 
 
 func connect_cloud_library() -> void:
@@ -163,7 +186,7 @@ func _queue_cloud_refresh() -> void:
 
 func _refresh_cloud_library() -> void:
 	_cloud_refresh_queued = false
-	if not _host.load_dialog.is_open(): return
+	if not _host.load_dialog.is_open() or _received_only: return
 	var status := _host.cloud_saves.coordinator.status()
 	if not _cloud_load_intent.is_empty() and not _valid_cloud_intent(_cloud_load_intent): _cancel_cloud_load()
 	_host.load_dialog.set_sync_status(status)
@@ -260,6 +283,7 @@ func _delete_save(path: String, digest: String) -> void:
 		if _last_autosave == path: _last_autosave = ""
 		if _recovery_path == path:
 			_recovery_path = ""
+			_recovery_revision = ""
 			_recovery_city = null
 			_unsaved_recovery_city = null
 		if is_tracked_application_recovery_path(path):
@@ -283,7 +307,9 @@ func _refresh_after_save_deletion() -> void:
 
 ## Open one Load City row, or the copy the title offers to continue.
 func _load_entry(entry: Dictionary, path: String) -> void:
-	if entry.get("cloud_owned", false):
+	if entry.get("received_classic", false):
+		_host.run_loading("Importing classic city…", path.get_file(), _import_external_classic.bind(path))
+	elif entry.get("cloud_owned", false):
 		var status := _host.cloud_saves.coordinator.status()
 		var intent := {"slot_id": entry.slot_id, "owner": status.owner, "epoch": status.epoch}
 		_host.run_loading("Loading city…", String(entry.get("name", "City")), _load_cloud_intent.bind(intent))
@@ -361,7 +387,15 @@ func open_save_dialog() -> void:
 
 
 func open_import_dialog() -> void:
-	_open_file_picker(SystemFilePicker.Kind.CLASSIC_CITY)
+	var count := MobilePlatform.received_classic_cities(_host.incoming_environment).size()
+	if count == 0:
+		_open_file_picker(SystemFilePicker.Kind.CLASSIC_CITY)
+		return
+	_host.notices.queue("Import Classic City", "%d received %s ready to import." % [count, "city is" if count == 1 else "cities are"],
+		[["Cancel", &"cancel"], ["Browse Files", &"browse"], ["Import Received", &"received"]],
+		func(choice: StringName) -> void:
+			if choice == &"received": open_load_dialog(true)
+			elif choice == &"browse": _open_file_picker(SystemFilePicker.Kind.CLASSIC_CITY))
 
 
 func open_native_load_dialog() -> void:
@@ -654,27 +688,38 @@ func request_save_as(save_name: String, show_loading: bool = false) -> void:
 		return
 	# Saving over the file that is already open is an ordinary save.
 	var same_file := not _host.save_path.is_empty() and ProjectSettings.globalize_path(save_path_for(clean)).simplify_path() == ProjectSettings.globalize_path(_host.save_path).simplify_path()
-	if FileAccess.file_exists(save_path_for(clean)) and not same_file:
+	var path := save_path_for(clean)
+	if FileAccess.file_exists(path) and (not same_file or _save_destination_changed(path)):
+		var confirmed_revision := FileAccess.get_sha256(path)
 		_host.notices.queue("Replace Saved City?", "A save named %s.sc2d already exists. Replace it with this city?" % clean,
 			[["Cancel", &"cancel"], ["Replace", &"replace"]], func(choice: StringName) -> void:
-				if choice == &"replace": _save_requested_name(clean,show_loading)
+				if choice == &"replace": _save_requested_name(clean,show_loading,confirmed_revision)
 				else: _after_save_action = &"")
 	else:
 		_save_requested_name(clean,show_loading)
 
 
-func _save_requested_name(save_name: String, show_loading: bool = false) -> void:
+func _save_requested_name(save_name: String, show_loading: bool = false, confirmed_revision: String = "") -> void:
 	var path: String
 	if show_loading:
-		path = String(await _host.run_loading("Saving city…",save_name+"."+SaveFormat.EXTENSION,save_city_as.bind(save_name)))
+		path = String(await _host.run_loading("Saving city…",save_name+"."+SaveFormat.EXTENSION,_save_requested_path.bind(save_name, confirmed_revision)))
 	else:
-		path = save_city_as(save_name)
+		path = _save_requested_path(save_name, confirmed_revision)
 	if path.is_empty():
 		_failed_save_name = save_name
 		_after_save_action = &""
 		return
 	_failed_save_name = ""
 	_finish_saved_action()
+
+
+func _save_requested_path(save_name: String, confirmed_revision: String) -> String:
+	var path := save_path_for(save_name)
+	if FileAccess.file_exists(path) and (not _is_open_save(path) or _save_destination_changed(path)) \
+			and not manual_revision_matches(path, confirmed_revision):
+		_host.notices.show("Save Changed", "This file changed before it could be saved. Choose Save As to review the replacement.")
+		return ""
+	return save_city_as(save_name)
 
 
 ## City → Save: write the current file, or ask for a name the first time.
@@ -686,7 +731,17 @@ func save_from_menu() -> void:
 
 
 func _save_current_with_loading(continue_action: bool = false) -> void:
+	if _save_destination_changed(_host.save_path):
+		_host.save_path = ""
+		_host.show_message("The original save changed. Choose a name for this copy.")
+		open_save_dialog()
+		return
 	var error: Variant = await _host.run_loading("Saving city…",_host.save_path.get_file(),save_city)
+	if error == ERR_ALREADY_EXISTS:
+		_host.save_path = ""
+		_host.show_message("The original save changed. Choose a name for this copy.")
+		open_save_dialog()
+		return
 	if error == OK:
 		if continue_action: _finish_saved_action()
 	else:
@@ -710,9 +765,11 @@ func save_city() -> Error:
 		return ERR_UNAVAILABLE
 	var path := _host.save_path if not _host.save_path.is_empty() else save_path_for(_host.sim.city.name)
 	var existed := FileAccess.file_exists(path)
+	if _save_destination_changed(path) or (_host.save_path.is_empty() and existed):
+		return ERR_ALREADY_EXISTS
 	var error := write_save(path)
 	if error == OK:
-		_host.save_path = path
+		bind_manual_revision(path, FileAccess.get_sha256(path))
 		if _host.cloud_saves != null: _host.cloud_saves.manual_saved(path, false, existed)
 	return error
 
@@ -723,9 +780,11 @@ func save_city_as(save_name: String) -> String:
 		return ""
 	var path := save_path_for(save_name)
 	var existed := FileAccess.file_exists(path)
-	if write_save(path) != OK:
-		return ""
-	_host.save_path = path
+	var error := write_save(path)
+	if error == ERR_ALREADY_EXISTS:
+		_host.notices.show("Save Changed", "This file changed before it could be saved. Choose Save As to review the replacement.")
+	if error != OK: return ""
+	bind_manual_revision(path, FileAccess.get_sha256(path))
 	if _host.cloud_saves != null: _host.cloud_saves.manual_saved(path, true, existed)
 	return path
 
@@ -735,14 +794,15 @@ func save_city_as(save_name: String) -> String:
 ## settings.
 func write_save(path: String) -> Error:
 	if _host.is_companion_session() or _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
+	var revision := FileAccess.get_sha256(path)
 	_host.sim.finish_pending_day()
 	_host.city_view_3d.finish_live_refresh()
 	var sim := _host.sim
 	var err: Error
 	if _host.stage == GameHost.Stage.EDITING:
-		err = SaveFormat.save(path, sim.city, {}, SaveFormat.STAGE_EDITING, _host.session.save_generator(), _host.explore_progress_snapshot())
+		err = SaveFormat.save(path, sim.city, {}, SaveFormat.STAGE_EDITING, _host.session.save_generator(), _host.explore_progress_snapshot(), {}, revision)
 	else:
-		err = SaveFormat.save(path, sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, _host.explore_progress_snapshot())
+		err = SaveFormat.save(path, sim.city, sim.snapshot(), SaveFormat.STAGE_PLAY, {}, _host.explore_progress_snapshot(), {}, revision)
 	if err == OK:
 		mark_saved()
 		# A named save supersedes the background recovery copy this session
@@ -752,9 +812,34 @@ func write_save(path: String) -> Error:
 		_settle_declined_autosaves(true)
 		if CloudSaveStore.personal_path(path): _retire_autosaves_for(path)
 		_host.show_message("Saved %s." % path.get_file())
-	else:
+	elif err != ERR_ALREADY_EXISTS:
 		_host.notices.show("Cannot Save", "%s couldn't be saved. Check free space, or try Save As with another name." % sim.city.name)
 	return err
+
+
+## A destination reopened from recovery is usable only while its proved
+## manual revision is still there. The empty digest represents an absent file.
+func bind_manual_revision(path: String, digest: String) -> void:
+	_host.save_path = path
+	_manual_city = weakref(_host.sim.city)
+	_manual_revision_path = path
+	_manual_revision = digest
+
+
+func manual_revision_for(path: String) -> String:
+	if _manual_city != null and _manual_city.get_ref() == _host.sim.city and _same_recovery_path(_manual_revision_path, path):
+		return _manual_revision
+	return ""
+
+
+func _save_destination_changed(path: String) -> bool:
+	if path.is_empty() or not FileAccess.file_exists(path): return false
+	if _manual_city == null or _manual_city.get_ref() != _host.sim.city or not _same_recovery_path(_manual_revision_path, path): return false
+	return not manual_revision_matches(path, _manual_revision)
+
+
+static func manual_revision_matches(path: String, digest: String) -> bool:
+	return not path.is_empty() and (not FileAccess.file_exists(path) or (not digest.is_empty() and FileAccess.get_sha256(path) == digest))
 
 
 ## The single yearly backup that earlier versions wrote. It is still listed
@@ -775,28 +860,36 @@ static func recovery_destination_path() -> String:
 
 ## While cloud sync is off, the tracked recovery keeps its named destination
 ## in this small note, bound to the exact recovery bytes it describes.
-static func write_recovery_destination(recovery_path: String, manual_path: String) -> void:
+static func write_recovery_destination(recovery_path: String, manual_path: String, expected_revision: String = "-") -> void:
 	if not valid_recovery_destination(manual_path) or not FileAccess.file_exists(recovery_path):
 		clear_recovery_destination()
 		return
-	var note := {"version": 1, "recovery": ProjectSettings.globalize_path(recovery_path).simplify_path(),
-		"sha256": FileAccess.get_sha256(recovery_path), "manual": manual_path}
+	var digest := FileAccess.get_sha256(manual_path) if expected_revision == "-" else expected_revision
+	var note := {"version": 2, "recovery": ProjectSettings.globalize_path(recovery_path).simplify_path(),
+		"sha256": FileAccess.get_sha256(recovery_path), "manual": manual_path, "manual_sha256": digest}
 	if SaveFormat._write_replacement(recovery_destination_path(), JSON.stringify(note).to_utf8_buffer()) != OK:
 		clear_recovery_destination()
 
 ## The named destination for exactly these recovery bytes, or "".
 static func recovery_destination(recovery_path: String) -> String:
+	return String(recovery_manual_revision(recovery_path).get("manual", ""))
+
+
+static func recovery_manual_revision(recovery_path: String) -> Dictionary:
 	var file := FileAccess.open(recovery_destination_path(), FileAccess.READ)
-	if file == null or file.get_length() > 8192: return ""
+	if file == null or file.get_length() > 8192: return {}
 	var note: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	if not note is Dictionary or note.get("version") != 1.0 or not note.get("manual") is String or not note.get("sha256") is String: return ""
+	if not note is Dictionary or note.get("version") not in [1.0, 2.0] or not note.get("manual") is String or not note.get("sha256") is String: return {}
 	# The app's data folder can move (an iOS update or restore, a migrated
 	# home folder); the note still names the same recovery file by its tail.
-	if not note.get("recovery") is String or not CloudSaveStore._same_recovery_file(note.recovery, ProjectSettings.globalize_path(recovery_path).simplify_path()): return ""
+	if not note.get("recovery") is String or not CloudSaveStore._same_recovery_file(note.recovery, ProjectSettings.globalize_path(recovery_path).simplify_path()): return {}
 	var manual: String = note.manual
-	if not valid_recovery_destination(manual): return ""
-	return manual if FileAccess.get_sha256(recovery_path) == note.sha256 else ""
+	if not valid_recovery_destination(manual): return {}
+	var digest: Variant = note.get("manual_sha256", "") if note.version == 2.0 else ""
+	if not digest is String or not manual_revision_matches(manual, digest): return {}
+	if FileAccess.get_sha256(recovery_path) != note.sha256: return {}
+	return {"manual": manual, "sha256": digest}
 
 ## Only an ordinary personal save may be a recovery destination: never a cloud
 ## store payload, managed recovery/backup copy or other location.
@@ -819,11 +912,12 @@ func discard_recovery_copy() -> void:
 	_recovery_city = null
 	_unsaved_recovery_city = null
 	var path := _recovery_path
+	var revision := _recovery_revision
 	_recovery_path = ""
-	if path.is_empty(): return
+	_recovery_revision = ""
+	if path.is_empty() or revision.is_empty() or FileAccess.get_sha256(path) != revision: return
 	if is_tracked_application_recovery_path(path): clear_recovery_destination()
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 ## Remember that `city` is the one in the background recovery copy: this
@@ -831,6 +925,7 @@ func discard_recovery_copy() -> void:
 func note_recovery_copy(city: City, path: String = "") -> void:
 	_recovery_city = weakref(city) if city != null else null
 	_recovery_path = application_recovery_path() if path.is_empty() else path
+	_recovery_revision = FileAccess.get_sha256(_recovery_path)
 
 
 ## Keep the recovery copy `city` was loaded from until the city is saved
@@ -845,10 +940,11 @@ func keeps_recovery_until_saved(city: City) -> bool:
 
 
 ## True when the background recovery copy holds this session's `city`.
-func holds_recovery_copy(city: City) -> bool:
+func holds_recovery_copy(city: City, path: String = "") -> bool:
 	if city == null or _recovery_city == null or _recovery_city.get_ref() != city:
 		return false
-	return not _recovery_path.is_empty() and FileAccess.file_exists(_recovery_path)
+	return not _recovery_path.is_empty() and (path.is_empty() or _same_recovery_path(path, _recovery_path)) \
+		and not _recovery_revision.is_empty() and FileAccess.get_sha256(_recovery_path) == _recovery_revision
 
 
 static func is_application_recovery_path(path: String) -> bool:
@@ -1041,7 +1137,7 @@ func _autosave_spacing_msec() -> int:
 ## The copies of `group` this session leaves alone: the one the city was
 ## opened from and the newest readable one from before this session, so that
 ## however long the session runs, what was there to come back to still is.
-## Once the player saves, the named save holds more than either.
+## Saving releases the rotation slots for normal reuse.
 func _kept_autosaves(group: String) -> PackedStringArray:
 	if _autosave_saved_here: return PackedStringArray()
 	if _autosave_kept_group == group: return _autosave_kept
@@ -1161,16 +1257,14 @@ func _settle_declined_autosaves(stayed: bool = false, leaving: bool = false) -> 
 	if _autosave_city != null and _autosave_city.get_ref() == city: _autosaved_content = {}
 
 
-## A named save now holds the open city. Autosaves of the same save name stay
-## as its older copies; those kept under another name, or under no name, held
-## this city only until now and are removed.
+## Retire the selected copy and this session’s writes when they have a
+## different name. Sibling slots can hold a separate branch of progress.
 func _retire_autosaves_for(saved_path: String) -> void:
 	_follow_autosave_city()
 	var group := "city-" + saved_path.get_file().get_basename()
 	var stale: Array[String] = []
 	for path: String in _autosave_written.keys(): stale.append(path)
 	for path in _autosave_lineage: stale.append(path)
-	if not _autosave_token.is_empty(): stale.append_array(Array(autosave_files("new-" + _autosave_token)))
 	for path in stale:
 		if autosave_group(path) != group: _remove_autosave(path)
 	_autosave_token = ""
@@ -1187,38 +1281,29 @@ func _retire_autosaves_for(saved_path: String) -> void:
 ## Rotating autosaves as Load City rows: {…header, autosave, autosave_manual,
 ## autosave_unsaved}. `autosave_unsaved` marks progress the city's named save
 ## does not hold (or a city with no named save).
-func autosave_entries() -> Array[Dictionary]:
+func autosave_entries(manual_headers: Dictionary = {}) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for path in autosave_files():
-		var row := SaveFormat.read_header(path)
-		if row.is_empty(): continue
-		_describe_autosave(row)
+		var row := SaveFormat.read_library_row(path)
+		_describe_autosave(row, manual_headers)
 		rows.append(row)
 	return rows
 
 
-func _describe_autosave(row: Dictionary) -> void:
+func _describe_autosave(row: Dictionary, manual_headers: Dictionary = {}) -> void:
 	var manual := autosave_manual_path(autosave_group(String(row["path"])))
 	row["autosave"] = true
 	row["autosave_manual"] = manual if not manual.is_empty() and FileAccess.file_exists(manual) else ""
-	row["autosave_unsaved"] = _newer_than_save(row, manual)
+	row["autosave_unsaved"] = _newer_than_save(row, manual, manual_headers)
 
 
 ## True when the copy in `row` was written after the named save at `manual`,
 ## or no readable save is there.
-static func _newer_than_save(row: Dictionary, manual: String) -> bool:
+static func _newer_than_save(row: Dictionary, manual: String, manual_headers: Dictionary = {}) -> bool:
 	if manual.is_empty() or not FileAccess.file_exists(manual): return true
-	var saved := SaveFormat.read_header(manual)
-	return saved.is_empty() or int(row.get("saved_at", 0)) > int(saved.get("saved_at", 0))
-
-
-## Saved cities that cannot be read stay listed, each with whether that
-## city's autosaves exist to fall back on.
-func _unreadable_entries() -> Array[Dictionary]:
-	var rows := SaveFormat.list_unreadable()
-	for row in rows:
-		row["autosave_hint"] = not autosave_files("city-" + String(row["path"]).get_file().get_basename()).is_empty()
-	return rows
+	var key := CloudSaveStore.path_key(manual)
+	var saved: Dictionary = manual_headers[key] if manual_headers.has(key) else SaveFormat.read_header(manual)
+	return saved.is_empty() or saved.get("damaged", false) or int(row.get("saved_at", 0)) > int(saved.get("saved_at", 0))
 
 
 ## Open a rotating autosave. Like a background recovery copy it opens marked
@@ -1243,10 +1328,8 @@ func adopt_autosave(path: String) -> void:
 	var header := SaveFormat.read_header(path)
 	var manual := autosave_manual_path(group)
 	if group.begins_with("new-"): _autosave_token = group.trim_prefix("new-")
-	elif _newer_than_save(header, manual): _host.save_path = manual
+	elif _newer_than_save(header, manual): bind_manual_revision(manual, FileAccess.get_sha256(manual) if FileAccess.file_exists(manual) else "")
 	_autosave_lineage = PackedStringArray([path])
-	for other in autosave_files(group):
-		if other != path and FileAccess.get_modified_time(other) <= FileAccess.get_modified_time(path): _autosave_lineage.append(other)
 	forget_saved()
 	# The open city is this autosave until something changes.
 	_autosaved_content = save_content()
@@ -1262,7 +1345,7 @@ func continue_offer() -> Dictionary:
 	_settle_declined_autosaves()
 	var best: Dictionary = {}
 	for path: String in [application_recovery_path(), application_recovery_fallback_path()]:
-		var row := SaveFormat.read_header(path)
+		var row := _continue_header(path)
 		if row.is_empty(): continue
 		var destination := recovery_destination(path) if is_tracked_application_recovery_path(path) else ""
 		if not destination.is_empty() and not _newer_than_save(row, destination): continue
@@ -1282,7 +1365,7 @@ func continue_offer() -> Dictionary:
 		if seen.has(group): continue
 		if read >= CONTINUE_SCAN: break
 		read += 1
-		var row := SaveFormat.read_header(path)
+		var row := _continue_header(path)
 		# A copy cut short by a crash is passed over for the one before it.
 		if row.is_empty(): continue
 		seen[group] = true
@@ -1305,42 +1388,43 @@ func continue_city() -> void:
 		refresh_continue_offer()
 		return
 	if _host.title_screen.visible: _host.window_manager.close_all()
+	var path: String = offer["path"]
+	var digest := FileAccess.get_sha256(path)
 	await _host.run_loading("Loading city…", String(offer.get("name", "City")),
-		load_autosave.bind(String(offer["path"])) if offer.get("autosave", false) else _host.session.load_during_loading.bind(String(offer["path"])))
-	# A copy that would not open is no longer offered as if it would.
-	if not _host.in_game: refresh_continue_offer()
+		load_autosave.bind(path) if offer.get("autosave", false) else _host.session.load_during_loading.bind(path))
+	if not _host.in_game:
+		if not digest.is_empty():
+			_failed_continue[path] = digest
+			if _failed_continue.size() > AUTOSAVE_FILE_LIMIT + 2:
+				_failed_continue.erase(_failed_continue.keys()[0])
+		refresh_continue_offer()
+
+
+func _continue_header(path: String) -> Dictionary:
+	if _failed_continue.has(path):
+		if FileAccess.get_sha256(path) == _failed_continue[path]: return {}
+		_failed_continue.erase(path)
+	return SaveFormat.read_header(path)
 
 
 ## Before the background recovery copy is written for the open city: a copy
 ## already there that belongs to another city, and was never opened again,
 ## moves into that city's autosaves instead of being overwritten.
-func preserve_unclaimed_recovery(path: String) -> void:
-	if not is_application_recovery_path(path) or not FileAccess.file_exists(path): return
-	if holds_recovery_copy(_host.sim.city) and _same_recovery_path(path, _recovery_path): return
-	if SaveFormat.read_header(path).is_empty(): return
-	var group := ""
-	if is_tracked_application_recovery_path(path):
-		# The copy's named save, from its note or the record kept while iCloud was on.
-		var destination := recovery_destination(path)
-		if destination.is_empty() and _host.cloud_saves != null:
-			var recorded: Variant = _host.cloud_saves.store.application_recovery_source(path).get("entry", {}).get("manual_path", "")
-			if recorded is String and valid_recovery_destination(recorded): destination = recorded
-		if not destination.is_empty(): group = "city-" + destination.get_file().get_basename()
-	if group.is_empty():
-		group = "new-%08x" % (randi() & 0xffffffff)
-		while not autosave_files(group).is_empty(): group = "new-%08x" % (randi() & 0xffffffff)
-	var target := ""
-	var target_time := 0
-	for slot in range(1, AUTOSAVE_COPIES + 1):
-		var candidate := AUTOSAVE_DIR.path_join("%s.%d.%s" % [group, slot, SaveFormat.EXTENSION])
-		var time := int(FileAccess.get_modified_time(candidate)) if FileAccess.file_exists(candidate) else -1
-		if target.is_empty() or time < target_time:
-			target = candidate
-			target_time = time
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(AUTOSAVE_DIR))
-	# A copy of the bytes, so the tracked file and its records stay as the
-	# recovery flow left them until the new copy replaces them.
-	if SaveFormat._write_replacement(target, FileAccess.get_file_as_bytes(path)) == OK: _trim_autosaves(group)
+func preserve_unclaimed_recovery(path: String) -> Error:
+	if not is_application_recovery_path(path) or not FileAccess.file_exists(path): return OK
+	if holds_recovery_copy(_host.sim.city, path): return OK
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty() and FileAccess.get_open_error() != OK: return ERR_FILE_CANT_READ
+	# A separate group cannot displace an existing autosave or inherit its
+	# manual destination from a filename shared by another revision.
+	var group := "new-%08x" % (randi() & 0xffffffff)
+	while not autosave_files(group).is_empty(): group = "new-%08x" % (randi() & 0xffffffff)
+	var error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(AUTOSAVE_DIR))
+	if error != OK: return error
+	var target := AUTOSAVE_DIR.path_join(group + ".1." + SaveFormat.EXTENSION)
+	error = SaveFormat._write_replacement(target, bytes)
+	if error == OK: _trim_autosaves(group)
+	return error
 
 
 # ── A city file from outside the game ────────────────────────────────────
@@ -1374,11 +1458,26 @@ func _open_external_now() -> void:
 	if path.is_empty(): return
 	if _host.title_screen.visible: _host.window_manager.close_all()
 	if path.get_extension().to_lower() == "sc2":
-		_host.run_loading("Importing classic city…", path.get_file(), _host.session.import_city.bind(path))
+		_host.run_loading("Importing classic city…", path.get_file(), _import_external_classic.bind(path))
 	elif not autosave_group(path).is_empty():
 		_host.run_loading("Loading city…", path.get_file(), load_autosave.bind(path))
 	else:
 		_host.run_loading("Loading city…", path.get_file(), _host.session.load_during_loading.bind(path, CitySession.LoadSource.BROWSED))
+
+
+## Keep the original in Files after a successful import, outside the pending
+## list. Cancelled or failed imports stay available for retry.
+func _import_external_classic(path: String) -> bool:
+	if not _host.session.import_city(path): return false
+	if path in MobilePlatform.received_classic_cities(_host.incoming_environment):
+		var archive := path.get_base_dir().path_join("Imported")
+		if DirAccess.make_dir_recursive_absolute(archive) == OK:
+			var target := archive.path_join(path.get_file())
+			if FileAccess.file_exists(target):
+				target = archive.path_join("%s-%s.sc2" % [path.get_file().get_basename(), CloudSaveTypes.uuid()])
+			DirAccess.rename_absolute(path, target)
+		_host.refresh_received_classic_count()
+	return true
 
 
 # ── The Autosave setting ─────────────────────────────────────────────────

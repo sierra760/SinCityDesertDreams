@@ -45,6 +45,9 @@ var panel: PanelContainer
 var paths: PackedStringArray = PackedStringArray()
 
 
+var _title_label: Label
+
+
 func _init() -> void:
 	name = "LoadDialog"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -59,6 +62,7 @@ func _build() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var chrome := UIFactory.make_window_chrome("Load City")
+	_title_label = chrome.title_label
 	panel = chrome["root"]
 	panel.name = "Panel"
 	panel.set_meta("preferred_size", Vector2(600, 460))
@@ -194,6 +198,10 @@ func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void
 			item_list.set_item_tooltip(item_list.item_count - 1, String(h.get("path", "")).get_file())
 			paths.append(String(h.get("path", "")))
 			continue
+		if h.get("received_classic", false):
+			item_list.add_item("%s · Received classic city" % String(h.get("name", "?")))
+			paths.append(String(h.get("path", "")))
+			continue
 		if bool(h.get("included_city", false)):
 			item_list.add_item("%s — Included city" % String(h.get("name", "?")))
 			item_list.set_item_tooltip(item_list.item_count - 1, "Start with an included city. Save a personal copy to keep your changes.")
@@ -241,12 +249,16 @@ func refresh(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void
 		item_list.get_v_scroll_bar().value = scroll
 
 
-func open(saves: Array[Dictionary], included: Array[Dictionary] = []) -> void:
+func open(saves: Array[Dictionary], included: Array[Dictionary] = [], received_only: bool = false) -> void:
+	_title_label.text = "Import Received" if received_only else "Load City"
+	browse_button.visible = not received_only
+	empty_label.text = "No received classic cities are waiting to import." if received_only else "No saved cities yet. Start a New City, or Browse for a .sc2d file."
 	_details_open = false
 	set_waiting(false)
 	refresh(saves, included)
 	visible = true
-	UIFactory.contain_modal_focus(self, browse_button if _saves.is_empty() else item_list)
+	var empty_focus := browse_button if browse_button.visible else cancel_button
+	UIFactory.contain_modal_focus(self, empty_focus if _saves.is_empty() else item_list)
 
 
 func close() -> void:
@@ -315,6 +327,17 @@ func _show_details(index: int) -> void:
 	if index < 0 or index >= _saves.size(): return
 	var header := _saves[index]
 	_selected_name.text = String(header.get("name", "?"))
+	load_button.text = "Import" if header.get("received_classic", false) else "Load"
+	load_button.accessibility_name = load_button.text
+	if header.get("received_classic", false):
+		delete_button.disabled = true
+		share_button.disabled = true
+		manual_button.hide()
+		details_label.text = "Received classic city. Import it to start playing."
+		details_label.show()
+		load_button.disabled = _waiting
+		_update_detail_layout()
+		return
 	var included := bool(header.get("included_city", false))
 	var cloud := bool(header.get("cloud_owned", false))
 	delete_button.disabled = _waiting or included or cloud or String(header.get("path", "")).is_empty()

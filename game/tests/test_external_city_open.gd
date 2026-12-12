@@ -213,3 +213,38 @@ func test_city_sent_on_ios_opens_at_the_title_and_waits_while_a_city_is_open() -
 	check(not host.choice_dialog.visible and not host.notice_dialog.is_open(), "and nothing asks about it")
 	check(FileAccess.file_exists(String(folders.saves_dir).path_join("Later.sc2d")), "the later city waits under Load City")
 	_remove_tree(arrivals)
+
+
+func test_ios_classic_arrivals_are_visible_and_importable_during_play() -> void:
+	var inbox := FOLDER.path_join("Inbox")
+	var received := FOLDER.path_join("received")
+	var first := received.path_join("First.sc2")
+	var second := received.path_join("Second.sc2")
+	host.incoming_environment = {"os_name": "iOS", "inbox_dir": inbox, "received_dir": received}
+	DirAccess.make_dir_recursive_absolute(inbox)
+	DirAccess.make_dir_recursive_absolute(received)
+	check_eq(DirAccess.copy_absolute(CLASSIC, first), OK)
+	check_eq(DirAccess.copy_absolute(CLASSIC, inbox.path_join("Second.sc2")), OK)
+	var resident := _open_resident()
+	host._open_incoming_city()
+	check_eq(host.sim.city, resident)
+	check_eq(MobilePlatform.received_classic_cities(host.incoming_environment), PackedStringArray([first, second]))
+	host.files.open_import_dialog()
+	check(host.notice_dialog.is_open())
+	host.notice_dialog.dismiss(&"received")
+	await process_frame
+	check(host.load_dialog.is_open())
+	check_eq(host.load_dialog.paths, PackedStringArray([first, second]))
+	host.load_dialog.close()
+	check(FileAccess.file_exists(first) and FileAccess.file_exists(second), "cancel leaves both files")
+	host.files.open_load_dialog(true)
+	host.load_dialog.select(host.load_dialog.paths.find(second))
+	check_eq(host.load_dialog.load_button.text, "Import")
+	host.load_dialog.confirm()
+	await _settle()
+	check_ne(host.sim.city, resident)
+	check_eq(MobilePlatform.received_classic_cities(host.incoming_environment), PackedStringArray([first]))
+	var archived := received.path_join("Imported/Second.sc2")
+	check(FileAccess.file_exists(archived))
+	for path in [first, second, archived, archived.get_base_dir(), received, inbox]:
+		DirAccess.remove_absolute(path)

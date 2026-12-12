@@ -160,3 +160,17 @@ func test_version_numbers_compare_by_their_parts() -> void:
 	check_eq(SaveFormat.compare_versions("0.9.0", "1.0"), -1)
 	check_eq(SaveFormat.compare_versions("nightly", "0.9.0"), 0, "an unreadable version decides nothing")
 	check_eq(SaveFormat.compare_versions("", "0.9.0"), 0)
+
+
+func test_valid_header_with_unsupported_format_cannot_be_loaded() -> void:
+	var doc := _document(SAVED)
+	doc["version"] = SaveFormat.VERSION + 1
+	_store(LATER, JSON.stringify(doc))
+	host.files.open_load_dialog()
+	var index := _row(LATER)
+	check(index >= 0)
+	if index >= 0:
+		host.load_dialog.select(index)
+		check(host.load_dialog.load_button.disabled)
+		check(host.load_dialog.details_label.text.contains("Update the game"))
+	host.load_dialog.close()

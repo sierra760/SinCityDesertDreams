@@ -240,3 +240,16 @@ func test_restore_rename_failure_keeps_recovery_bytes() -> void:
 	check_ne(SaveFormat._restore_previous_save(staged, ProjectSettings.globalize_path(target)), OK)
 	check(FileAccess.get_file_as_bytes(staged.path_join("previous.sc2d")) == previous,
 		"OS rename failure preserves recovery bytes")
+
+
+func test_publish_refuses_a_changed_destination_revision() -> void:
+	var path := "user://save-revision-test.sc2d"
+	var old := "original bytes".to_utf8_buffer()
+	var updated := "new bytes".to_utf8_buffer()
+	check_eq(SaveFormat._write_replacement(path, old), OK)
+	check_eq(SaveFormat._write_replacement(path, updated, ""), ERR_ALREADY_EXISTS)
+	check_eq(SaveFormat._write_replacement(path, updated, "another revision".sha256_text()), ERR_ALREADY_EXISTS)
+	check_eq(FileAccess.get_file_as_bytes(path), old)
+	check_eq(SaveFormat._write_replacement(path, updated, FileAccess.get_sha256(path)), OK)
+	check_eq(FileAccess.get_file_as_bytes(path), updated)
+	DirAccess.remove_absolute(path)
