@@ -15,6 +15,13 @@ class Host extends Node:
 	var buildings := Node3D.new()
 	func exploration_camera() -> Camera3D: return null
 
+class YieldOnce extends "res://scripts/view/night_frame_budget.gd":
+	var yielded := false
+	func due() -> bool:
+		if yielded: return false
+		yielded = true
+		return true
+
 var _catalog: CityModelCatalog
 
 func _host() -> Host:
@@ -154,6 +161,54 @@ func test_unrelated_geometry_keeps_the_lights_and_real_changes_rebuild_them() ->
 	night.set_enabled(false,true)
 	check(casinos.lots.is_empty(),"day removes the lights")
 	check(not CityNightMode.materials_modified())
+	host.free()
+
+func test_reprojected_casino_reuses_lights_and_a_real_change_keeps_others_lit() -> void:
+	var host := _host()
+	var orbit_cell := Vector2i(30,30)
+	var orbit_position := Vector3(30,2.5,30)
+	var orbit := _lot(host,Buildings.ARCOLOGY_ORBIT,orbit_position,orbit_cell)
+	var second := _lot(host,251,Vector3(40,2.5,60),Vector2i(40,60))
+	var night := CityNightMode.new()
+	host.add_child(night)
+	night.bind(host)
+	night.set_enabled(true,true)
+	var casinos := night.casinos
+	var original := _ids(casinos)
+	var second_beam: Node3D = casinos._beams.back().pivot
+	check_eq(original.size(),4,"both casinos have windows and neon")
+
+	# Growth can reproject an arcology beside an edit without changing its appearance.
+	orbit.free()
+	orbit = _lot(host,Buildings.ARCOLOGY_ORBIT,orbit_position,orbit_cell)
+	host.geometry_rebuilt.emit(2)
+	await _frames()
+	check_eq(_ids(casinos),original,"reprojection preserves the effect nodes")
+	check_eq(casinos.lots[0].node,orbit,"the retained lights refer to the replacement model")
+
+	# A real change is prepared over multiple frames. The other casino keeps
+	# its windows, neon, searchlights and ground wash throughout the update.
+	var second_wash := casinos._image.get_pixel(40,60)
+	var budget := YieldOnce.new(self)
+	orbit.rotation.y = PI/2.0
+	casinos.refresh_during_dusk(budget)
+	check_eq(_ids(casinos),original,"the old lighting remains while its replacement is prepared")
+	await _frames()
+	check(budget.yielded,"the refresh crossed a frame boundary")
+	var final := _ids(casinos)
+	check_eq(final.size(),original.size())
+	check_ne(final.slice(0,2),original.slice(0,2),"the turned casino gets new geometry")
+	check_eq(final.slice(2),original.slice(2),"the other casino keeps its effect nodes")
+	check(is_instance_valid(second_beam),"the other searchlights keep sweeping")
+	check_eq(casinos._image.get_pixel(40,60),second_wash,"the other ground wash is unchanged")
+	var picture := _picture(casinos)
+	casinos.rebuild()
+	check(_picture(casinos) == picture,"the result matches a full rebuild")
+
+	second.free()
+	await casinos.refresh_during_dusk(YieldOnce.new(self))
+	check_eq(casinos.lots.size(),1,"removing a casino also removes its lights")
+	night.set_enabled(false,true)
 	host.free()
 
 func _glass_mesh(material: StandardMaterial3D) -> ArrayMesh:
