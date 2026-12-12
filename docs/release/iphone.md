@@ -47,7 +47,7 @@ The Build minimap is hidden on phone layouts. Returning to an iPad-sized
 layout restores its saved preference.
 Files, suspension recovery, construction gestures and hardware controls work as described in
 the [iOS touch and Files guide](ipad.md). In Files, use **On My iPhone →
-SC2D** to copy a city into its Documents folder before browsing.
+Sin City** to copy a city into its Documents folder before browsing.
 
 The iOS preset includes both the iPhone and iPad device families. Testing on a
 physical iPhone should cover real safe areas and keyboards, how the touch

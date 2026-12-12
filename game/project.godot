@@ -29,7 +29,7 @@ boot_splash/image="res://assets/ui/boot-splash.png"
 config/icon="res://assets/ui/app_icon.svg"
 config/macos_native_icon="res://assets/ui/app-icon/desktop/macos.icns"
 config/windows_native_icon="res://assets/ui/app-icon/desktop/windows.ico"
-config/name.ios="SC2D"
+config/name.ios="Sin City"
 config/name.macos="Sin City - Desert Dreams"
 
 [audio]

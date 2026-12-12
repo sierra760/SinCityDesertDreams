@@ -88,6 +88,7 @@ func test_minimum_systems_can_start_the_renderer() -> void:
 
 
 func test_platform_project_settings() -> void:
+	check_eq(ProjectSettings.get_setting("application/config/name.ios", ""), "Sin City", "iOS uses the short Home Screen name")
 	check_eq(ProjectSettings.get_setting("application/config/quit_on_go_back", true), false, "Android Back reaches the game")
 	check_eq(ProjectSettings.get_setting("display/window/energy_saving/keep_screen_on", true), false, "the game decides when to keep the display awake")
 	check_eq(ProjectSettings.get_setting("audio/general/ios/mix_with_others", false), true, "iOS mixes with the player's own audio")
