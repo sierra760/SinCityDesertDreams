@@ -145,16 +145,6 @@ func test_arrow_keys_are_explore_alternates_without_build_conflict() -> void:
 	check_eq(input.assign(&"move_forward",0,KEY_UP),"","an action's own alternate can move to its primary slot")
 	check_eq(input.values().move_forward,[KEY_UP])
 
-func test_platform_destination_header_and_change_hint() -> void:
-	var hud := _hud()
-	var status := {"station_id":0,"destinations":[{"id":2,"name":"West"},{"id":3,"name":"East"}],"selected_destination":3,"can_choose_destination":true}
-	hud.set_transit_status(status)
-	check(hud._destination_header.visible and hud._destination_header.text == "Destination")
-	check(hud._transit_label.text.contains("To: East — Esc to change"))
-	hud.set_transit_status({"passenger":true,"current_stop":"North","next_stop":"West","destination":"East","door_state":"closed"})
-	check(hud._transit_label.text.contains("To: East"),"riders see the final stop")
-	hud.free()
-
 func test_keyboard_hint_is_shown_once_while_paused() -> void:
 	var hud := _hud()
 	check(hud._hint_panel.visible,"fixture: the entry hint is showing")

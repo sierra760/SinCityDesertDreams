@@ -86,8 +86,10 @@ func _rename_and_check(prefix: String, automatic: Dictionary = {}) -> void:
 	check_eq(service.status().destination,expected[1])
 	check_eq(service.status().next_stop,expected[1])
 	check_eq(service.network.station_for_route(service.route_data,0).name,expected[0],"deep route cache refreshed")
-	hud.set_transit_status(service.status())
-	check_eq(hud._destination_picker.get_item_text(0),expected[1])
+	var status := service.status()
+	hud.set_transit_status(status)
+	if status.passenger:
+		check(hud._transit_label.text.contains("Next: "+expected[1]+"\n"),"ride status uses the renamed station")
 	for child: Node in service.world.get_children():
 		if child.has_meta("station_name_anchor"):
 			var anchor: Vector2i=child.get_meta("station_name_anchor")

@@ -54,7 +54,7 @@ keeps a coordinate name such as "Subway 110,3". Names update when a station
 is placed, when a city is opened and whenever a nearby street is named or
 renamed.
 Generated duplicates receive stable numeric suffixes shared by both station types.
-Inspect, entrances, platforms, destination pickers and transit messages use the same
+Inspect, entrances, platforms and transit messages use the same
 name. To customize a station, choose **Rename** in its inspector. A custom name
 takes precedence; clearing it returns to automatic naming. Whole-street renames
 update automatic names without moving a passenger or restarting a train or lift.

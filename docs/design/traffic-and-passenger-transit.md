@@ -48,14 +48,12 @@ you are walking to (within three tiles) keeps its doors open until you reach the
 platform, for up to 90 seconds, and the eight seconds start then. When the
 train is elsewhere the platform says so: where it is or where it has left for,
 and about how long until the next one is here; "Train approaching" appears only
-in its last 20 seconds. Connected branch destinations
-are selectable in the Explore menu. A station with unusable track/access
-reports why service is unavailable.
+in its last 20 seconds. A station with unusable track/access reports why
+service is unavailable.
 
-Passenger travel is local Explore presentation: one prepared service runs the
-selected connected route, reserves it against ambient trains, and reverses at
-its terminus. Its clock continues during exploration even when the city is
-paused, so pausing the economy does not strand a passenger. Explore suspension
+The local passenger service chooses a connected route automatically, reserves
+it against ambient trains, and reverses at its terminus. Its clock continues
+during exploration even when the city is paused. Explore suspension
 from menus, lost focus or its panel freezes the entire local journey. Geometry
 edits invalidate routes before further movement. Returning to Build, loading or
 leaving the city restores station/terrain presentation and destroys local actors.
@@ -183,11 +181,9 @@ Running track has procedural crushed stone and timber finishes, fastening plates
 and shaped rails, all sharing one material along the prepared route.
 
 Trains have windowed sliding doors. The rider's view turns with the cabin while
-still allowing mouse orbit. Passenger status shows the current and next stop, the
-door state and the departure countdown, and asks a passenger standing in the
-doorway to move. Destination changes take effect immediately while the Explore
-panel is open; an occupied train or elevator keeps its destination control
-disabled.
+still allowing mouse orbit. Passenger status shows the current stop, next stop,
+and terminus when it differs from the next stop. It also shows the door state
+and departure countdown and asks passengers to clear the doorway.
 
 ## Menus
 

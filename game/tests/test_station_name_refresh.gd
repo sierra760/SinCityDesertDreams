@@ -46,7 +46,7 @@ func test_every_station_surface_uses_one_resolver() -> void:
 			var info := QueryPanel.describe(city,null,stop.anchor)
 			check_eq(info.get("Name"),title)
 			check_eq(info.get("Name mode"),"Automatic")
-		check_eq(destinations[0].name,title,"already cached picker updates")
+		check_eq(destinations[0].name,title,"cached destination names update")
 		check_eq(network.station_for_route(path,0).name,title,"cached route pose updates")
 		check_eq(network.station_for_route(posed,0).name,title,"departure pose updates")
 		check_eq(network.station_for_route(network.route(0,1),0).name,title,"deep route cache updates")
@@ -107,14 +107,15 @@ func test_automatic_rename_prompt_does_not_freeze_default() -> void:
 	check_eq(StationNameResolver.name_mode(city,anchor),&"automatic","explicit clear restores automatic")
 	host.free(); await process_frame
 
-func test_names_are_literal_in_hud_and_cached_route_options() -> void:
+func test_names_are_literal_in_hud_and_query() -> void:
 	var title := "[b]F to Plaza & Canyon[/b]"
 	var hud := ExploreHUD.new(); root.add_child(hud)
 	hud.set_touch_controls_enabled(true)
-	var status := {"station_id":0,"selected_destination":1,"message":title+": No track.","message_literal":true,"destinations":[{"id":1,"name":title}]}
+	var status := {"message":title+": No track.","message_literal":true}
 	hud.set_transit_status(status)
 	check_eq(hud._transit_label.text,status.message,"station text does not undergo key-caption replacement")
-	check_eq(hud._destination_picker.get_item_text(0),title,"allowed punctuation remains literal")
+	hud.set_transit_status({"passenger":true,"next_stop":title,"destination":title})
+	check(hud._transit_label.text.begins_with("Next: "+title+"\n"),"next stop preserves the literal station name")
 	var city := named_city(true)
 	city.facilities[Vector2i(20,20)].name=title
 	var panel := QueryPanel.new(); root.add_child(panel); panel.show_tile(city,null,Vector2i(20,20))

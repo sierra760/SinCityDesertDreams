@@ -142,12 +142,6 @@ func bind(value: CityView3D, interface: ExploreHUD, simulation: Simulation = nul
 	view = value
 	hud = interface
 	view.geometry_rebuilt.connect(_on_geometry_rebuilt)
-	hud.destination_selected.connect(func(station: int, destination: int) -> void:
-		if is_instance_valid(transit_service):
-			transit_service.choose_destination(station,destination)
-			# The route panel remains usable while Explore is paused. Publish
-			# the accepted selection (or restore a rejected one) immediately.
-			_publish_status())
 	hud.resume_requested.connect(resume)
 	hud.menu_requested.connect(pause)
 	hud.navigation.toggle_requested.connect(toggle_navigation)

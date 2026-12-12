@@ -114,16 +114,6 @@ func test_vehicle_and_ride_hints_cover_camera_map_and_menu() -> void:
 	check(hud.controls_hint().begins_with("Left stick walk"), hud.controls_hint())
 
 
-func test_platform_line_names_the_controller_button() -> void:
-	if not await _enter(): return
-	var status := {"nearby":true,"station_id":0,"destinations":[{"id":2,"name":"West"},{"id":3,"name":"East"}],"selected_destination":3,"can_choose_destination":true}
-	host.explore_hud.set_transit_status(status)
-	check(host.explore_hud._transit_label.text.contains("Esc to change"), host.explore_hud._transit_label.text)
-	await _use_pad()
-	host.explore_hud.set_transit_status(status)
-	check(host.explore_hud._transit_label.text.contains("To: East — Start to change"), host.explore_hud._transit_label.text)
-
-
 func test_select_opens_and_closes_the_map() -> void:
 	if not await _enter(): return
 	var session := host.exploration
