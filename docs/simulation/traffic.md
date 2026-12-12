@@ -147,7 +147,8 @@ The ordinary category table does not treat every arcology as a workplace.
    1–3 lingers until it is refreshed and a road that is closed empties over a
    few months rather than instantly.
 9. **Traffic jam.** After the pass, `stats.average_traffic` is the mean of
-   the nonzero traffic blocks. When it reaches `JAM_LEVEL` the system reports
+   traffic blocks above the decay floor and any lighter blocks used this month.
+   When it reaches `JAM_LEVEL` the system reports
    `traffic_jam` and then stays silent for `JAM_COOLDOWN_MONTHS` passes.
 10. **Bound on work.** The search keeps a visited stamp per (tile, mode) so
     no state is expanded twice in one trip, stops at the first arrival, and

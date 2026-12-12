@@ -394,3 +394,10 @@ func test_simulation_runs_the_pass_on_day_eight() -> void:
 	sim.systems.clear()
 	root.remove_child(sim)
 	sim.free()
+
+
+func test_congestion_keeps_new_light_trips_and_ignores_the_decay_floor() -> void:
+	var prior := PackedByteArray([0, 3, 3, 0])
+	var traffic := PackedByteArray([140, 3, 3, 2])
+	check_eq(TransportSystem._average(traffic, prior), 71)
+	check_eq(TransportSystem._average(PackedByteArray([3, 2, 1]), PackedByteArray([3, 2, 1])), 0)
