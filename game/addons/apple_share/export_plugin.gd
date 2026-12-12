@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE and LICENSING.md in the repository root.
 
-## Adds the native share sheet to Apple exports and finishes the iOS Xcode
-## project Godot generates. Godot writes every camera, photo-library and
+## Finishes Apple bundle metadata before Xcode or Godot signs the app.
+## For the iOS Xcode project, Godot writes every camera, photo-library and
 ## microphone purpose key into the iOS Info.plist, empty when the preset field
 ## is empty, and the store refuses an upload with an empty purpose string. The
 ## empty ones are removed here as part of the export itself, before Xcode
@@ -15,7 +15,7 @@ func _get_name() -> String: return "SCDDAppleShare"
 
 ## Godot calls the project-generation step only for plugins that claim the platform.
 func _supports_platform(platform: EditorExportPlatform) -> bool:
-	return platform.get_os_name() == "iOS"
+	return platform.get_os_name() in ["iOS", "macOS"]
 
 ## Runs after Godot writes the Xcode project and before any build or archive.
 func _end_generate_apple_embedded_project(path: String, _will_build_archive: bool) -> void:
@@ -108,6 +108,8 @@ func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _fl
 		add_ios_embedded_framework("res://addons/apple_share/bin/SCDDNativeShare.framework")
 	else:
 		add_shared_object("res://addons/apple_share/bin/libSCDDNativeShare.dylib",PackedStringArray(["macos"]),"")
+		# Keep the on-disk bundle name and give macOS a separate display name.
+		add_shared_object("res://addons/apple_share/macos/InfoPlist.strings", PackedStringArray(["macos"]), "Contents/Resources/en.lproj")
 
 func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
 	# Native binaries belong beside the executable, never inside the PCK.
