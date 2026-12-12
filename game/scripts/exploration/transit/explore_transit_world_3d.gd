@@ -51,6 +51,15 @@ const SAND := Color(.65,.50,.33)
 const TEAL := Color(.04,.35,.34)
 const ROOM_HALF_LENGTH := .46
 const ROOM_HALF_WIDTH := .36
+## Same cross-section at both ends of a straight, a grade or a bend.
+const TUNNEL_WALL := [
+	{"center":Vector2(.32,.085),"size":Vector2(.025,.36),"color":ShellFinish.CREAM,"solid":true},
+	{"center":Vector2(.306,.008),"size":Vector2(.002,.17),"color":ShellFinish.TEAL,"solid":false},
+	{"center":Vector2(.304,.218),"size":Vector2(.004,.009),"color":ShellFinish.BRASS,"solid":false},
+	{"center":Vector2(.301,.218),"size":Vector2(.003,.003),"color":ShellFinish.LIGHT,"solid":false},
+]
+const ROOF_WIDTH := .66
+const BED_WIDTH := .64
 
 func bind(value: CityView3D, physical: CityTraversalWorld3D, routes: ExploreTransitNetwork) -> void:
 	view = value
@@ -148,17 +157,14 @@ func build(path: Dictionary) -> void:
 			var other: Vector3 = network.nodes[next].point
 			var delta := other-point
 			var direction := delta.normalized()
-			var right := Vector3(-direction.z,0,direction.x)
-			# Each subway or converter end emits half of its actual edge.
-			var fraction := .5
-			var span := delta.length()*fraction
-			var pose := Transform3D(Basis.looking_at(direction),point+delta*fraction*.5)
+			# Run Z along the grade but keep each cross-section upright. Pitching
+			# Y with the track separates the roofs at crests and floors at dips.
+			var basis := Basis.looking_at(direction)
+			basis.y = Vector3.UP
 			var closed_branch: bool=not path.nodes.has(next)
-			var track_span := span+(.12 if closed_branch else 0.0)
-			var track_pose := Transform3D(pose.basis,point+direction*track_span*.5)
-			# Neighbouring half-edges meet exactly at shared node and midpoint
-			# planes; any overlap would put identical coplanar finishes in a fight.
-			if curve.is_empty(): _track(track_pose,track_span)
+			var track_span := delta.length()*.5+(.12 if closed_branch else 0.0)
+			var track_pose := Transform3D(basis,point+direction*track_span*.5)
+			_track(track_pose,track_span)
 			var trim := 0.0
 			var roof_inset := 0.0
 			if not at_station:
@@ -176,12 +182,12 @@ func build(path: Dictionary) -> void:
 				var reach := _station_room_reach(id,direction)
 				trim = reach.inner
 				roof_inset = reach.outer-reach.inner
-			var wall_span := maxf(0,span-trim+(.12 if closed_branch else 0.0))
+			var wall_span := track_span-trim
 			if wall_span>.001:
-				var wall_pose := Transform3D(pose.basis,point+direction*(trim+wall_span*.5))
+				var wall_pose := Transform3D(basis,point+direction*(trim+wall_span*.5))
 				_tunnel_shell(wall_pose,wall_span,minf(roof_inset,wall_span))
 			if closed_branch:
-				_tunnel_cap(Transform3D(pose.basis,point+direction*(span+.12)))
+				_tunnel_cap(Transform3D(basis,point+direction*track_span))
 			# Tunnel floors are valid support only within this finite track tube.
 			supports.append({"at":track_pose,"bounds":AABB(Vector3(-.30,-.073,-track_span*.5-.01),Vector3(.60,.30,track_span+.02)),"floor":-.015,"track_bed":true})
 	if not _faces.is_empty():
@@ -272,8 +278,9 @@ func _junction_chamber(point: Vector3, openings: Array, roof := true, low := 0.0
 	# a flat shelf must never protrude through a descending carriage corridor.
 	add_box(at,Vector3(0,low-.095,0),Vector3(.745,.04,.745),Color(.20,.23,.22),true)
 	if roof: add_box(at,Vector3(0,high+.27,0),Vector3(.745,.025,.745),ShellFinish.CREAM,true)
-	var wall_height: float = high-low+.30
-	var wall_center: float = (high+low)*.5+.115
+	# Carry the posts down through the chamber floor like the tube walls.
+	var wall_height: float = high-low+.36
+	var wall_center: float = (high+low)*.5+.085
 	for direction: Vector2i in [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]:
 		var forward := Vector3(direction.x,0,direction.y)
 		var wall := Transform3D(Basis.looking_at(forward),point+forward*.36)
@@ -282,8 +289,9 @@ func _junction_chamber(point: Vector3, openings: Array, roof := true, low := 0.0
 			add_box(wall,Vector3(0,low+.012,.014),Vector3(.72,.17,.002),ShellFinish.TEAL,false)
 			add_box(wall,Vector3(0,high+.245,.015),Vector3(.72,.003,.003),ShellFinish.LIGHT,false)
 		else:
+			# Cover the open ends of both linings when looking across a turn.
 			for side in [-1,1]:
-				add_box(wall,Vector3(side*.34,wall_center,0),Vector3(.04,wall_height,.025),TEAL,true)
+				add_box(wall,Vector3(side*.33,wall_center,0),Vector3(.06,wall_height,.025),TEAL,true)
 	ShellFinish.finish_passage(self,at,start)
 	supports.append({"at":at,"bounds":AABB(Vector3(-.36,low-.078,-.36),Vector3(.72,high-low+.31,.72)),"floor":low-.075})
 
@@ -560,7 +568,7 @@ func _track(at: Transform3D, length: float) -> void:
 	# Solid ballast profile, with the surface railway's earth/timber/steel
 	# palette. Tunnel gauge is scaled to the passenger carriage.
 	var start := _faces.size()
-	add_box(at,Vector3(0,-.09,0),Vector3(.64,.04,length),Color(.30,.31,.29,.9),true,true)
+	add_box(at,Vector3(0,-.09,0),Vector3(BED_WIDTH,.04,length),Color(.30,.31,.29,.9),true,true)
 	var v := PackedVector3Array()
 	for z: float in [-length*.5,length*.5]:
 		v.append_array(PackedVector3Array([Vector3(-.22,-.07,z),Vector3(.22,-.07,z),Vector3(.135,-.015,z),Vector3(-.135,-.015,z)]))
@@ -604,24 +612,17 @@ func _sweep_track(points: PackedVector3Array, profile: Array[Vector2], color: Co
 			for p: Vector3 in [rows[i-1][j],rows[i][k],rows[i][j],rows[i-1][j],rows[i-1][k],rows[i][k]]:
 				_faces.append(p); _colors.append(color)
 				if physical: _physical.append(p)
-	var cap := Geometry2D.triangulate_polygon(PackedVector2Array(profile))
-	for end: int in [0,rows.size()-1]:
-		for j: int in range(0,cap.size(),3):
-			var triangle: Array=[cap[j],cap[j+1],cap[j+2]] if end>0 else [cap[j],cap[j+2],cap[j+1]]
-			for k: int in triangle:
-				_faces.append(rows[end][k]); _colors.append(color)
-				if physical: _physical.append(rows[end][k])
 
 func _curved_tunnel(points: PackedVector3Array) -> void:
 	var start := _faces.size()
 	for side: float in [-1.0,1.0]:
-		var x := side*.32
-		_sweep_track(points,[Vector2(x-.0125,-.095),Vector2(x+.0125,-.095),Vector2(x+.0125,.265),Vector2(x-.0125,.265)],ShellFinish.CREAM,true)
-		x=side*.306
-		_sweep_track(points,[Vector2(x-.001,-.077),Vector2(x+.001,-.077),Vector2(x+.001,.093),Vector2(x-.001,.093)],ShellFinish.TEAL,false)
-		x=side*.301
-		_sweep_track(points,[Vector2(x-.0015,.2165),Vector2(x+.0015,.2165),Vector2(x+.0015,.2195),Vector2(x-.0015,.2195)],ShellFinish.LIGHT,false)
-	_sweep_track(points,[Vector2(-.3325,.2575),Vector2(.3325,.2575),Vector2(.3325,.2825),Vector2(-.3325,.2825)],ShellFinish.CREAM,true)
+		for part: Dictionary in TUNNEL_WALL:
+			var center := Vector2(side*part.center.x,part.center.y)
+			var lo: Vector2 = center-part.size*.5
+			var hi: Vector2 = center+part.size*.5
+			_sweep_track(points,[lo,Vector2(hi.x,lo.y),hi,Vector2(lo.x,hi.y)],part.color,part.solid)
+	var x := ROOF_WIDTH*.5
+	_sweep_track(points,[Vector2(-x,.2575),Vector2(x,.2575),Vector2(x,.2825),Vector2(-x,.2825)],ShellFinish.CREAM,true)
 	_finish_curved_tunnel(points,start)
 	for i: int in range(1,points.size()):
 		var span := points[i].distance_to(points[i-1])
@@ -639,7 +640,7 @@ func _finish_curved_tunnel(points: PackedVector3Array, start: int) -> void:
 	for index: int in range(start,_faces.size(),3):
 		var normal := (_faces[index+2]-_faces[index]).cross(_faces[index+1]-_faces[index]).normalized()
 		var color := _colors[index]
-		var kind := .4 if color==ShellFinish.TEAL else .8 if color==ShellFinish.LIGHT else .2
+		var kind := .4 if color==ShellFinish.TEAL else .6 if color==ShellFinish.BRASS else .8 if color==ShellFinish.LIGHT else .2
 		if color==ShellFinish.CREAM and normal.y<-.7:
 			color=ShellFinish.CEILING; kind=.26
 		for n: int in 3:
@@ -656,7 +657,8 @@ func _finish_curved_tunnel(points: PackedVector3Array, start: int) -> void:
 
 func _curved_track(points: PackedVector3Array) -> void:
 	var start := _faces.size()
-	_sweep_track(points,[Vector2(-.33,-.11),Vector2(.33,-.11),Vector2(.33,-.07),Vector2(-.33,-.07)],Color(.30,.31,.29,.9),true)
+	var half := BED_WIDTH*.5
+	_sweep_track(points,[Vector2(-half,-.11),Vector2(half,-.11),Vector2(half,-.07),Vector2(-half,-.07)],Color(.30,.31,.29,.9),true)
 	_sweep_track(points,[Vector2(-.22,-.07),Vector2(.22,-.07),Vector2(.135,-.015),Vector2(-.135,-.015)],Color(.51,.50,.45,0),true)
 	for x: float in [-CityNetworks3D.RAIL_HALF_GAUGE,CityNetworks3D.RAIL_HALF_GAUGE]:
 		# One continuous I-shaped running rail, including its foot and head.
@@ -731,14 +733,12 @@ func _tunnel_shell(at: Transform3D, length: float, roof_inset := 0.0) -> void:
 	var start := _faces.size()
 	var physical_start := _physical.size()
 	for side: int in [-1,1]:
-		add_box(at,Vector3(side*.32,.085,0),Vector3(.025,.36,length),ShellFinish.CREAM,true,true)
-		add_box(at,Vector3(side*.306,.008,0),Vector3(.002,.17,length),ShellFinish.TEAL,false,true)
-		add_box(at,Vector3(side*.304,.218,0),Vector3(.004,.009,length),ShellFinish.BRASS,false,true)
-		add_box(at,Vector3(side*.301,.218,0),Vector3(.003,.003,length),ShellFinish.LIGHT,false,true)
+		for part: Dictionary in TUNNEL_WALL:
+			add_box(at,Vector3(side*part.center.x,part.center.y,0),Vector3(part.size.x,part.size.y,length),part.color,part.solid,true)
 	if length-roof_inset>.001:
 		# Beside a station soffit the roof keeps its end caps: its underside sits
 		# a hair below the soffit's, so an open end would show its inside there.
-		add_box(at,Vector3(0,.27,-roof_inset*.5),Vector3(.66,.025,length-roof_inset),ShellFinish.CREAM,true,roof_inset<=0.0)
+		add_box(at,Vector3(0,.27,-roof_inset*.5),Vector3(ROOF_WIDTH,.025,length-roof_inset),ShellFinish.CREAM,true,roof_inset<=0.0)
 	for room: Dictionary in _station_spaces:
 		_clip_shell(start,physical_start,room)
 	ShellFinish.finish_passage(self,at,start)
@@ -812,13 +812,16 @@ static func cylinder_faces(radius: float, height: float, radial_segments: int, r
 ## omits its two Z end caps: those planes are shared with the adjoining
 ## half-edge, whose own geometry continues the surface.
 func add_box(at: Transform3D, center: Vector3, size: Vector3, color: Color, solid: bool, open_ends := false) -> void:
-	var faces := box_faces(size)
+	# get_faces() rounds vertex coordinates. Scale a unit box after reading
+	# its faces so a sloping run keeps its exact length up to the shared seam.
+	var faces := box_faces(Vector3.ONE if open_ends else size)
 	for i: int in range(0,faces.size(),3):
 		if open_ends:
 			var normal := (faces[i+2]-faces[i]).cross(faces[i+1]-faces[i])
 			if absf(normal.z)>absf(normal.x)+absf(normal.y): continue
 		for n: int in 3:
-			var p := at*(faces[i+n]+center)
+			var corner := faces[i+n]*size if open_ends else faces[i+n]
+			var p := at*(corner+center)
 			_faces.append(p)
 			_colors.append(color)
 			if solid: _physical.append(p)
