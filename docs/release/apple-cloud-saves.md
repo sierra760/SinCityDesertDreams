@@ -18,9 +18,9 @@ current authentication must be verified, not inferred from these strings.
 1. Register/confirm that explicit App ID and the shared iCloud container for
    both iOS and macOS; enable the iCloud **CloudKit** service. Associate both
    platform App IDs with this same container in Xcode/the developer account.
-2. Create matching Apple Development profiles for Development device testing;
-   Developer ID provisioning for the direct-download Mac route; Mac App Store
-   and iOS App Store distribution profiles for their Production routes. Confirm
+2. Create matching Apple Development profiles for Development device testing.
+   Use Developer ID provisioning for Mac builds signed outside the store and
+   App Store distribution profiles for the macOS and iOS Production routes. Confirm
    certificate, team, exact container/service, expiry and environment in the
    downloaded profile. A profile without CloudKit is insufficient.
 3. In CloudKit Development, establish the private custom zone
