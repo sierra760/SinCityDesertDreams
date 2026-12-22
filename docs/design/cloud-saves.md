@@ -72,6 +72,11 @@ compared with them, so a device never mistakes its own earlier revision for
 another device's work. After a branch, the original slot takes the server's
 record, and its bytes, once.
 
+Opening a cloud slot keeps its named file as the save destination while that
+file is absent, holds the slot's manual save, or still holds an earlier one
+that another device has moved past. Any other bytes were saved outside the
+slot, for example while synchronization was off, and Save asks for a name.
+
 For an existing cloud session with synchronization off, a cancellable Don't Save
 stays local to the session until another city replaces it. That choice must reach
 the journal before New, Load, Import or Close City can release the current city.

@@ -306,6 +306,89 @@ func test_remote_manual_destination_avoids_existing_named_file() -> void:
 	paths.append(host.save_path)
 	check(host.files.has_unsaved_changes())
 	check_eq(FileAccess.get_file_as_bytes(existing), bytes)
+## Publishes the open slot's work, as the server's acknowledgement would.
+func _publish(tag: String) -> void:
+	for work in store.pending():
+		store.begin_upload(work.slot_id, work.generation)
+		check_eq(store.acknowledge(work.slot_id, work.generation, work.commit_id, PackedByteArray([1]), tag), OK)
+func _save_and_settle() -> void:
+	host.files.save_from_menu()
+	await process_frame
+	while host.loading_screen.visible: await process_frame
+func test_cloud_copy_does_not_replace_a_newer_local_save() -> void:
+	for other_city: bool in [false, true]:
+		_verify_account("account-a")
+		host.begin_city(flat_city(1111), {}, 7, null)
+		host.save_path = ""
+		cloud.begin_session()
+		var path := saved("newer-local-%s" % other_city)
+		var id := cloud.slot_id
+		_publish("tag-%s" % other_city)
+		# Written while sync was off: the slot knows nothing of these bytes.
+		var newer := flat_city(88888)
+		newer.name = "Elsewhere" if other_city else host.sim.city.name
+		check_eq(SaveFormat.save(path, newer, host.sim.snapshot()), OK)
+		var bytes := FileAccess.get_file_as_bytes(path)
+		check(host.load_city(row(id).path), "the cloud copy opens")
+		check_eq(cloud.slot_id, id)
+		check_eq(host.sim.city.funds, 1111)
+		check_eq(host.save_path, "", "a file the slot never held is not its destination")
+		host.sim.city.funds -= 1
+		await _save_and_settle()
+		check(host.save_dialog.is_open(), "Save asks for a name")
+		host.save_dialog.close()
+		check_eq(FileAccess.get_file_as_bytes(path), bytes, "the newer save is untouched")
+func test_restored_manual_save_does_not_replace_a_newer_local_save() -> void:
+	_verify_account("account-a")
+	cloud.begin_session()
+	var path := saved("restore-newer")
+	var id := cloud.slot_id
+	host.sim.city.funds -= 10
+	check_eq(cloud.capture(&"test"), OK)
+	_publish("tag-restore")
+	for newer: bool in [false, true]:
+		if newer: check_eq(SaveFormat.save(path, flat_city(88888), host.sim.snapshot()), OK)
+		var bytes := FileAccess.get_file_as_bytes(path)
+		check(host.load_city(row(id).path))
+		check_eq(cloud.restore_manual(), OK)
+		check_eq(host.save_path, "" if newer else path)
+		if not newer: continue
+		host.sim.city.funds -= 1
+		await _save_and_settle()
+		check(host.save_dialog.is_open(), "Save asks for a name")
+		host.save_dialog.close()
+		check_eq(FileAccess.get_file_as_bytes(path), bytes)
+func test_city_continued_on_another_device_keeps_its_file() -> void:
+	_verify_account("account-a")
+	cloud.begin_session()
+	var path := saved("hand-off")
+	var id := cloud.slot_id
+	_publish("tag-1")
+	# Two saves from another device arrive; the local file still holds the first.
+	for turn in 2:
+		var remote_city := flat_city(5000 + turn)
+		remote_city.name = host.sim.city.name
+		var incoming := directory.path_join("hand-off-%d.sc2d" % turn)
+		check_eq(SaveFormat.save(incoming, remote_city, host.sim.snapshot()), OK)
+		var digest := FileAccess.get_sha256(incoming)
+		check_eq(store.publish_remote({"slot_id":id, "commit_id":CloudSaveTypes.uuid(), "change_tag":"remote-%d" % turn, "system_fields":PackedByteArray([2]),
+			"continuation_sha256":digest, "manual_sha256":digest, "tombstone":false, "metadata":{}}, {"continuation":incoming, "manual":incoming}), OK)
+	var reopened := CloudSaveStore.new(directory)
+	check_eq(reopened.open_library("account-a"), OK)
+	check(reopened.holds_manual_file(row(id), path), "the journal remembers the earlier save")
+	check(host.load_city(row(id).path))
+	check_eq(host.sim.city.funds, 5001)
+	check_eq(host.save_path, path, "the city keeps its own file")
+	host.sim.city.funds -= 1
+	await _save_and_settle()
+	check(not host.save_dialog.is_open())
+	check_eq(SaveFormat.load(path).city.funds, 5000)
+	# A file changed after opening is never replaced silently either.
+	check_eq(SaveFormat.save(path, flat_city(77), host.sim.snapshot()), OK)
+	await _save_and_settle()
+	check(host.save_dialog.is_open())
+	host.save_dialog.close()
+	check_eq(SaveFormat.load(path).city.funds, 77)
 class FailingStore extends CloudSaveStore:
 	var fail := false
 	func _write_journal(bytes: PackedByteArray) -> Error:

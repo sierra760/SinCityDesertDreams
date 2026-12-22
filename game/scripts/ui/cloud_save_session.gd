@@ -138,7 +138,7 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 			var safe_path := _manual_path if CityFileFlow.manual_revision_matches(_manual_path, digest) else ""
 			_host.files.bind_manual_revision(safe_path, digest)
 		else:
-			_host.save_path = _manual_path
+			_bind_manual_file(library, entry)
 		if entry.manual.is_empty(): _host.files.forget_saved()
 		elif entry.manual_sha256 != entry.continuation_sha256:
 			_host.files.set_saved_content(_loaded_content(entry.manual.path))
@@ -163,6 +163,14 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 		_baseline = {"slot": slot_id, "continuation_sha256": opened.get("continuation_sha256", ""),
 			"manual_sha256": opened.get("manual_sha256", ""), "content": _last_content}
 	if not _pending_recovery.is_empty() and owner == coordinator.status().owner: _report_capture(ERR_CANT_CREATE)
+
+## Make the slot's named file the save destination, unless it was saved without
+## this slot: newer progress from while iCloud saves were off, or another city.
+## Then Save asks for a name.
+func _bind_manual_file(library: CloudSaveStore, entry: Dictionary) -> void:
+	if not FileAccess.file_exists(_manual_path): _host.files.bind_manual_revision(_manual_path, "")
+	elif library.holds_manual_file(entry, _manual_path): _host.files.bind_manual_revision(_manual_path, FileAccess.get_sha256(_manual_path))
+	else: _host.files.bind_manual_revision("", "")
 
 ## replaced_existing: the file already existed before this write (the player
 ## confirmed Replace, or reopened that file). A slot that only reserved the
@@ -389,10 +397,10 @@ func restore_manual() -> Error:
 	slot_id = id
 	_city = weakref(_host.sim.city)
 	_manual_path = named
-	_host.save_path = named
+	var restored := _find_source(library, "", id)
+	_bind_manual_file(library, restored)
 	_host.files.mark_saved()
 	_last_content = _host.files.save_content()
-	var restored := _find_source(library, "", id)
 	_set_baseline({"slot": id, "continuation_sha256": restored.get("continuation_sha256", ""), "manual_sha256": restored.get("manual_sha256", ""), "content": _last_content})
 	_manual_integrity_error = false
 	coordinator.notify_local_commit()

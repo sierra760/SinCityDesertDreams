@@ -875,6 +875,9 @@ func publish_remote(remote: Dictionary, downloaded: Dictionary) -> Error:
 	var next := _state.duplicate(true)
 	var slot := _new_slot(remote.slot_id, "")
 	if next.slots.has(remote.slot_id): slot = next.slots[remote.slot_id]
+	# The named file is not rewritten here. Remember when it still holds this
+	# slot's earlier save, so it is later told apart from newer local progress.
+	slot.manual_file_sha256 = _file_sha256(slot.manual_path) if holds_manual_file(slot, slot.manual_path) else ""
 	slot.commit_id = remote.commit_id
 	slot.baseline_tag = remote.change_tag
 	slot.system_fields = remote.system_fields.duplicate()
@@ -1125,6 +1128,12 @@ func payload_intact(payload: Dictionary) -> bool:
 	if not CloudSaveTypes.valid_payload(payload): return false
 	return _file_matches(payload.path, payload.sha256, payload.bytes)
 
+## True when the file at `path` holds the slot's manual save, or an earlier one that
+## another device has since moved past. Any other bytes were saved outside this
+## slot and must not be replaced without asking.
+func holds_manual_file(entry: Dictionary, path: String) -> bool:
+	return file_matches(path, entry.get("manual", {}).get("sha256", "")) or file_matches(path, entry.get("manual_file_sha256", ""))
+
 ## True when a local file currently has exactly this digest.
 func file_matches(path: String, sha256: String) -> bool:
 	return _file_matches(path, sha256)
@@ -1341,7 +1350,7 @@ func _parse_journal(path: String, directory: String, owner: String, verified: Di
 		var slot: Variant = state.slots[id]
 		if not CloudSaveTypes.valid_id(id) or not slot is Dictionary: return {}
 		if slot.get("slot_id") != id or slot.get("owner") != owner: return {}
-		if not slot.get("generation") is int or not slot.get("manual_path") is String: return {}
+		if not slot.get("generation") is int or not slot.get("manual_path") is String or not slot.get("manual_file_sha256", "") is String: return {}
 		if not CloudSaveTypes.valid_id(slot.get("manual_intent", ""), true): return {}
 		if not CloudSaveTypes.valid_id(slot.get("commit_id"), true) or not slot.get("system_fields") is PackedByteArray: return {}
 		if not slot.get("baseline_tag") is String or slot.baseline_tag.to_utf8_buffer().size() > CloudSaveTypes.MAX_ID_BYTES: return {}
