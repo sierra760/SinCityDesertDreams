@@ -792,8 +792,15 @@ func migration_signature() -> String:
 func unresolved_remote_slots() -> Array[String]:
 	var result: Array[String] = []
 	for slot in _state.get("slots", {}).values():
-		if slot.sync_state == "conflict" and slot.pending.is_empty() and slot.uploads.is_empty(): result.append(slot.slot_id)
+		if needs_remote(slot.slot_id): result.append(slot.slot_id)
 	return result
+
+## True for a forked slot whose own work has moved to the new branch: only the
+## server's record can say what this slot holds.
+func needs_remote(slot_id: String) -> bool:
+	if not _has_slot(slot_id): return false
+	var slot: Dictionary = _state.slots[slot_id]
+	return slot.sync_state == "conflict" and slot.pending.is_empty() and slot.uploads.is_empty()
 
 ## Reconcile an uncertain send or equal-content concurrent commit. Remote content
 ## is checked against the immutable durable pin before adopting its canonical ID.

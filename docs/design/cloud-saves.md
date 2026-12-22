@@ -66,6 +66,12 @@ and checkpoints resume. Saving As onto a name another city has reserved moves
 that reservation to a free name instead of taking the other city's slot.
 Unresolved branches remain available and cloud slots have no automatic expiry.
 
+An inventory answer can be older than a save this device sent while waiting for
+it. Records of slots with such a save are fetched again before anything is
+compared with them, so a device never mistakes its own earlier revision for
+another device's work. After a branch, the original slot takes the server's
+record, and its bytes, once.
+
 For an existing cloud session with synchronization off, a cancellable Don't Save
 stays local to the session until another city replaces it. That choice must reach
 the journal before New, Load, Import or Close City can release the current city.

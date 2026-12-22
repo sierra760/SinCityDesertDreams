@@ -68,6 +68,86 @@ func test_offline_restart_retries_durable_queue() -> void:
 	check_eq(retry.count("save"), 0)
 	resumed.shutdown()
 
+## The server's record for `work` once its save has been accepted.
+func _record(work: Dictionary, tag: String) -> Dictionary:
+	return {"slot_id": work.slot_id, "commit_id": work.commit_id, "change_tag": tag, "system_fields": PackedByteArray([1]),
+		"continuation_sha256": work.continuation.sha256, "manual_sha256": work.manual.get("sha256", ""), "tombstone": false, "metadata": {"name": "City"}}
+func _accept(fake: RefCounted, tag: String) -> Dictionary:
+	var request: Dictionary = fake.last("save")
+	var work: Dictionary = request.args.pending
+	fake.finish(request, {"commit_id": work.commit_id, "change_tag": tag, "system_fields": PackedByteArray([1])})
+	return _record(work, tag)
+
+## One device: a save is on its way when the library is refreshed, and the city
+## is saved again before it lands. The answer still shows the save before it.
+func test_own_earlier_save_is_not_a_conflict() -> void:
+	for asked_first: bool in [false, true]:
+		var root := _root()
+		var store := _store(root)
+		var id := store.create_slot()
+		var fake := Fake.new()
+		var coordinator := _ready(store, fake)
+		_finish_initial(coordinator, fake)
+		store.stage(id, _city(root, "One"))
+		coordinator.advance(1)
+		var first := _accept(fake, "tag-1")
+		coordinator.advance(2)
+		store.stage(id, _city(root, "Two"))
+		if asked_first: coordinator.refresh(&"visible"); coordinator.advance(400000)
+		else: coordinator.advance(400000); coordinator.refresh(&"visible"); coordinator.advance(400001)
+		check_eq(fake.count("save"), 2, "the second save is on its way")
+		check_eq(fake.count("changes"), 2, "while the library refreshes")
+		_page(fake, [first], PackedByteArray([7]))
+		store.stage(id, _city(root, "Three"))
+		coordinator.advance(400002)
+		var second := _accept(fake, "tag-2")
+		coordinator.advance(400003)
+		check_eq(fake.count("fetch_record"), 1, "the listed record is checked again")
+		fake.finish(fake.last("fetch_record"), {"remote": second})
+		coordinator.advance(400004)
+		coordinator.advance(400005)
+		check_eq(store.slots().size(), 1, "no conflict copy of the city's own save")
+		check_eq(fake.count("save"), 3, "the newest save follows")
+		_accept(fake, "tag-3")
+		coordinator.advance(400006)
+		check_eq(store.slots()[0].sync_state, "synced")
+		check_eq(store.change_token(), PackedByteArray([7]))
+		check_eq(fake.count("fetch_record"), 1)
+		coordinator.shutdown()
+
+## A slot already split from its own save, by an earlier version, settles after
+## one download instead of asking for the same record forever.
+func test_forked_slot_at_the_known_head_settles_once() -> void:
+	var root := _root()
+	var store := _store(root)
+	var id := store.create_slot()
+	var fake := Fake.new()
+	var coordinator := _ready(store, fake)
+	_finish_initial(coordinator, fake)
+	var kept := _city(root, "One")
+	store.stage(id, kept)
+	coordinator.advance(1)
+	var head := _accept(fake, "tag-1")
+	coordinator.advance(2)
+	store.stage(id, _city(root, "Two"))
+	var branch := store.fork_pending(id, store.work_for(id).generation)
+	check(not branch.is_empty())
+	coordinator.advance(3)
+	check_eq(fake.count("fetch_record"), 1)
+	fake.finish(fake.last("fetch_record"), {"remote": head})
+	coordinator.advance(4)
+	check_eq(fake.count("download"), 1, "the slot's own bytes come back from the server")
+	fake.finish(fake.last("download"), {"downloaded": {"continuation": kept}})
+	for step in 40:
+		coordinator.advance(5 + step)
+		if fake.count("save") == 2 and step == 2: _accept(fake, "branch-tag")
+	check_eq(fake.count("fetch_record"), 1, "an idle game asks for nothing more")
+	check_eq(fake.count("download"), 1)
+	for row in store.slots():
+		check_eq(row.sync_state, "synced")
+		if row.slot_id == id: check_eq(row.continuation_sha256, head.continuation_sha256)
+	coordinator.shutdown()
+
 func test_retry_after_is_respected() -> void:
 	var store := _store(_root())
 	var fake := Fake.new()

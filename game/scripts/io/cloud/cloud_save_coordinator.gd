@@ -58,6 +58,10 @@ var _unreadable: Dictionary = {}
 ## Failed validations of the record now being tried: slot id -> {mark, count}.
 var _invalid_downloads: Dictionary = {}
 var _server_retry_at := 0
+## When each slot's head was last sent, saved or fetched (a running count, not
+## a time). An inventory answer older than that may hold a superseded revision.
+var _head_marks: Dictionary = {}
+var _head_serial := 0
 var _failed_at := 0
 ## Personal files already migrated in this verified epoch: path key -> stamp.
 var _migrated: Dictionary = {}
@@ -155,6 +159,7 @@ func _invalidate() -> void:
 	_download_errors.clear()
 	_unreadable.clear()
 	_invalid_downloads.clear()
+	_head_marks.clear()
 	_selected_download = ""
 	_zone = false
 	_initial_inventory_complete = false
@@ -249,7 +254,8 @@ func _send(op: String, args: Dictionary, context: Dictionary = {}) -> void:
 		_fail("unavailable", 0)
 		return
 	var request := {"id": request_id, "epoch": _epoch, "op": op, "args": args.duplicate(true)}
-	_active[request.id] = {"op": op, "context": context.duplicate(true), "epoch": _epoch}
+	_active[request.id] = {"op": op, "context": context.duplicate(true), "epoch": _epoch, "serial": _head_serial}
+	_mark_head(_active[request.id])
 	var error: Error = _platform.start_request(request)
 	if error != OK:
 		_active.erase(request.id)
@@ -265,6 +271,7 @@ func _complete(value: Dictionary) -> void:
 	var request: Dictionary = _active[id]
 	if value.get("op") != request.op: return
 	_active.erase(id)
+	_mark_head(request)
 	if not value.get("ok") is bool or not value.get("result") is Dictionary:
 		if request.op == "changes": _refresh = true
 		_fail("invalid", 0)
@@ -296,7 +303,7 @@ func _complete(value: Dictionary) -> void:
 				return
 			var items: Array = result.records.duplicate(true)
 			for deleted in result.deleted_ids: items.append({"deleted": true, "slot_id": deleted})
-			_page = {"items": items, "token": result.token.duplicate(), "more": result.more, "inventory": true}
+			_page = {"items": items, "token": result.token.duplicate(), "more": result.more, "inventory": true, "recheck": _superseded_slots(items, request.serial)}
 			library_changed.emit()
 		"save":
 			var work: Dictionary = request.context.work
@@ -323,7 +330,7 @@ func _complete(value: Dictionary) -> void:
 				if _pin_exists(work) and not _reconcile(slot_id, remote): return
 				# This same authoritative pin fetch may also settle a queued
 				# removal candidate. Its result is newer than that inventory.
-				if _page_removal_candidate(slot_id): _accept_removal_check(slot_id, remote)
+				if _page_removal_candidate(slot_id) or _needs_recheck(slot_id): _accept_removal_check(slot_id, remote)
 			elif remote.is_empty():
 				if not _guard_remote_update(slot_id, remote):
 					# Re-fetch authoritative absence after the bounded retry.
@@ -534,8 +541,29 @@ func _page_has(slot_id: String) -> bool:
 
 func _slot_busy(slot_id: String) -> bool:
 	for request in _active.values():
-		if request.op in ["save", "fetch_record"] and request.context.get("slot_id", request.context.get("work", {}).get("slot_id", "")) == slot_id: return true
+		if request.op in ["save", "fetch_record"] and _request_slot(request) == slot_id: return true
 	return false
+
+static func _request_slot(request: Dictionary) -> String:
+	return request.context.get("slot_id", request.context.get("work", {}).get("slot_id", ""))
+
+func _mark_head(request: Dictionary) -> void:
+	if request.op not in ["save", "fetch_record"]: return
+	_head_serial += 1
+	_head_marks[_request_slot(request)] = _head_serial
+
+## Inventory records that may predate this device's own save: one was on its way
+## when the inventory was asked for, or was sent or settled before the answer.
+## Such a record can be the revision that save replaced, so it is fetched again
+## before anything is compared with it.
+func _superseded_slots(items: Array, asked_at: int) -> Dictionary:
+	var result: Dictionary = {}
+	for item in items:
+		if int(_head_marks.get(item.slot_id, 0)) > asked_at or _slot_busy(item.slot_id): result[item.slot_id] = true
+	return result
+
+func _needs_recheck(slot_id: String) -> bool:
+	return _page.get("recheck", {}).has(slot_id)
 
 func _page_removal_candidate(slot_id: String) -> bool:
 	if _page.is_empty() or _page.items.is_empty() or _page.items[0].slot_id != slot_id: return false
@@ -546,6 +574,7 @@ func _accept_removal_check(slot_id: String, remote: Dictionary) -> void:
 	if _page.is_empty() or _page.items.is_empty() or _page.items[0].slot_id != slot_id: return
 	_page.items[0] = {"deleted": true, "slot_id": slot_id} if remote.is_empty() else remote.duplicate(true)
 	_page["removal_verified"] = slot_id
+	if _page.has("recheck"): _page.recheck.erase(slot_id)
 
 static func _record_mark(remote: Dictionary) -> String:
 	return "%s|%s" % [remote.commit_id, remote.change_tag]
@@ -602,7 +631,7 @@ func _process_page() -> void:
 		# could catch an intervening save. Re-fetch the actual record first.
 		# The page head blocks new same-slot sends until reconciliation finishes;
 		# the shared fetch/save lane also serializes the revalidation snapshot.
-		if _page_removal_candidate(item.slot_id) and _page.get("removal_verified", "") != item.slot_id:
+		if _needs_recheck(item.slot_id) or (_page_removal_candidate(item.slot_id) and _page.get("removal_verified", "") != item.slot_id):
 			if _has("save") or _has("fetch_record"): return
 			_send("fetch_record", {"slot_id": item.slot_id}, {"work": {}, "slot_id": item.slot_id, "removal_check": true})
 			return
@@ -624,7 +653,9 @@ func _process_page() -> void:
 			_pop_page_item()
 			continue
 		var current := _store.published_head(item.slot_id)
-		if CloudSavePolicy.decide(current, remote).action == "ignore":
+		# After a fork the slot holds the other branch's bytes, so even a record
+		# at the known head is downloaded once to settle it.
+		if CloudSavePolicy.decide(current, remote).action == "ignore" and not _store.needs_remote(item.slot_id):
 			_pop_page_item()
 			continue
 		if remote.tombstone and remote.manual_sha256.is_empty():
