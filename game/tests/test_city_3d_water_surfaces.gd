@@ -492,6 +492,67 @@ func test_native_waterfall_is_a_grounded_cascade_joining_both_reaches() -> void:
 	check_eq(SaveFormat.encode_city(city), before, "drawing never rewrites the native lattice or water")
 
 
+## A drained tile is a hole in the sea, not a new shore for all of it.
+func test_draining_open_water_leaves_the_rest_at_its_level() -> void:
+	var city := TerrainGenerator.new().generate({"seed": 501, "coast": "south", "hills": 40, "water": 40, "trees": 20, "river": true}, SimRng.new(501))
+	var planes := CityGeometry3D.standing_water_planes(city)
+	# The deepest tile in open sea, one beside it, and a shore tile next to land.
+	var deep := Vector2i(-1, -1)
+	var shore := Vector2i(-1, -1)
+	for y in range(8, City.HEIGHT - 8):
+		for x in range(8, City.WIDTH - 8):
+			if planes[y * City.WIDTH + x] < 0.0: continue
+			var cell := Vector2i(x, y)
+			if city.is_open_water(x, y) and (deep.x < 0 or city.ground_height(x, y) < city.ground_height(deep.x, deep.y)): deep = cell
+			if shore.x < 0 and Terrain.water_kind(city.terrain.atv(cell)) == Terrain.SHORE and not city.is_water(x, y - 1) and city.is_open_water(x, y + 1) and x % 16 == 0: shore = cell
+	check(deep.x >= 0 and shore.x >= 0)
+	var editor := TerrainEditor.new(city)
+	for cell: Vector2i in [deep, deep + Vector2i.RIGHT, shore]:
+		check(editor.remove_water(cell.x, cell.y).get("ok", false), "the tile at %s drains" % cell)
+		planes[cell.y * City.WIDTH + cell.x] = -1.0
+		check_eq(CityGeometry3D.standing_water_planes(city), planes, "only the drained tile at %s changes" % cell)
+		var data := CityGeometry3D.build_chunk(city, Rect2i(cell - Vector2i(2, 2), Vector2i(5, 5)))
+		var points := CityGeometry3D.cell_corners(city, cell)
+		for edge: Array in CityGeometry3D.CHUNK_EDGES:
+			var neighbor: Vector2i = cell + edge[2]
+			if not city.is_water(neighbor.x, neighbor.y): continue
+			var plane := CityGeometry3D.water_surface_height(city, neighbor)
+			var low := minf(points[edge[0]].y, points[edge[1]].y)
+			if plane - low < CityGeometry3D.HEIGHT * 0.5: continue
+			var top := -INF
+			var bottom := INF
+			for i: int in range(0, data.faces.size(), 3):
+				if data.face_cells[i / 3] != neighbor or not data.colors[i].is_equal_approx(CityGeometry3D.WATER_COLOR): continue
+				var normal: Vector3 = (data.faces[i + 2] - data.faces[i]).cross(data.faces[i + 1] - data.faces[i]).normalized()
+				if normal.dot(Vector3(-edge[2].x, 0, -edge[2].y)) < 0.9: continue
+				for k in 3:
+					top = maxf(top, data.faces[i + k].y)
+					bottom = minf(bottom, data.faces[i + k].y)
+			check(is_equal_approx(top, plane) and is_equal_approx(bottom, low), "water at %s falls into the hole from its surface to the ground" % neighbor)
+
+
+## Ground that runs on below the water is still a bank the water lies on, and
+## so is a hollow as large as what is left of the water.
+func test_open_low_ground_still_bounds_standing_water() -> void:
+	var city := flat_city(20000, 4)
+	var surface := TerrainSurface.new(4)
+	for vy in range(20, 28):
+		for vx in range(20, 28): surface.set_vertex(vx, vy, 2)
+	for y in range(20, 27):
+		for x in range(20, 27): surface.set_water(x, y, 4)
+	surface.project(city)
+	var full := 4 * CityGeometry3D.HEIGHT + 0.025
+	check(is_equal_approx(CityGeometry3D.water_surface_height(city, Vector2i(20, 20)), full))
+	var editor := TerrainEditor.new(city)
+	for y in range(22, 25):
+		for x in range(22, 25): check(editor.remove_water(x, y).get("ok", false))
+	check(is_equal_approx(CityGeometry3D.water_surface_height(city, Vector2i(20, 20)), full), "nine drained tiles leave the other forty level")
+	for y in range(21, 27):
+		for x in range(21, 27):
+			if city.is_water(x, y): editor.remove_water(x, y)
+	check(CityGeometry3D.water_surface_height(city, Vector2i(20, 20)) < full - CityGeometry3D.HEIGHT, "a mostly drained lake lies on its bed")
+
+
 func test_native_standing_water_meets_low_banks_and_spills_between_levels() -> void:
 	# A pond in a basin whose rim stands at the water level stays level.
 	var city := flat_city()

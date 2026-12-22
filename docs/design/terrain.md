@@ -77,11 +77,14 @@ water fuses with that body as full water, and shoreline sand shelves appear
 only at corners that touch land. Each connected standing-water patch at the
 same stored level draws one flat plane, capped by its lowest dry bank or stream
 bed. This cap applies to the whole patch, including its interior, so shallow
-water cannot bulge into an elevated hill. Diagonal tiles sharing a corner join
-the same patch. Where neighboring water stands at different
-heights, the higher water pours over their shared edge. Generated lakes and
-seas are level because their banks never lie below the water. Imported
-per-tile cities and temporary floods keep their own presentation.
+water cannot bulge into an elevated hill. A dry hollow is not such a bank: where
+the low ground, bounded by banks at the water's level, covers fewer tiles than
+the patch, as a drained tile does, the patch keeps its level and pours into it.
+Diagonal tiles sharing a corner join the same patch. Where neighboring water
+stands at different heights, the higher water pours over their shared edge.
+Generated lakes and seas are level because their banks never lie below the
+water. Imported per-tile cities and temporary floods keep their own
+presentation.
 
 ### Rebuilding from layers
 

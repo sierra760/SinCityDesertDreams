@@ -451,14 +451,15 @@ static func _standing_water_plane(city: City, cell: Vector2i) -> float:
 	var seen := PackedByteArray()
 	seen.resize(City.WIDTH * City.HEIGHT)
 	seen[origin] = 1
+	var low_banks: Dictionary = {}
 	var queue: Array[Vector2i] = [cell]
 	var head := 0
 	while head < queue.size():
 		var p := queue[head]
 		head += 1
 		for vertex: Vector2i in TerrainSurface.tile_vertices(p.x, p.y):
-			var bank := surface.vertex(vertex.x, vertex.y) * HEIGHT + BED_FILM
-			if bank < level and _meets_bank(city, vertex.x, vertex.y): level = bank
+			var bank := surface.vertex(vertex.x, vertex.y)
+			if bank < stored and _meets_bank(city, vertex.x, vertex.y): low_banks[vertex] = bank
 		for dy: int in range(-1, 2):
 			for dx: int in range(-1, 2):
 				var n := p + Vector2i(dx, dy)
@@ -469,8 +470,53 @@ static func _standing_water_plane(city: City, cell: Vector2i) -> float:
 				if city.water_height(n.x, n.y) != stored: continue
 				var flags := _flow(city, n)
 				if flags & _NATIVE and not flags & _BED: queue.append(n)
+	var hollows := PackedByteArray()
+	for vertex: Vector2i in low_banks:
+		var bank: float = low_banks[vertex] * HEIGHT + BED_FILM
+		if bank >= level: continue
+		if hollows.is_empty(): hollows.resize(City.WIDTH * City.HEIGHT)
+		if not _in_hollow(city, vertex, stored, queue.size(), hollows): level = bank
 	for p: Vector2i in queue: _water_plane_table[p.y * City.WIDTH + p.x] = level
 	return level
+
+
+## Whether the dry ground around a low bank vertex is only a hollow in the
+## water: a drained or dug spot, smaller than the body of `body_tiles` around
+## it and shut in by banks that reach the water's level. The rest of a sea or
+## lake keeps its level there and pours in. Low ground that runs on further is
+## a real bank, which the whole body has to lie below. `known` remembers the
+## tiles already found to lie in a hollow (1) or open ground (2).
+static func _in_hollow(city: City, vertex: Vector2i, stored: int, body_tiles: int, known: PackedByteArray) -> bool:
+	if _vertex_water(city, vertex.x, vertex.y) & _TOUCHES_BED: return false
+	var surface: TerrainSurface = city.terrain_surface
+	var found: Dictionary = {}
+	var queue: Array[Vector2i] = []
+	for step: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO]:
+		var tile := vertex + step
+		if not city.in_bounds(tile.x, tile.y) or Terrain.is_water(city.terrain.atv(tile)): continue
+		var state := known[tile.y * City.WIDTH + tile.x]
+		if state == 2: return false
+		if state == 1: continue
+		found[tile] = true
+		queue.append(tile)
+	var head := 0
+	var hollow := true
+	while head < queue.size():
+		if queue.size() >= body_tiles:
+			hollow = false
+			break
+		var tile := queue[head]
+		head += 1
+		for edge: Array in CHUNK_EDGES:
+			var next: Vector2i = tile + edge[2]
+			if found.has(next) or not city.in_bounds(next.x, next.y) or Terrain.is_water(city.terrain.atv(next)): continue
+			var a: int = edge[0]
+			var b: int = edge[1]
+			if mini(surface.vertex(tile.x + (a & 1), tile.y + (a >> 1)), surface.vertex(tile.x + (b & 1), tile.y + (b >> 1))) >= stored: continue
+			found[next] = true
+			queue.append(next)
+	for tile: Vector2i in queue: known[tile.y * City.WIDTH + tile.x] = 1 if hollow else 2
+	return hollow
 
 
 ## Snapshot for incremental geometry: a bank edit can change water far beyond
@@ -956,6 +1002,7 @@ static func _waterfall(city: City, cell: Vector2i, water: float, faces: PackedVe
 ## Native water above lower neighbouring water pours into it across their
 ## shared edge, e.g. a lake outflow over a stream bed, so neither surface's
 ## edge hangs open. Only the higher side emits; floods keep their own surface.
+## A body also pours into a dry hollow within it, such as a drained tile.
 static func _spill(city: City, cell: Vector2i, faces: PackedVector3Array,
 		cells: Array[Vector2i], colors: PackedColorArray) -> void:
 	var slot := _water_corner_slot(city, cell)
@@ -964,10 +1011,10 @@ static func _spill(city: City, cell: Vector2i, faces: PackedVector3Array,
 	var channel := is_bed_water(city, cell) and not fuses_with_body(city, cell)
 	for edge: Array in CHUNK_EDGES:
 		var neighbor: Vector2i = cell + edge[2]
-		if not city.in_bounds(neighbor.x, neighbor.y) or not city.is_water(neighbor.x, neighbor.y) \
-				or city.flood_overlay.has(neighbor):
-			continue
-		var lower := _water_corners(city, neighbor)
+		if not city.in_bounds(neighbor.x, neighbor.y) or city.flood_overlay.has(neighbor): continue
+		var dry := not city.is_water(neighbor.x, neighbor.y)
+		if dry and (is_bed_water(city, cell) or not _over_dry_edge(city, cell, top[0].y, edge[0], edge[1])): continue
+		var lower := cell_corners(city, neighbor) if dry else _water_corners(city, neighbor)
 		var a: Vector3 = top[edge[0]]
 		var b: Vector3 = top[edge[1]]
 		var below_a: float = lower[edge[3]].y
@@ -1040,8 +1087,17 @@ static func _edge_fall(city: City, cell: Vector2i, ground: PackedVector3Array,
 			Vector3(start.x, -HEIGHT, start.z) + shift, cell, WATER_COLOR)
 
 
+## Whether standing water at `height` is well clear of either end of a dry edge.
+## An ordinary bank holds the water's level; only a hollow lies below it.
+static func _over_dry_edge(city: City, cell: Vector2i, height: float, a: int, b: int) -> bool:
+	var surface: TerrainSurface = city.terrain_surface
+	var low := mini(surface.vertex(cell.x + (a & 1), cell.y + (a >> 1)), surface.vertex(cell.x + (b & 1), cell.y + (b >> 1)))
+	return height - low * HEIGHT > HEIGHT * 0.5
+
+
 ## Cached-table pre-check: whether any edge of the cell has neighbouring water
-## lower by more than the spill tolerance at either end. Every edge it rejects
+## lower by more than the spill tolerance at either end, or a dry hollow below
+## it. Every edge it rejects
 ## would emit nothing (a narrowed channel span interpolates the same ends).
 ## Per edge N, E, S, W (as CHUNK_EDGES): own corners A/B, neighbour step and
 ## the neighbour's matching corners C/D.
@@ -1061,7 +1117,9 @@ static func _may_spill(city: City, cell: Vector2i, slot: int) -> bool:
 		var index: int = ny * City.WIDTH + nx
 		var known := _water_flow_table[index]
 		var flags := known & ~_KNOWN if known & _KNOWN else _flow(city, Vector2i(nx, ny))
-		if flags == 0 and (not city.is_water(nx, ny) or city.flood_overlay.has(Vector2i(nx, ny))): continue
+		if flags == 0 and (not city.is_water(nx, ny) or city.flood_overlay.has(Vector2i(nx, ny))):
+			if not city.is_water(nx, ny) and not is_bed_water(city, cell) and _over_dry_edge(city, cell, _water_corner_table[slot], _SPILL_A[e], _SPILL_B[e]): return true
+			continue
 		var other: int = index * 4
 		if is_nan(_water_corner_table[other]): _water_corner_slot(city, Vector2i(nx, ny))
 		if _water_corner_table[slot + _SPILL_A[e]] - _water_corner_table[other + _SPILL_C[e]] > 0.02 \
