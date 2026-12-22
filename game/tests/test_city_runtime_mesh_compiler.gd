@@ -7,13 +7,20 @@ extends "res://tests/test_case.gd"
 const Compiler := preload("res://scripts/view/city_runtime_mesh_compiler.gd")
 func meshes(node: Node) -> Array:
 	return node.find_children("*", "MeshInstance3D", true, false)
+## Every stored property: a finished material is an equal copy, not one object.
+func material_values(material: Material) -> Array:
+	if material == null: return []
+	var result: Array = [material.get_class()]
+	for property: Dictionary in material.get_property_list():
+		if property.usage & PROPERTY_USAGE_STORAGE and property.name != "resource_path": result.append([property.name, material.get(property.name)])
+	return result
 func signature(node: Node) -> Array:
 	var result: Array = []
 	for instance: MeshInstance3D in meshes(node):
 		if instance.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
 		for surface: int in instance.mesh.get_surface_count():
 			var data: Dictionary = instance.mesh.get("_surfaces")[surface].duplicate()
-			data.material = instance.get_active_material(surface)
+			data.material = material_values(instance.get_active_material(surface))
 			result.append(data)
 	return result
 func physics(node: Node) -> Dictionary:
@@ -169,7 +176,7 @@ func test_compiled_models_preserve_surfaces_lods_and_shadows() -> void:
 	_shadow_levels()
 	var catalog := CityModelCatalog.new()
 	# This exercises the compiler's own output, which shares the import's exact
-	# material and shape resources. Scenes restored from the on-disk compiled
+	# shapes and its materials in the models' shared finish. Scenes restored from the on-disk compiled
 	# cache carry equal copies instead; test_compiled_model_cache covers them.
 	catalog.compiled_cache_enabled = false
 	check(catalog.load_manifest(CityModelCatalog.ROOT + "catalog.json") == OK, "catalog loads")
@@ -178,6 +185,7 @@ func test_compiled_models_preserve_surfaces_lods_and_shadows() -> void:
 	for code: int in catalog.entries:
 		var original: Node3D = load(catalog.entries[code].path).instantiate()
 		CityModelCatalog.configure_physical_collisions(original)
+		CityModelCatalog.Finish.apply(original, code)
 		var wrapper := catalog.instantiate_model(code)
 		var actual: Node3D = wrapper.get_child(0)
 		original_count += meshes(original).size()

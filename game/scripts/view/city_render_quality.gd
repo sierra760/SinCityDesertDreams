@@ -68,6 +68,7 @@ static func explore_view_distance(quality: String) -> float:
 ## removal in Build. A headset's tier (VrRenderProfile) owns all of these.
 static func apply_explore_tier(view: Node) -> void:
 	if not view.has_method("set_explore_occlusion"): return
+	if view.has_method("apply_explore_reflections"): view.apply_explore_reflections()
 	if VrRenderProfile.is_active(view) or view.has_meta(VrRenderProfile.PREPARED): return
 	var camera: Camera3D = view.exploration_camera()
 	var exploring := is_instance_valid(camera)

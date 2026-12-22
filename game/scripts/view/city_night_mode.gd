@@ -12,6 +12,7 @@ class_name CityNightMode
 extends Node
 
 const Globals := preload("res://scripts/view/city_night_globals.gd")
+const Roles := preload("res://scripts/view/city_material_roles.gd")
 const Signatures := preload("res://scripts/view/casino_night_signatures.gd")
 const SpheroidShow := preload("res://scripts/view/spheroid_night_show.gd")
 const DriveInShow := preload("res://scripts/view/drive_in_night_show.gd")
@@ -23,25 +24,8 @@ const SIGN_BACKLIGHT := preload("res://shaders/casino_sign.gdshader")
 const FADE_SECONDS := 1.5
 
 ## Material roles, found by material name in the authored models.
-enum Role { NONE, WINDOW, WINDOW_DIM, NEON, SIGN, HEADLIGHT, TAILLIGHT, INDICATOR, STREET_LAMP, LOGO, FLAG }
-const ROLE_NAMES := {
-	"glass": Role.WINDOW, "glass_light": Role.WINDOW, "resort_glass": Role.WINDOW,
-	"glass_dark": Role.WINDOW_DIM,
-	"sign_neon_amber": Role.NEON, "sign_neon_ivory": Role.NEON, "sign_neon_teal": Role.NEON,
-	"resort_lamp": Role.NEON, "warm_light": Role.NEON,
-	"sign_ivory": Role.SIGN, "sign_gold": Role.SIGN, "sign_teal": Role.SIGN, "sign_coral": Role.SIGN,
-	"sign_teal_enamel": Role.SIGN, "sign_teal_face": Role.SIGN, "resort_sign": Role.SIGN,
-	"traffic_light": Role.HEADLIGHT, "Ivory lamp": Role.HEADLIGHT,
-	"Red lamp": Role.TAILLIGHT, "Amber lamp": Role.INDICATOR,
-	"street_lamp_glow": Role.STREET_LAMP,
-	# Logo cabinets stay painted and dark; only their authored channel letters,
-	# glass and bulbs glow. Each material retains its own emission color.
-	"sign_logo_letters": Role.LOGO, "sign_logo_neon_a": Role.LOGO,
-	"sign_logo_neon_b": Role.LOGO, "sign_logo_bulbs": Role.LOGO,
-	# Preserve the Ikurrina's red field, green saltire and white cross on
-	# their own depth-tested cloth surfaces, with no additive copies.
-	"flag_red": Role.FLAG, "flag_green": Role.FLAG, "flag_white": Role.FLAG,
-}
+const Role := Roles.Role
+const ROLE_NAMES := Roles.ROLE_NAMES
 ## Emission energy at full night for each role (NEON scales its own energy).
 const ENERGY := {Role.WINDOW: 1.6, Role.WINDOW_DIM: .6, Role.NEON: 2.4, Role.SIGN: .85,
 	Role.HEADLIGHT: 2.6, Role.TAILLIGHT: 1.8, Role.INDICATOR: 1.1, Role.STREET_LAMP: 3.2, Role.FLAG: .55}
@@ -395,10 +379,7 @@ func _tint_sky(sky: Sky) -> void:
 # --- materials ------------------------------------------------------------
 
 static func role_for(material_name: String) -> int:
-	var base := material_name.get_slice(" • ",0).strip_edges()
-	var dot := base.rfind(".")
-	if dot > 0 and base.substr(dot+1).is_valid_int(): base = base.substr(0,dot)
-	return int(ROLE_NAMES.get(base,Role.NONE))
+	return Roles.role_for(material_name)
 
 func _watch(on: bool) -> void:
 	if on == _watching or not is_inside_tree(): return

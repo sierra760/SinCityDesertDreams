@@ -10,11 +10,12 @@ const ROOT := "res://assets/desert-dreams-3d/"
 const SHELL_LAYER := 4
 const RuntimeCompiler := preload("res://scripts/view/city_runtime_mesh_compiler.gd")
 const BuildingFireSites := preload("res://scripts/view/building_fire_sites.gd")
+const Finish := preload("res://scripts/view/city_model_finish.gd")
 ## Switchable for benchmark comparison; never rewrites authored source scenes.
 var runtime_compilation_enabled := true
 var runtime_scenes: Dictionary = {}
 ## Compiled scenes persist under compiled_cache_dir() keyed by model code, shadow mode, the
-## catalog's source GLB hash, the compiler version and the engine version. A hit
+## catalog's source GLB hash, the compiler, finish and engine versions. A hit
 ## skips loading and compiling the source model; a miss or damaged file
 ## compiles the model and rewrites the entry. Disabled caches never read or write.
 ## Desktop location. Mobile keeps this regenerable cache out of user:// (iOS
@@ -168,6 +169,7 @@ func instantiate_model(code: int) -> Node3D:
 				if source == null:
 					return null
 				var original: Node = source.instantiate()
+				Finish.apply(original, code)
 				compiled = RuntimeCompiler.compile(original, true) if original is Node3D else null
 				original.free()
 				if compiled != null:
@@ -224,8 +226,8 @@ func compiled_cache_path(code: int, shadows: bool) -> String:
 	var entry: Dictionary = entries[code]
 	var context := HashingContext.new()
 	context.start(HashingContext.HASH_SHA256)
-	context.update(("%s|%s|%d|%s" % [str(entry.get("glb_sha256", "")), str(entry.get("path", "")),
-		RuntimeCompiler.VERSION, Engine.get_version_info().string]).to_utf8_buffer())
+	context.update(("%s|%s|%d.%d|%s" % [str(entry.get("glb_sha256", "")), str(entry.get("path", "")),
+		RuntimeCompiler.VERSION, Finish.VERSION, Engine.get_version_info().string]).to_utf8_buffer())
 	return "%s/%d-%s-%s.scn" % [compiled_cache_dir(), code, "s" if shadows else "n", context.finish().hex_encode().substr(0, 16)]
 
 

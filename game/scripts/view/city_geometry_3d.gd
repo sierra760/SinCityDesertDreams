@@ -1204,7 +1204,9 @@ void fragment() {
 		float slope = smoothstep(0.04, 0.25, 1.0 - abs(map_normal.y));
 		base *= mix(vec3(1.0), mix(sand, rock, slope), mix(0.38, 0.50, slope));
 	} else if (surface_kind == 1) {
-		vec3 aggregate = texture_ratio(road_texture, map_position.xz, 3.3, vec3(0.154489, 0.163048, 0.163720), vec3(0.417961, 0.430275, 0.433608));
+		// map_position is in tiles of 16 m: one copy of the image every 3.3 m,
+		// as on the asphalt of building lots.
+		vec3 aggregate = texture_ratio(road_texture, map_position.xz, 0.4125, vec3(0.154489, 0.163048, 0.163720), vec3(0.417961, 0.430275, 0.433608));
 		// Colored paint, steel and sleepers retain their authored identity.
 		float neutral = 1.0 - smoothstep(0.10, 0.22, max(max(base.r, base.g), base.b) - min(min(base.r, base.g), base.b));
 		// Shoulders, elevated-deck soffits/fascias and barriers share concrete.
@@ -1244,7 +1246,6 @@ void fragment() {
 			base = mix(vec3(0.16,0.48,0.49),vec3(0.40,0.70,0.66),flow*0.22+streak*0.08+0.4);
 			base = mix(base,vec3(0.76,0.86,0.80),foam*0.55);
 			ROUGHNESS = 0.5;
-			SPECULAR = 0.35;
 		} else {
 			vec2 distances = water_bank_distances(p,map_position.y);
 			float depth = max(0.0,map_position.y-texture(water_depth,p/128.0).g);
@@ -1268,8 +1269,8 @@ void fragment() {
 			float impact = 1.0-smoothstep(0.02,0.24,distances.y);
 			base = mix(base,vec3(0.77,0.86,0.79),max(foam*0.26,impact*0.48));
 			EMISSION = water_linear(sky)*(0.015+fresnel*0.06);
+			// Water draws its own sky above; Explore's reflections are for glass.
 			ROUGHNESS = water_quality == 2 ? 0.44 : 0.30;
-			SPECULAR = 0.45;
 		}
 	}
 	if (surface_kind == 0 && tile_grid_enabled) {

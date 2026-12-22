@@ -33,4 +33,5 @@ void vertex() {
 void fragment() {
     ALBEDO = tint.rgb;
     ROUGHNESS = 0.72;
+    SPECULAR = 0.0;
 }

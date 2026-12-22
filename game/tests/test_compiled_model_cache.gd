@@ -71,6 +71,7 @@ func test_cached_scene_equals_fresh_compilation_and_skips_the_compiler() -> void
 		check(not reader.scenes.has(code), "a cache hit never loads the source model %d" % code)
 		var cached: PackedScene = reader.runtime_scenes[[code, true]]
 		var original: Node = fresh._source_scene(code).instantiate()
+		Catalog.Finish.apply(original, code)
 		var compiled: PackedScene = Catalog.RuntimeCompiler.compile(original, true)
 		original.free()
 		check(cached != null and compiled != null, "both scenes exist for %d" % code)

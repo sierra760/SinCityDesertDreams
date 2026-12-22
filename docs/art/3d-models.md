@@ -29,7 +29,21 @@ The catalog uses real UV-mapped stucco, limestone and concrete albedo,
 alongside the existing sand, rock and asphalt images for incorporated ground.
 Glass, metals, foliage, painted markings and sign lettering keep their authored
 materials. Roughness and metalness remain material properties; lighting is not
-baked into the images. Asphalt detail repeats every 3.3 meters on model lots.
+baked into the images. Asphalt detail repeats every 3.3 meters on model lots
+and city roads.
+
+`game/scripts/view/city_model_finish.gd` gives the models a shared finish as
+they load. The source GLBs keep their authored values:
+
+- Lot sand takes the color of the surrounding desert floor and repeats every
+  61 meters. The zoo keeps its own finer scale.
+- Shrubs share one olive green and lawns share another. Vacant buildings keep
+  their dry shrubs.
+- Only window glass reflects the Explore sky. Other surfaces are matte; signs
+  and lamps that light up at night keep their authored materials.
+
+Raise its `VERSION` after changing any of these values, so compiled models saved
+on a player's device are rebuilt.
 
 Fifteen original commercial/casino identities and the six additional resorts
 have their own signs. The

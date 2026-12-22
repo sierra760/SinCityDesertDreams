@@ -62,6 +62,7 @@ func _try_detail(entry: Variant) -> bool:
 				return false
 	imported.name = "DetailedModel"
 	imported.scale = Vector3.ONE/CityTrafficCatalog.METRES_PER_TILE
+	CityTrafficCatalog.Finish.matte_visual(imported)
 	add_child(imported)
 	configure_animation(animation)
 	return true

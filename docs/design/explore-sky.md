@@ -9,16 +9,17 @@ The editable Godot resource is
 `game/assets/environment/desert_day_sky.tres`. It uses
 [ProceduralSkyMaterial](https://docs.godotengine.org/en/4.6/classes/class_proceduralskymaterial.html)
 and requires no bitmap panorama, external art service or additional geometry.
-The 32-pixel radiance allocation and incremental processing keep the unused
-radiance resource small; the background itself renders at the selected 3D
+The 32-pixel radiance allocation and incremental processing keep the
+reflection resource small; the background itself renders at the selected 3D
 resolution.
 
 `CityView3D.set_exploration_camera` copies the aerial environment onto the
 perspective camera and attaches the shared sky. Ambient color still comes from
-the render-quality setting; sky ambient and reflection lighting are disabled
-for this camera, so the scene's lights, shadows and materials look the same as
-in Build. Quality changes update the camera's ambient energy along with the
-world environment.
+the render-quality setting and the sky adds no ambient light, so the scene's
+lights and shadows look the same as in Build. Window glass reflects the sky; the
+other model surfaces are matte (see [3D models](../art/3d-models.md)). The
+reflection is off indoors, at the Performance setting and in a headset. Quality
+changes update the camera's ambient energy along with the world environment.
 
 A shadowless child directional light uses
 [Godot's sky-only mode](https://docs.godotengine.org/en/4.6/classes/class_directionallight3d.html#class-directionallight3d-property-sky-mode)

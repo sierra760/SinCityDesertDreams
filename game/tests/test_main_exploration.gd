@@ -75,7 +75,11 @@ func test_explore_sky_follows_session_and_preserves_aerial_lighting() -> void:
 		check_eq(environment.ambient_light_color, aerial.ambient_light_color)
 		check_eq(environment.ambient_light_energy, aerial.ambient_light_energy)
 		check_eq(environment.ambient_light_sky_contribution, 0.0, "sky adds no ambient relighting")
-		check_eq(environment.reflected_light_source, Environment.REFLECTION_SOURCE_DISABLED, "sky adds no indirect relighting")
+		# Only glass takes the reflection; test_model_finish covers the rest.
+		check_eq(environment.reflected_light_source, Environment.REFLECTION_SOURCE_SKY, "window glass reflects the sky")
+		view.set_explore_indoors(true)
+		check_eq(environment.reflected_light_source, Environment.REFLECTION_SOURCE_DISABLED, "no sky is reflected indoors")
+		view.set_explore_indoors(false)
 		if visit == 0: sky = environment.sky
 		else: check_eq(environment.sky, sky, "reentry reuses the sky resource")
 		for quality: String in ["performance", "balanced", "high"]:
@@ -85,6 +89,7 @@ func test_explore_sky_follows_session_and_preserves_aerial_lighting() -> void:
 			view.set_render_options(quality, 75)
 			check_eq(environment.ambient_light_energy, aerial.ambient_light_energy)
 			check_eq(environment.background_mode, Environment.BG_SKY)
+			check_eq(environment.reflected_light_source, Environment.REFLECTION_SOURCE_DISABLED if quality == "performance" else Environment.REFLECTION_SOURCE_SKY)
 		host.exploration.suspend()
 		check_eq(camera.environment, environment, "controls/focus suspension keeps the sky")
 		check_eq(aerial.background_mode, Environment.BG_COLOR)

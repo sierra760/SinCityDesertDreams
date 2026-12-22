@@ -10,6 +10,7 @@ extends RefCounted
 const PEDESTRIAN_SHADER := preload("res://scripts/traffic/pedestrian_gait.gdshader")
 const METRES_PER_TILE := 16.0
 const ASSET_ROOT := "res://assets/desert-dreams-traffic/"
+const Finish := preload("res://scripts/view/city_model_finish.gd")
 const KINDS: Array[StringName] = [&"car", &"compact", &"sedan", &"taxi", &"pickup", &"van", &"bus", &"truck", &"police", &"fire_engine", &"ambulance", &"military", &"train", &"subway", &"ship", &"sailboat", &"helicopter", &"plane"]
 const NAMES := {&"car": "Desert Cruiser", &"compact": "Compact", &"sedan": "Sedan", &"taxi": "Taxi", &"pickup": "Pickup", &"van": "Delivery Van", &"bus": "City Bus", &"truck": "Freight Truck", &"police": "Police Cruiser", &"fire_engine": "Fire Engine", &"ambulance": "Ambulance", &"military": "Military Transport", &"train": "Rail Locomotive", &"subway": "Subway Car", &"ship": "Harbor Ship", &"sailboat": "Sailboat", &"helicopter": "Helicopter", &"plane": "Airplane", &"pedestrian": "Pedestrian"}
 const TRANSIT_PARTS: Array[StringName] = [&"passenger_carriage", &"passenger_door", &"platform", &"stairs", &"tunnel"]
@@ -135,7 +136,7 @@ static func _collect(node: Node, parent_transform: Transform3D, groups: Dictiona
 							if point.x>.009 and point.y<.095: elbow=maxf(elbow,point.y)
 					var material_key := "%s/%s/%s/%s/%s/%s" % [original.albedo_color, original.roughness, original.metallic, animate_pedestrian,wave_skin,elbow]
 					if not _materials.has(material_key):
-						_materials[material_key] = material
+						_materials[material_key] = Finish.shared_matte(material)
 						if animate_pedestrian:
 							var gait := ShaderMaterial.new()
 							gait.shader = PEDESTRIAN_SHADER
@@ -170,6 +171,7 @@ static func make_detailed_visual(kind: StringName, variant: int = 0) -> ExploreA
 	var path := "res://assets/desert-dreams-exploration/" + String(kind) + ".tscn"
 	if kind != &"pedestrian" and ResourceLoader.exists(path):
 		var visual := (load(path) as PackedScene).instantiate() as ExploreActorVisual
+		Finish.matte_visual(visual)
 		if kind == &"mayormobile":
 			visual.configure_animation({"wheel_radius_m":.42,"wheels":[
 				{"node":"WheelFrontLeft","radius_m":.42,"axis":"X","steer":true},

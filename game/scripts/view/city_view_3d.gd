@@ -82,9 +82,23 @@ func set_explore_occlusion(on: bool) -> void:
 
 ## Inside a building's interior or a station, its own box must not hide the room.
 func set_explore_indoors(indoors: bool) -> void:
-	if indoors == _explore_indoors: return
+	var changed := indoors != _explore_indoors
 	_explore_indoors = indoors
+	# Checked every time: a mod's environment can replace the camera's.
+	apply_explore_reflections()
+	if not changed: return
 	if _explore_occlusion: _apply_explore_occlusion()
+
+
+## The Explore sky shows in window glass (CityModelFinish keeps every other
+## model surface matte). Off indoors, on Performance and in a headset.
+func apply_explore_reflections() -> void:
+	if not is_instance_valid(_exploration_camera) or _exploration_camera.environment == null: return
+	var wanted := not _explore_indoors and render_quality != "performance" \
+		and not VrRenderProfile.is_active(self) and not has_meta(VrRenderProfile.PREPARED)
+	var source := Environment.REFLECTION_SOURCE_SKY if wanted else Environment.REFLECTION_SOURCE_DISABLED
+	var environment := _exploration_camera.environment
+	if environment.reflected_light_source != source: environment.reflected_light_source = source
 
 
 func _apply_explore_occlusion() -> void:

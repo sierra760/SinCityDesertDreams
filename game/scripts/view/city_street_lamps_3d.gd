@@ -10,6 +10,7 @@ class_name CityStreetLamps3D
 extends Node3D
 
 const Globals := preload("res://scripts/view/city_night_globals.gd")
+const Finish := preload("res://scripts/view/city_model_finish.gd")
 const ROOT := "res://assets/desert-dreams-street-lamps/"
 ## Post centre from the tile edge, in the sand verge beyond the sidewalk
 ## (the walking line is 0.10 from the edge), like the street-name blades.
@@ -73,7 +74,10 @@ static func _load_mesh(path: String) -> Mesh:
 	var stack: Array[Node] = [root]
 	while not stack.is_empty() and found == null:
 		var node: Node = stack.pop_back()
-		if node is MeshInstance3D: found = (node as MeshInstance3D).mesh
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+			found = (node as MeshInstance3D).mesh.duplicate() as Mesh
+			for surface: int in found.get_surface_count():
+				found.surface_set_material(surface, Finish.shared_matte(found.surface_get_material(surface)))
 		stack.append_array(node.get_children())
 	root.free()
 	return found
