@@ -45,17 +45,19 @@ func test_save_location_is_a_real_folder_path() -> void:
 	dialog.open("Other Town")
 	check(dialog.hint_label.text.contains(SaveDialog.display_folder(folder)))
 
-func test_picker_title_explains_the_requested_city_file() -> void:
+func test_each_menu_choice_asks_the_system_picker_for_its_own_kind_of_file() -> void:
 	var host: GameHost = load("res://scenes/main.tscn").instantiate()
 	host.preferences_path = "user://prerelease-picker.cfg"
 	root.add_child(host)
 	for frame in 4: await process_frame
-	for title in ["Import Classic City", "Open Saved City"]:
-		var picker := host.files._make_city_picker(title, "*.sc2d ; Saved city")
-		check_eq(picker.title, title)
-		check_eq(picker.use_native_dialog, DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE), "actual city picker follows the current backend capability")
-		host.remove_child(picker)
-		picker.free()
+	var picker: RefCounted = preload("res://tests/helpers/fake_system_file_picker.gd").new()
+	host.files.show_file_picker = picker.open
+	for case: Array in [[host.files.open_import_dialog, SystemFilePicker.Kind.CLASSIC_CITY], [host.files.open_native_load_dialog, SystemFilePicker.Kind.SAVED_CITY]]:
+		(case[0] as Callable).call()
+		check_eq(picker.kind, case[1])
+		check(host.files.picker_modal, "the picker owns input while it is open")
+		picker.finish()
+		check(not host.files.picker_modal and not host.notice_dialog.is_open(), "Cancel returns to the title without a message")
 	host.free()
 	await process_frame
 

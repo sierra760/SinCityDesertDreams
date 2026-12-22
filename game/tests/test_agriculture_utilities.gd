@@ -14,6 +14,10 @@ func test_loads_and_legacy_consumers() -> void:
 	check_eq(params.call("water_load", AgricultureParams.building_id(&"dairy")), 3)
 	check_eq(params.call("power_load", AgricultureParams.building_id(&"greenhouse")), 2)
 	for id in range(266):
+		if id == Buildings.MONUMENT:
+			check_eq(params.call("water_load", id), 0, "a monument needs no water")
+			check_eq(params.call("power_load", id), 0, "a monument needs no power")
+			continue
 		check_eq(params.call("water_load", id), 1 if UtilityParams.is_lot(id) and not UtilityParams.is_water_facility(id) else 0, "legacy water %d" % id)
 		check_eq(params.call("power_load", id), 1 if UtilityParams.is_lot(id) and not Buildings.is_power_plant(id) else 0, "legacy power %d" % id)
 	for state in [&"prepared", &"dormant"]:

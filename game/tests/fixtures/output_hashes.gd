@@ -52,9 +52,9 @@ const HASHES := {
 	"growth_lots/Salton Shores": "19c0580a659d90193b5e2e60fdc27d2dd1925698b621b1a17d12b5258fc0258e",
 	# The paired views include the concrete fire station and solar plant models
 	# and the authored stadium transform used by the stadium show.
-	"growth_view/La Presa": "963396b95bc1ea8f47dc284775a2e13ac4571a9695073e8d18fe7d2816295bb5",
-	"growth_view/Foothills Ranch": "f7be6b492632527f9189f632131c061c2d7cc205d46531f2622507e0fb965be1",
-	"growth_view/Valle del Mar": "d8abe14d7b47a8c955e103024c8a9ccb49929589417ca1af70b625e409f9ef3a",
+	"growth_view/La Presa": "3a12f3c554d033a15389906034850a0fec4bdf1079e5c6f863788f1ff3d932c8",
+	"growth_view/Foothills Ranch": "bf67e687871ff81ce396bb0e6863354eedefb7744c33fb1b4635a0aa9d7ba09e",
+	"growth_view/Valle del Mar": "22c5bcbdf8c3e644ffab37e193d03c76cf7ee05fb92a72867070b30d7f52d391",
 	"growth_batcher/synthetic": "8dcae3a61c329ba42deaede987e93462214ae1def30a8021b45d84d5a1d2e365",
 }
 

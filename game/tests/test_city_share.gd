@@ -61,7 +61,9 @@ func test_shaped_land_and_selected_save_retain_their_own_credit() -> void:
 	paths.append(shaped.path)
 	var restored := SaveFormat.load(shaped.path)
 	check_eq(restored.stage,SaveFormat.STAGE_EDITING)
-	check_eq(restored.generator,JSON.parse_string(JSON.stringify(host.editing_params)))
+	var settings: Dictionary = JSON.parse_string(JSON.stringify(host.editing_params))
+	settings["seed"] = 7 # Restored as the whole number it is, not as JSON's float.
+	check_eq(restored.generator,settings)
 	var previous := FileAccess.get_file_as_bytes(shaped.path)
 	host.sim.city.mayor = "Different Mayor"
 	var result: Dictionary = host.files.prepare_city_share(shaped.path)

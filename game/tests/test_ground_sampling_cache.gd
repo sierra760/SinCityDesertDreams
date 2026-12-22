@@ -111,14 +111,19 @@ func test_completed_scope_does_not_hide_in_place_input_changes() -> void:
 	scope = CityGeometry3D.begin_ground_sampling(city)
 	check_eq(_samples(city,cells),sloped,"new scope reads edited slope")
 	CityGeometry3D.end_ground_sampling(scope)
+	# Floodwater lies on the ground, which keeps its shape beneath it.
+	var dry := CityGeometry3D.surface_corners(city,cell)
 	city.flood_overlay[cell] = 1
-	var flooded := _samples(city,cells)
-	check(flooded!=sloped,"live flood changes sampling and visible water boundary")
+	check_eq(_samples(city,cells),sloped,"a flood leaves the ground samples alone")
+	var flooded := CityGeometry3D.surface_corners(city,cell)
+	check(flooded!=dry,"a live flood raises the visible surface")
 	scope = CityGeometry3D.begin_ground_sampling(city)
-	check_eq(_samples(city,cells),flooded,"new scope reads flood membership")
+	check_eq(CityGeometry3D.surface_corners(city,cell),flooded,"new scope reads flood membership")
 	CityGeometry3D.end_ground_sampling(scope)
 	city.flood_overlay.clear()
-	check_eq(_samples(city,cells),sloped,"removing flood restores prior exact samples")
+	scope = CityGeometry3D.begin_ground_sampling(city)
+	check_eq(CityGeometry3D.surface_corners(city,cell),dry,"removing the flood restores the surface")
+	CityGeometry3D.end_ground_sampling(scope)
 
 func _callback_probe(_revision := -1) -> void:
 	callback_count += 1
