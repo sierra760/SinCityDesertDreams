@@ -396,6 +396,91 @@ func test_coastal_seaport_builds_piers_and_operates() -> void:
 	check_eq(ports.demand_bonus().y, 0)
 
 
+## The sea of `_harbour_city` behind `shore` sloping shore tiles.
+func _sloping_harbour(shore: int) -> Array:
+	var parts := _harbour_city()
+	var c: City = parts[0]
+	for y in City.HEIGHT:
+		for x in range(40, 40 + shore):
+			c.terrain.put(x, y, Terrain.make(Terrain.SLOPE_W, Terrain.SHORE))
+			c.set_heights(x, y, 3, 4)
+	return parts
+
+
+func test_pier_crosses_a_sloping_shore() -> void:
+	for shore in [1, 2, 3]:
+		var parts := _sloping_harbour(shore)
+		var c: City = parts[0]
+		var ctx: SimContext = parts[1]
+		var rect: Rect2i = parts[2]
+		var ports := _make_ports(ctx)
+		_run_days(ctx, ports, 24 * GameClock.DAYS_PER_MONTH)
+		var cranes := _count_in(c, rect, Buildings.CRANE)
+		if shore > PortParams.MAX_SHORE_TILES:
+			check_eq(cranes, 0, "a wide shallow shore is too far to bridge")
+			continue
+		check_ge(cranes, 1, "a crane stands behind %d shore tiles" % shore)
+		check_eq(c.building.count(Buildings.PIER), cranes * PortParams.PIER_LENGTH)
+		check(ports.port_report()[0].operating)
+
+
+func test_pier_never_crosses_flowing_water() -> void:
+	for code: int in [Terrain.STREAM, 0x2E, Terrain.WATERFALL]:
+		var parts := _sloping_harbour(1)
+		var c: City = parts[0]
+		for y in City.HEIGHT: c.terrain.put(40, y, code)
+		var ports := _make_ports(parts[1])
+		_run_days(parts[1], ports, 24 * GameClock.DAYS_PER_MONTH)
+		check_eq(c.building.count(Buildings.PIER), 0)
+
+
+func test_berth_belongs_to_the_cranes_own_pier() -> void:
+	var c: City = _harbour_city()[0]
+	# This crane's pier runs east; another's passes just south of it.
+	c.stamp_building(41, 30, Buildings.CRANE, Zones.SEAPORT)
+	for x in range(42, 46): c.stamp_building(x, 30, Buildings.PIER, Zones.SEAPORT)
+	for x in range(40, 42): c.stamp_building(x, 31, Buildings.PIER, Zones.SEAPORT)
+	check_eq(PortSystem._berth_of(c, Vector2i(41, 30)), Vector2i(46, 30))
+	c.clear_footprint(44, 30)
+	c.clear_footprint(41, 31)
+	check_eq(PortSystem._berth_of(c, Vector2i(41, 30)), Vector2i(46, 30), "a gap in the pier keeps its berth")
+
+
+## Generated coasts slope into the sea everywhere, so a seaport zoned along
+## one has to open and be visited like the hand-made harbor above.
+func test_seaports_open_on_generated_coasts() -> void:
+	for case: Array in [["south", 0, 501], ["west", 40, 12], ["south", 40, 13]]:
+		var c := TerrainGenerator.new().generate({"seed": case[2], "coast": case[0], "hills": case[1], "water": 40, "trees": 40, "river": true}, SimRng.new(case[2]))
+		var rect := Rect2i()
+		# Zone a shore strip as a player would: land first, reaching the water.
+		for along in range(20, 100):
+			for out in range(60, 124):
+				var tile := Vector2i(along, out) if case[0] == "south" else Vector2i(City.WIDTH - 1 - out, along)
+				if c.is_water(tile.x, tile.y): continue
+				if not c.is_flat(tile.x, tile.y): continue
+				var sea := Vector2i.DOWN if case[0] == "south" else Vector2i.LEFT
+				if not PortSystem._pier_reaches(c, tile, sea): continue
+				rect = Rect2i(tile - Vector2i(6, 6), Vector2i(13, 13))
+				break
+			if rect.has_area(): break
+		check(rect.has_area(), "%s: the coast has room for a pier" % [case])
+		if not rect.has_area(): continue
+		for y in range(rect.position.y, rect.end.y):
+			for x in range(rect.position.x, rect.end.x):
+				if c.in_bounds(x, y) and not c.is_water(x, y): c.zone.put(x, y, Zones.make(Zones.SEAPORT))
+		_power_rect(c, rect)
+		var ctx := _context(c, case[2])
+		var ports := _make_ports(ctx)
+		_run_days(ctx, ports, 60 * GameClock.DAYS_PER_MONTH)
+		check_ge(_count_in(c, rect, Buildings.CRANE), 1, "%s: a crane is built" % [case])
+		check(ports.port_report().any(func(r: Dictionary) -> bool: return r.kind == Zones.SEAPORT and r.operating), "%s: the seaport operates" % [case])
+		var visited := false
+		for _i in 500:
+			_run_day(ctx, ports)
+			visited = visited or _count_kind(ports.vehicles(), &"ship") > 0
+		check(visited, "%s: a ship calls" % [case])
+
+
 func test_shallow_berth_blocks_piers() -> void:
 	var c := flat_city()
 	_flood_rect(c, Rect2i(40, 0, City.WIDTH - 40, City.HEIGHT))

@@ -15,6 +15,9 @@ const DEVELOP_CHANCE_DENOMINATOR := 30
 ## Tiles per runway and pier tiles beyond a crane.
 const RUNWAY_LENGTH := 5
 const PIER_LENGTH := 4
+## Pier tiles, counted from the crane, that may cross a sloping shore before
+## the water opens out.
+const MAX_SHORE_TILES := 2
 ## Water height above ground required at the berth beyond the pier.
 const MIN_BERTH_DEPTH := 2
 

@@ -106,11 +106,13 @@ Events:
      existing runway of the other direction the tile becomes a runway
      crossing; existing runway tiles do not count toward the length. Orientation is not stored: a runway tile runs
      east–west when it has a runway neighbor east or west.
-   - A crane needs an empty land tile whose first 4-neighbor in south, east,
-     north, west order is open water, with `PIER_LENGTH + 1` open-water tiles
-     free of buildings in that direction and a berth at the far tile whose
-     water is at least `MIN_BERTH_DEPTH` above its ground. The crane goes on
-     the land tile and `PIER_LENGTH` pier tiles on the water.
+   - A crane needs an empty land tile with `PIER_LENGTH + 1` water tiles free
+     of buildings in a straight line from it; the first of south, east, north
+     and west that fits is used. Up to `MAX_SHORE_TILES` of them, nearest the
+     crane, may be sloping shore; the rest are open water, and the far one is
+     the berth, whose water is at least `MIN_BERTH_DEPTH` above its ground.
+     The crane goes on the land tile and `PIER_LENGTH` pier tiles on the
+     water. Streams and waterfalls carry no pier.
 5. **Operating.** An airport operates when it is powered, has at least
    `AIRPORT_MIN_TILES` tiles and at least one runway. A seaport operates when
    powered with at least `SEAPORT_MIN_TILES` tiles and at least one crane. A

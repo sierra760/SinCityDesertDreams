@@ -687,17 +687,8 @@ func _place_crane(ctx: SimContext, port: Dictionary, pos: Vector2i) -> bool:
 	var city := ctx.city
 	if city.is_water(pos.x, pos.y) or not _empty_tile(city, pos):
 		return false
-	var d := _shore_direction(city, pos)
+	var d := _pier_direction(city, pos)
 	if d == Vector2i.ZERO:
-		return false
-	for i in range(1, PortParams.PIER_LENGTH + 2):
-		var p := pos + d * i
-		if not city.in_bounds(p.x, p.y) or not city.is_open_water(p.x, p.y):
-			return false
-		if city.building_at(p.x, p.y) != Buildings.NONE:
-			return false
-	var berth := pos + d * (PortParams.PIER_LENGTH + 1)
-	if city.water_height(berth.x, berth.y) - city.ground_height(berth.x, berth.y) < PortParams.MIN_BERTH_DEPTH:
 		return false
 	city.stamp_building(pos.x, pos.y, Buildings.CRANE, int(port.kind))
 	# Piers append temporary members even if their water was already zoned.
@@ -712,22 +703,53 @@ func _place_crane(ctx: SimContext, port: Dictionary, pos: Vector2i) -> bool:
 	return true
 
 
-## First neighbour direction (south, east, north, west) that is open water.
-static func _shore_direction(city: City, pos: Vector2i) -> Vector2i:
+## First direction (south, east, north, west) in which a pier reaches a berth.
+static func _pier_direction(city: City, pos: Vector2i) -> Vector2i:
 	for d in SHORE_ORDER:
-		var p := pos + d
-		if city.in_bounds(p.x, p.y) and city.is_open_water(p.x, p.y):
+		if _pier_reaches(city, pos, d):
 			return d
 	return Vector2i.ZERO
 
 
-## The water tile just beyond a crane's piers.
+## Land rarely drops straight into open water: a sloping shore of a tile or
+## two lies between them. The pier may cross it, and from there on needs open
+## water out to a berth deep enough for a ship.
+static func _pier_reaches(city: City, crane: Vector2i, d: Vector2i) -> bool:
+	var opened := false
+	for i in range(1, PortParams.PIER_LENGTH + 2):
+		var p := crane + d * i
+		if not city.in_bounds(p.x, p.y) or city.building_at(p.x, p.y) != Buildings.NONE:
+			return false
+		if city.is_open_water(p.x, p.y):
+			opened = true
+		elif opened or i > PortParams.MAX_SHORE_TILES or not _is_sloping_shore(city.terrain.atv(p)):
+			return false
+	var berth := crane + d * (PortParams.PIER_LENGTH + 1)
+	return city.water_height(berth.x, berth.y) - city.ground_height(berth.x, berth.y) >= PortParams.MIN_BERTH_DEPTH
+
+
+## The water tile just beyond a crane's piers. A neighboring crane's pier can
+## pass beside this one, so a whole run out to open water is looked for first;
+## a pier with a gap still names its berth when there is no such run.
 static func _berth_of(city: City, crane: Vector2i) -> Vector2i:
+	var broken := Vector2i(-1, -1)
 	for d in SHORE_ORDER:
-		var p := crane + d
-		if city.building_at(p.x, p.y) == Buildings.PIER:
-			return crane + d * (PortParams.PIER_LENGTH + 1)
-	return Vector2i(-1, -1)
+		var length := 0
+		while length < PortParams.PIER_LENGTH and city.building_at(crane.x + d.x * (length + 1), crane.y + d.y * (length + 1)) == Buildings.PIER:
+			length += 1
+		if length == 0:
+			continue
+		var berth := crane + d * (PortParams.PIER_LENGTH + 1)
+		if length == PortParams.PIER_LENGTH and city.in_bounds(berth.x, berth.y) and city.is_open_water(berth.x, berth.y):
+			return berth
+		if broken.x < 0:
+			broken = berth
+	return broken
+
+
+## Imported cities also mark waterfalls with the shore's water kind.
+static func _is_sloping_shore(code: int) -> bool:
+	return Terrain.water_kind(code) == Terrain.SHORE and Terrain.slope(code) <= Terrain.PLATEAU
 
 
 # ── Vehicles ─────────────────────────────────────────────────────────────
