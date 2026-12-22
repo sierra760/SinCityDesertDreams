@@ -312,6 +312,10 @@ func test_wrong_typed_header_is_not_listed() -> void:
 			["header", "year", {}], ["header", "day", []], ["header", "funds", "rich"], ["header", "stage", 3]]:
 		var path: String = _load_changed(root, base, case[0], case[1], case[2]).path
 		check_eq(SaveFormat.read_header(path), {}, "%s.%s = %s is not a save header" % [case[0], case[1], case[2]])
+	# Such a file is listed as damaged and never hides the cities beside it.
+	var listed := SaveFormat.list_library(root)
+	check(listed.any(func(row: Dictionary) -> bool: return row.get("damaged", false)))
+	check(listed.any(func(row: Dictionary) -> bool: return not row.get("damaged", false)))
 	# A header with a mayor of the wrong type keeps the neutral credit.
 	var mayor: String = _load_changed(root, base, "header", "mayor", 9).path
 	check_eq(SaveFormat.read_header(mayor).get("mayor", ""), "Mayor")

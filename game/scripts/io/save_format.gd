@@ -954,7 +954,7 @@ static func _unreadable_row(path: String, modified_time: int, newer: bool = fals
 
 
 static func _library_header(path: String, modified_time: int, parsed: Variant) -> Dictionary:
-	if not parsed is Dictionary or parsed.get("format", "") != FORMAT:
+	if not parsed is Dictionary or not parsed.get("format", "") is String or parsed.get("format", "") != FORMAT:
 		return _unreadable_row(path, modified_time)
 	var doc: Dictionary = parsed
 	var version: Variant = doc.get("version", 0)
