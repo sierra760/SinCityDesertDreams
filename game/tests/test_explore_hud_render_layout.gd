@@ -28,6 +28,38 @@ func test_actual_city_footer_critical_flight_status_is_visible_while_captured() 
 func test_actual_city_footer_critical_flight_status_is_visible_while_suspended() -> void:
 	await _check_status_at_size(Vector2i(1280,800),2.0,171.0,true)
 
+func test_short_message_is_drawn_whole_on_desktop_and_tablet() -> void:
+	for case: Array in [[Vector2i(1280,800),false],[Vector2i(640,400),false],[Vector2i(1194,834),true]]:
+		root.size = case[0]
+		var layout := DisplayLayout.new()
+		root.add_child(layout)
+		layout.bind(root)
+		layout.refresh_with_metrics(root.size,1.0)
+		var hud := ExploreHUD.new()
+		root.add_child(hud)
+		hud.bind_layout(layout)
+		hud.set_chrome_insets(44.0,44.0)
+		hud.set_touch_controls_enabled(case[1])
+		hud.show_session(true)
+		for mode: int in [ExploreActorProfile.Mode.WALK,ExploreActorProfile.Mode.FLY]:
+			hud.set_status({"mode":mode,"speed":0.0,"altitude":0.2,"prompt":"F to enter the nearby vehicle","message":"No free parking space nearby. Try a road or an open lot."})
+			await process_frame
+			await process_frame
+			var label := "%s touch %s mode %d" % [case[0],case[1],mode]
+			check_ge(hud._status_scroll.size.y,hud._message_label.size.y,"%s: the whole message has room" % label)
+			check_gt(hud._message_label.size.y,10.0,"%s: the message has a height" % label)
+			var view := hud._status_scroll.get_global_rect()
+			check(view.grow(1.0).encloses(hud._message_label.get_global_rect()),"%s: the message is not clipped" % label)
+			check(hud._status_panel.get_global_rect().encloses(view),"%s: the message is inside its card" % label)
+			var plain := hud._status_panel.size.y
+			hud.set_status({"mode":mode,"speed":0.0,"altitude":0.2,"prompt":"F to enter the nearby vehicle"})
+			await process_frame
+			check(hud._status_panel.size.y < plain,"%s: the card closes up again without a message" % label)
+		hud.free()
+		layout.free()
+	root.content_scale_factor = 1.0
+	await process_frame
+
 func test_compact_passenger_platform_and_door_guidance_stay_visible() -> void:
 	root.size=Vector2i(640,400)
 	var layout := DisplayLayout.new()
@@ -112,6 +144,7 @@ func _check_status_at_size(drawable: Vector2i, backing: float, footer_inset: flo
 	check_gt(message.get_line_count(),1,"long message wraps across usable column width")
 	var bar := status_scroll.get_v_scroll_bar()
 	check_gt(bar.max_value,bar.page,"long message remains vertically scrollable")
+	check_ge(status_scroll.size.y,float(message.get_line_height()),"at least a line of a long message shows at once")
 	status_scroll.scroll_vertical = int(bar.max_value)
 	await process_frame
 	check(status_panel.get_global_rect().encloses(hud._actor_label.get_global_rect()),"scrolling feedback keeps mode visible")

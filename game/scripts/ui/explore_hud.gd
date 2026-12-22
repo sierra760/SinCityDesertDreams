@@ -57,6 +57,8 @@ var _transit_passenger := false
 ## Controls hint: shown briefly after entering Explore and after each change
 ## between walking, driving, flying and riding, and always in the paused panel.
 const HINT_MSEC := 8000
+## Tallest view of the status card's message; a longer one scrolls.
+const MESSAGE_VIEW_HEIGHT := 120.0
 var _hint_panel: PanelContainer
 var _hint_label: Label
 var _panel_hint_label: Label
@@ -320,6 +322,9 @@ func _build() -> void:
 	status_column.name = "ExploreCriticalStatus"
 	status_column.add_theme_constant_override("separation", 4)
 	status_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The message viewport has no height of its own: it fills what the card has
+	# left below the fixed lines, which it only gets when the column fills too.
+	status_column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_critical_scroll = ScrollContainer.new()
 	_critical_scroll.name = "PhoneStatusScroll"
 	_critical_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -557,7 +562,7 @@ func _reflow() -> void:
 	_status_panel.position = available.position + Vector2(margin, margin)
 	if not _suspended: _status_panel.position.y += city_name_height
 	# Hidden controls do not consume the captured player's critical status space.
-	var status_height := minf(150.0, maxf(0.0, available.size.y - margin * 2.0))
+	var status_height := maxf(0.0, available.size.y - margin * 2.0)
 	var status_width := minf(330.0, available.size.x * .39)
 	if _touch_enabled:
 		# Portrait uses a readable compact summary above both thumbs. The
@@ -568,17 +573,17 @@ func _reflow() -> void:
 			status_height = minf(150.0,maxf(44.0,available.size.y-180.0))
 	# Wrapped labels need the intended content width before their minimum height
 	# is queried; otherwise their first layout can count one character per line.
-	for label in [_actor_label, _speed_label, _altitude_label, _prompt_label, _transit_label]:
+	for label in [_actor_label, _speed_label, _altitude_label, _prompt_label, _transit_label, _message_label]:
 		label.size.x = maxf(0.0,status_width - UITheme.MARGIN * 2.0)
 		# Godot 4.7 defers reshaping after resize; refresh the text minimum now
 		# so the parent card never retains its initial one-character line height.
 		label.get_minimum_size()
-	# Without a scrolling message the card fits its lines instead of leaving
-	# an empty band below them.
-	if not _status_scroll.visible:
-		var status_style := _status_panel.get_theme_stylebox(&"panel")
-		var status_chrome := status_style.get_minimum_size().y if status_style != null else 0.0
-		status_height = minf(status_height,maxf(44.0,(status_column as Control).get_combined_minimum_size().y+status_chrome))
+	# The card fits its fixed lines and the message below them. Only a message
+	# too long to read at a glance, or for the space there is, scrolls.
+	var status_style := _status_panel.get_theme_stylebox(&"panel")
+	var status_chrome := status_style.get_minimum_size().y if status_style != null else 0.0
+	var message_height := minf(_message_label.get_minimum_size().y,MESSAGE_VIEW_HEIGHT) if _status_scroll.visible else 0.0
+	status_height = minf(status_height,maxf(44.0,(status_column as Control).get_combined_minimum_size().y+message_height+status_chrome))
 	if phone:
 		var face := UITheme.window_stylebox()
 		face.set_content_margin_all(6)
