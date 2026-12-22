@@ -19,6 +19,9 @@ const AUTOSAVE_FILE_LIMIT := 24
 const AUTOSAVE_INTERVALS: Array[int] = [0, 5, 10, 15]
 ## How many of the most recent autosaves the title reads to make its offer.
 const CONTINUE_SCAN := 6
+## Which unnamed cities' autosaves a named save has overtaken, and the
+## rotation the background recovery copy belongs to.
+const AUTOSAVE_LEDGER := AUTOSAVE_DIR + "/saved.json"
 const CLOUD_STORE_ROOT := "user://cloud-saves"
 ## Shown when a close request has to wait for an open window.
 const QUIT_WAITING_MESSAGE := "Close the open window to quit."
@@ -70,6 +73,8 @@ var _autosave_written: Dictionary = {}
 var _autosave_order := 0
 ## The autosave the open city was loaded from.
 var _autosave_lineage := PackedStringArray()
+## When the copy the open city came back from was written (0 when none).
+var _autosave_opened_at := 0
 ## Copies this session neither writes over nor removes: the one the city was
 ## opened from and the newest one an earlier session left. Worked out when
 ## first needed; a named save made in this session releases them.
@@ -922,10 +927,13 @@ func discard_recovery_copy() -> void:
 
 ## Remember that `city` is the one in the background recovery copy: this
 ## session loaded it from there, or just wrote it there.
-func note_recovery_copy(city: City, path: String = "") -> void:
+func note_recovery_copy(city: City, path: String = "", opened: bool = false) -> void:
 	_recovery_city = weakref(city) if city != null else null
 	_recovery_path = application_recovery_path() if path.is_empty() else path
 	_recovery_revision = FileAccess.get_sha256(_recovery_path)
+	if city == null or city != _host.sim.city: return
+	if opened: _join_recovery_rotation(_recovery_path)
+	else: _note_recovery_rotation()
 
 
 ## Keep the recovery copy `city` was loaded from until the city is saved
@@ -1105,6 +1113,7 @@ func _follow_autosave_city() -> void:
 	_autosave_token = ""
 	_autosave_written = {}
 	_autosave_lineage = PackedStringArray()
+	_autosave_opened_at = 0
 	_autosave_kept = PackedStringArray()
 	_autosave_kept_group = ""
 	_autosave_saved_here = false
@@ -1204,7 +1213,7 @@ func _trim_autosaves(keep_group: String) -> void:
 		rows.sort_custom(_newer_copy_first)
 		var ahead := 0
 		for row: Dictionary in rows:
-			if row.has("unreadable") or not _newer_than_save(row, manual): steps[0].append(row)
+			if row.has("unreadable") or not _newer_than_save(row, manual) or not _overtaken_by(row, group).is_empty(): steps[0].append(row)
 			else:
 				steps[1 if ahead > 0 else (2 if named else 3)].append(row)
 				ahead += 1
@@ -1267,8 +1276,11 @@ func _retire_autosaves_for(saved_path: String) -> void:
 	for path in _autosave_lineage: stale.append(path)
 	for path in stale:
 		if autosave_group(path) != group: _remove_autosave(path)
+	# The copies written before the one this city came back from are its past.
+	if not _autosave_token.is_empty() and _autosave_opened_at > 0: _note_overtaken("new-" + _autosave_token, saved_path, _autosave_opened_at)
 	_autosave_token = ""
 	_autosave_lineage = PackedStringArray()
+	_autosave_opened_at = 0
 	# Everything up to here is in the named save: no copy needs keeping, and
 	# none written so far is progress a later Don't Save declines.
 	_autosave_written = {}
@@ -1293,6 +1305,11 @@ func autosave_entries(manual_headers: Dictionary = {}) -> Array[Dictionary]:
 func _describe_autosave(row: Dictionary, manual_headers: Dictionary = {}) -> void:
 	var manual := autosave_manual_path(autosave_group(String(row["path"])))
 	row["autosave"] = true
+	var overtaken := _overtaken_by(row, autosave_group(String(row["path"])))
+	if not overtaken.is_empty():
+		row["autosave_manual"] = overtaken
+		row["autosave_unsaved"] = false
+		return
 	row["autosave_manual"] = manual if not manual.is_empty() and FileAccess.file_exists(manual) else ""
 	row["autosave_unsaved"] = _newer_than_save(row, manual, manual_headers)
 
@@ -1304,6 +1321,87 @@ static func _newer_than_save(row: Dictionary, manual: String, manual_headers: Di
 	var key := CloudSaveStore.path_key(manual)
 	var saved: Dictionary = manual_headers[key] if manual_headers.has(key) else SaveFormat.read_header(manual)
 	return saved.is_empty() or saved.get("damaged", false) or int(row.get("saved_at", 0)) > int(saved.get("saved_at", 0))
+
+
+## The ledger: {"saved": {group: {"path", "before"}}, "recovery": {"group",
+## "sha256"}, "origin": {group: group}}. "origin" names the rotation a recovery
+## copy set aside under a group of its own came from. An entry removes nothing;
+## it only lets a full folder give up those copies first. Without the ledger an
+## old copy is offered again.
+static func _read_autosave_ledger() -> Dictionary:
+	var ledger := {"saved": {}, "recovery": {}, "origin": {}}
+	var file := FileAccess.open(AUTOSAVE_LEDGER, FileAccess.READ)
+	if file == null or file.get_length() > 65536: return ledger
+	var parser := JSON.new()
+	if parser.parse(file.get_as_text()) != OK or not parser.data is Dictionary: return ledger
+	for key: String in ledger:
+		if parser.data.get(key) is Dictionary: ledger[key] = parser.data[key]
+	return ledger
+
+
+static func _write_autosave_ledger(ledger: Dictionary) -> void:
+	for group: String in ledger.saved.keys():
+		if autosave_files(group).is_empty(): ledger.saved.erase(group)
+	for group: String in ledger.origin.keys():
+		if not ledger.origin[group] is String or autosave_files(group).is_empty(): ledger.origin.erase(group)
+	if ledger.saved.is_empty() and ledger.recovery.is_empty() and ledger.origin.is_empty():
+		if FileAccess.file_exists(AUTOSAVE_LEDGER): DirAccess.remove_absolute(ProjectSettings.globalize_path(AUTOSAVE_LEDGER))
+		return
+	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(AUTOSAVE_DIR)) == OK:
+		SaveFormat._write_replacement(AUTOSAVE_LEDGER, JSON.stringify(ledger).to_utf8_buffer())
+
+
+## Copies of `group` written before `before` led to the city now saved at
+## `path`, and so did those of the rotation it was set aside from. Later ones
+## may be another branch of progress and stay on offer. Saving an older branch
+## as well does not bring back what a later save already covers.
+static func _note_overtaken(group: String, path: String, before: int) -> void:
+	var ledger := _read_autosave_ledger()
+	var noted: Dictionary = {}
+	while not group.is_empty() and not noted.has(group):
+		noted[group] = true
+		if _saved_before(ledger, group) < before: ledger.saved[group] = {"path": path, "before": before}
+		var origin: Variant = ledger.origin.get(group)
+		group = origin if origin is String else ""
+	_write_autosave_ledger(ledger)
+
+
+## Copies of `group` written before this time are in a named save that still
+## exists (0 when there is none).
+static func _saved_before(ledger: Dictionary, group: String) -> int:
+	var entry: Variant = ledger.saved.get(group)
+	if not entry is Dictionary or not entry.get("path") is String or not (entry.get("before") is float or entry.get("before") is int): return 0
+	return int(entry.before) if FileAccess.file_exists(entry.path) else 0
+
+
+## The named save that has overtaken this unnamed city's copy, or "". It
+## counts only while that save exists.
+static func _overtaken_by(row: Dictionary, group: String) -> String:
+	if not group.begins_with("new-"): return ""
+	var ledger := _read_autosave_ledger()
+	return ledger.saved[group].path if int(row.get("saved_at", 0)) < _saved_before(ledger, group) else ""
+
+
+## The recovery copy was just written, for an unnamed city that also has
+## autosaves: remember which, so a later launch knows they are one city.
+func _note_recovery_rotation() -> void:
+	_follow_autosave_city()
+	var group := "new-" + _autosave_token
+	var ledger := _read_autosave_ledger()
+	var known: bool = not _autosave_token.is_empty() and _host.save_path.is_empty() and not autosave_files(group).is_empty()
+	if not known and ledger.recovery.is_empty(): return
+	ledger.recovery = {"group": group, "sha256": _recovery_revision} if known else {}
+	_write_autosave_ledger(ledger)
+
+
+## A city opened from the recovery copy goes on with its own autosaves.
+func _join_recovery_rotation(path: String) -> void:
+	_follow_autosave_city()
+	var recovery: Dictionary = _read_autosave_ledger().recovery
+	var group: Variant = recovery.get("group")
+	if not group is String or not group.begins_with("new-") or recovery.get("sha256") != _recovery_revision or autosave_files(group).is_empty(): return
+	_autosave_token = group.trim_prefix("new-")
+	_autosave_opened_at = int(SaveFormat.read_header(path).get("saved_at", 0))
 
 
 ## Open a rotating autosave. Like a background recovery copy it opens marked
@@ -1330,6 +1428,7 @@ func adopt_autosave(path: String) -> void:
 	if group.begins_with("new-"): _autosave_token = group.trim_prefix("new-")
 	elif _newer_than_save(header, manual): bind_manual_revision(manual, FileAccess.get_sha256(manual) if FileAccess.file_exists(manual) else "")
 	_autosave_lineage = PackedStringArray([path])
+	_autosave_opened_at = int(header.get("saved_at", 0))
 	forget_saved()
 	# The open city is this autosave until something changes.
 	_autosaved_content = save_content()
@@ -1423,7 +1522,12 @@ func preserve_unclaimed_recovery(path: String) -> Error:
 	if error != OK: return error
 	var target := AUTOSAVE_DIR.path_join(group + ".1." + SaveFormat.EXTENSION)
 	error = SaveFormat._write_replacement(target, bytes)
-	if error == OK: _trim_autosaves(group)
+	if error == OK:
+		var ledger := _read_autosave_ledger()
+		if ledger.recovery.get("group") is String and ledger.recovery.get("sha256") == FileAccess.get_sha256(target):
+			ledger.origin[group] = ledger.recovery.group
+			_write_autosave_ledger(ledger)
+		_trim_autosaves(group)
 	return error
 
 

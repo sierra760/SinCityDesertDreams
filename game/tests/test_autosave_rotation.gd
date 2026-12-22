@@ -466,6 +466,98 @@ func test_saving_older_copy_preserves_newer_sibling() -> void:
 		DirAccess.remove_absolute(newer)
 
 
+## Saving a city that came back from an autosave also settles the copies
+## written before it: Continue must not lead back to an older state.
+func test_title_does_not_offer_copies_from_before_the_saved_city() -> void:
+	for from_recovery: bool in [false, true]:
+		_remove_fixture_files()
+		_new_host()
+		var city := _open_city(NAME, false)
+		var copies: Array[String] = []
+		for round in 3:
+			city.funds -= 100
+			check_eq(host.autosave(), OK)
+			copies.append(host.files.last_autosave_path())
+		for round in 3: _stamp(copies[round], 100 + 10 * round)
+		var opened := copies[2]
+		if from_recovery:
+			city.funds -= 100
+			check_eq(host.suspend_for_background(), OK)
+			opened = CityFileFlow.application_recovery_path()
+			# The recovery copy is the latest of them all.
+			for round in 3: _stamp(copies[round], -200)
+		_new_host()
+		check_eq(String(host.files.continue_offer().get("path", "")), opened)
+		host.title_screen.continue_button.pressed.emit()
+		await _wait_for_loading()
+		check(host.in_game)
+		check_eq(host.files.save_city_as(NAME), MANUAL)
+		check_ne(String(host.files.continue_offer().get("name", "")), NAME, "nothing older than the save is offered")
+		_new_host()
+		check(not host.title_screen.continue_button.visible or host.title_screen.continue_button.text != "Continue %s" % NAME)
+		# The older copies are still there to load by hand, marked as older.
+		var kept := 0
+		for row in host.files.autosave_entries():
+			if String(row.path) not in copies: continue
+			kept += 1
+			check_eq(String(row.autosave_manual), MANUAL)
+			check(not row.autosave_unsaved)
+			check(LoadDialog.autosave_text(row).contains("older than your last save"))
+		check_eq(kept, 3 if from_recovery else 2, "no copy is deleted")
+		# Without that save, they are the city's only trace and count again.
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(MANUAL))
+		check_eq(String(host.files.continue_offer().get("name", "")), NAME)
+		# Going on from an old copy makes new progress, which is offered.
+		check(await host.files.load_autosave(copies[0]))
+		host.sim.city.funds -= 7
+		check_eq(host.autosave(), OK)
+		_stamp(host.files.last_autosave_path(), 900)
+		check_eq(String(host.files.continue_offer().get("path", "")), host.files.last_autosave_path())
+
+
+func test_saving_an_older_branch_does_not_bring_back_saved_copies() -> void:
+	var city := _open_city(NAME, false)
+	var copies: Array[String] = []
+	for round in 3:
+		city.funds -= 100
+		check_eq(host.autosave(), OK)
+		copies.append(host.files.last_autosave_path())
+		_stamp(copies[round], 100 + 10 * round)
+	_new_host()
+	check(await host.files.load_autosave(copies[2]))
+	check_eq(host.files.save_city_as(NAME), MANUAL)
+	check(await host.files.load_autosave(copies[0]))
+	check_eq(host.files.save_city_as(OTHER), "user://saves/%s.sc2d" % OTHER)
+	check(FileAccess.file_exists(copies[1]))
+	check_ne(String(host.files.continue_offer().get("path", "")), copies[1], "the copy between them is in the first save")
+
+
+## The recovery copy of a city left behind moves aside when another city is
+## backgrounded. It still belongs with that city's autosaves.
+func test_recovery_copy_set_aside_still_overtakes_its_autosaves() -> void:
+	var city := _open_city(NAME, false)
+	for round in 3:
+		city.funds -= 100
+		check_eq(host.autosave(), OK)
+		_stamp(host.files.last_autosave_path(), -200 + 10 * round)
+	city.funds -= 100
+	var latest := city.funds
+	check_eq(host.suspend_for_background(), OK)
+	_new_host()
+	_open_city(OTHER, false)
+	check_eq(host.suspend_for_background(), OK)
+	host.resume_from_background()
+	var aside := ""
+	for path in _autosave_files():
+		if String(SaveFormat.read_header(path).get("name", "")) == NAME and _funds_in(path) == latest: aside = path
+	check_ne(aside, "")
+	_new_host()
+	check(await host.files.load_autosave(aside))
+	check_eq(host.files.save_city_as(NAME), MANUAL)
+	_new_host()
+	check_ne(String(host.files.continue_offer().get("name", "")), NAME, "its earlier autosaves are not offered")
+
+
 func test_failed_continue_offers_an_older_copy_and_retries_changed_bytes() -> void:
 	var city := flat_city(10000)
 	city.name = NAME

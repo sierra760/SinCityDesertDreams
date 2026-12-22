@@ -322,7 +322,7 @@ func _apply_loaded_city(path: String, personal: bool, result: Dictionary) -> boo
 		_host.files.bind_manual_revision(manual_path, String(result.get("source_sha256", "")))
 		_host.files.mark_saved()
 		if personal and _host.cloud_saves != null: _host.cloud_saves.begin_session(path)
-		if CityFileFlow.is_application_recovery_path(path): _host.files.note_recovery_copy(city, path)
+		if CityFileFlow.is_application_recovery_path(path): _host.files.note_recovery_copy(city, path, true)
 		if _keep_unsaved_recovery(path, city):
 			_host.show_message("Recovered the unfounded map %s. Save it to keep it." % city.name)
 			return true
@@ -335,7 +335,7 @@ func _apply_loaded_city(path: String, personal: bool, result: Dictionary) -> boo
 	_host.files.bind_manual_revision(manual_path, String(result.get("source_sha256", "")))
 	_host.files.mark_saved()
 	if personal and _host.cloud_saves != null: _host.cloud_saves.begin_session(path)
-	if CityFileFlow.is_application_recovery_path(path): _host.files.note_recovery_copy(sim.city, path)
+	if CityFileFlow.is_application_recovery_path(path): _host.files.note_recovery_copy(sim.city, path, true)
 	var recovered := _keep_unsaved_recovery(path, sim.city)
 	loaded_speed = sim.speed
 	if sim.budget_review_pending and not sim.stats.auto_budget:

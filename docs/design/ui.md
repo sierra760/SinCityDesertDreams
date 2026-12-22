@@ -356,17 +356,22 @@ do not invoke plain Build shortcuts. Temporary bulldozing restores the prior too
 even when none was selected, on key release, focus loss, menu or modal entry.
 Explicit tool choices and city/Explore transitions clear stale held state.
 
-Automatic backups use `user://autosaves/autosave.sc2d`, separate from named saves.
-Load lists the managed backup with recovery guidance; recovery leaves the manual
-save target unset so Save asks for a name. A yearly backup opens paused like
-every loaded city, with or without Auto budget. A recovered city that was never
-saved under a name counts as unsaved (leaving it asks first) and its recovery
-copy is kept, also across later trips to the background, until the city is
-saved. Legacy `saves/autosave.sc2d` remains a
-normal save. Save As accepts a pasted .sc2d suffix once and shows the actual save
-folder: `%APPDATA%\...` on Windows, `~/...` on macOS and its Files app location
-(On My iPhone or iPad → SC2D) on iOS. Load City shows saved dates in local time
-without seconds. File pickers keep their task title.
+Automatic backups use `user://autosaves/autosave.sc2d`, separate from named
+saves. Load lists the managed backup with recovery guidance; recovery leaves the
+manual save target unset so Save asks for a name. A yearly backup opens paused
+like every loaded city, with or without Auto budget. A recovered city that was
+never saved under a name counts as unsaved (leaving it asks first) and its
+recovery copy is kept, also across later trips to the background, until the city
+is saved. Saving a city that came back from an autosave or the recovery copy
+also overtakes the autosaves written before that copy: the title no longer
+offers them and Load lists them as older than the save, for as long as that save
+exists. `user://autosaves/saved.json` records this. It deletes nothing itself,
+but a full autosave folder gives up overtaken copies first. Legacy
+`saves/autosave.sc2d` remains a normal save. Save As accepts a pasted .sc2d
+suffix once and shows the actual save folder: `%APPDATA%\...` on Windows,
+`~/...` on macOS and its Files app location (On My iPhone or iPad → SC2D) on
+iOS. Load City shows saved dates in local time without seconds. File pickers
+keep their task title.
 
 ## Platform wording
 
