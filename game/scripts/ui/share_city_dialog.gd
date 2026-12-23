@@ -65,7 +65,7 @@ func open(prepared: Dictionary) -> void:
 	details.text = "%s%s\n\nA playable copy is ready. Your normal save stays where it is.\n\nRecipients can open the .sc2d file with Load City → Browse." % [copy.name,mayor_line]
 	share_button.visible = platform.available()
 	reveal_button.visible = not MobilePlatform.is_mobile()
-	feedback.text = "Choose Messages, Mail, AirDrop or another available app." if platform.available() else ("In Files, open SC2D → shared-cities. Attach %s from folder %s to a message or email." % [String(copy.path).get_file(),String(copy.path).get_base_dir().get_file()] if MobilePlatform.is_mobile() else "Select %s, then attach %s to a message or email." % [reveal_button.text, String(copy.path).get_file()])
+	feedback.text = "Choose Messages, Mail, AirDrop or another available app." if platform.available() else ("In Files, open Sin City → shared-cities. Attach %s from folder %s to a message or email." % [String(copy.path).get_file(),String(copy.path).get_base_dir().get_file()] if MobilePlatform.is_mobile() else "Select %s, then attach %s to a message or email." % [reveal_button.text, String(copy.path).get_file()])
 	if OS.get_name() == "Android": feedback.text = "Sharing is not available in this Android build."
 	visible = true
 	UIFactory.contain_modal_focus(self,share_button if share_button.visible else done_button)

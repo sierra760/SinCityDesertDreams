@@ -118,12 +118,12 @@ func folder_hint() -> String:
 static func display_folder(folder: String, os_name: String = OS.get_name(), environment: Dictionary = {}) -> String:
 	if os_name == "iOS":
 		# user:// is the app's Documents folder, which the Files app shows as
-		# On My iPhone (or iPad) → SC2D; a container path means nothing there.
+		# On My iPhone (or iPad) → Sin City; a container path means nothing there.
 		var base := String(environment.get("user_dir", ProjectSettings.globalize_path("user://"))).trim_suffix("/")
 		var inside := folder.trim_suffix("/")
 		var relative := inside.substr(base.length()).trim_prefix("/") if inside == base or inside.begins_with(base + "/") else ""
 		var device := "iPad" if String(environment.get("model", OS.get_model_name())).begins_with("iPad") else "iPhone"
-		return "Files → On My %s → SC2D%s" % [device, "" if relative.is_empty() else " → " + relative.replace("/", " → ")]
+		return "Files → On My %s → Sin City%s" % [device, "" if relative.is_empty() else " → " + relative.replace("/", " → ")]
 	if os_name == "Windows":
 		# Windows players paste %APPDATA% paths into Explorer; "~" and forward
 		# slashes are Unix shorthand there.

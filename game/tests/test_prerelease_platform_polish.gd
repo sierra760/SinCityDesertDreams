@@ -99,9 +99,9 @@ func test_secret_code_chord_leaves_text_fields_alone() -> void:
 func test_ios_save_folder_names_the_files_location() -> void:
 	var docs := "/private/var/mobile/Containers/Data/Application/ABC/Documents"
 	check_eq(SaveDialog.display_folder(docs + "/saves","iOS",{"user_dir":docs + "/","model":"iPhone17,1"}),
-		"Files → On My iPhone → SC2D → saves")
+		"Files → On My iPhone → Sin City → saves")
 	check_eq(SaveDialog.display_folder(docs + "/saves","iOS",{"user_dir":docs,"model":"iPad16,3"}),
-		"Files → On My iPad → SC2D → saves")
+		"Files → On My iPad → Sin City → saves")
 
 # Guards against: iPad Help pointing at an iPhone-only Menu button and
 # listing the iPhone drawer layout.
