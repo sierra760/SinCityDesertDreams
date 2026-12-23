@@ -85,3 +85,9 @@ tools/blender_exploration/build_agriculture.py:29
 
 # Godot's official release checksum list is named for its SHA-512 algorithm.
 tools/ci/setup_godot.py:35
+
+# The name of the public GeoNames file the place list is built from.
+tools/build_place_index.py:12
+tools/build_place_index.py:131
+tools/tests/test_build_place_index.py:26
+game/data/real_world_terrain_notices.txt:76

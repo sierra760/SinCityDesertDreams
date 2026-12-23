@@ -155,9 +155,11 @@ It is not covered by this project's asset license. The re-encoded copy in
 Real-world terrain data keeps its providers' terms. Elevation comes from the
 Mapzen/Joerd terrain tiles, which credit USGS, NOAA and other national
 providers; water comes from ESA WorldCover 2021 under CC BY 4.0. The terrain
-chooser's street map and place search use OpenStreetMap data, © OpenStreetMap
-contributors, under the Open Database License (ODbL) 1.0. The game modifies the
-terrain data for play; no provider endorses it. Full credits, licenses and
+chooser's street map and online place search use OpenStreetMap data,
+© OpenStreetMap contributors, under the Open Database License (ODbL) 1.0. Its
+built-in place list, `game/data/places.bin`, is adapted from GeoNames under
+CC BY 4.0. The game modifies the terrain and place data for play; no provider
+endorses it. Full credits, licenses and
 source links are in `game/data/real_world_terrain_notices.txt`, which every
 export preset bundles and the game shows offline from its data sources buttons.
 

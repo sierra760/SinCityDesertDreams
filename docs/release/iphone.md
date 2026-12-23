@@ -56,6 +56,7 @@ representative cities.
 
 Privacy opens from the title screen or Help menu and works offline. On iOS,
 Explore Mods lists only the mission packs bundled in the app; adding,
-importing and reloading packs are hidden and refused. Compatible configured search
-providers can show terrain-location suggestions after typing pauses; public
-Nominatim remains unavailable on iOS. No provider key is stored in the app.
+importing and reloading packs are hidden and refused. The terrain chooser suggests
+towns and cities from a list built into the game, offline; public Nominatim remains
+unavailable on iOS, and a compatible configured provider can add online
+suggestions. No provider key is stored in the app.

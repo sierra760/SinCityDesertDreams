@@ -1,5 +1,7 @@
 # Free location autocomplete deployment
 
+**Optional and not in use.** Since December 2026 the game suggests towns and cities from its own built-in list on every platform. This service would only add landmarks and addresses to the suggestions, and online search on iOS.
+
 Prepared for new free accounts; not deployed. The Godot app contains no Geoapify key. Its existing validated remote map configuration can enable this provider without changing the search code.
 
 Geoapify's free plan permits commercial production use with attribution: 3,000 credits/day, up to 5 requests/sec; autocomplete costs one credit/request. First paid tier is $59/month; no paid enrollment is part of this setup. Cloudflare Workers Free and SQLite Durable Objects Free each include 100,000 requests/day; free limits stop operations rather than adding usage charges. Recheck dashboard plan selection at deployment. [Geoapify pricing](https://www.geoapify.com/pricing/), [autocomplete costs](https://www.geoapify.com/address-autocomplete/), [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).

@@ -72,4 +72,10 @@ Copyright and license: https://www.openstreetmap.org/copyright
 Tile usage policy: https://operations.osmfoundation.org/policies/tiles/
 Nominatim usage policy: https://operations.osmfoundation.org/policies/nominatim/
 
+geonames-places — GeoNames towns and cities
+The place names suggested while you type come from GeoNames (cities1000, admin1CodesASCII and countryInfo, downloaded December 22, 2026). The game keeps names, other spellings, positions, populations and regions, leaves out former places and city districts, and stores positions to about 100 metres. These modifications are by Bristlecone Artists LLC, not endorsed by GeoNames. The list is used only on your device and nothing from it is saved with a city.
+Data © GeoNames, https://www.geonames.org/
+Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+GeoNames data is provided as is, without warranty of accuracy, timeliness or completeness.
+
 These data notices apply separately from the game's code and asset licenses. The source links above are references shown as text; opening this notice uses only this bundled file and needs no connection or terrain cache.

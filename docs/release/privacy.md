@@ -16,7 +16,8 @@ The publisher answered “I don't know” when asked for support email, policy U
 | Map configuration | IP, user agent, request path | Publisher host unknown; current DNS lookup failed | Identify actual hosting account, logging/CDN/security-log policy and retention |
 | OSM map tiles | IP, user agent, selected tile coordinates | Provider policy | Confirm Apple data types/purposes from actual use and current policy |
 | Terrarium/WorldCover S3 terrain | IP and selected tile coordinates | Provider policy | Confirm retention and downstream privacy disclosure |
-| Prepared Geoapify autocomplete proxy | Partial text after a pause, language; Cloudflare receives client IP, Geoapify receives proxy IP | Proxy bounded 15-minute memory suggestions, aggregate counters persisted; Geoapify successful request information generally ≤24h | Free accounts/key/endpoint not configured; confirm Cloudflare platform retention and Apple disclosures before enabling |
+| Built-in town and city suggestions | Nothing; the lookup runs on the device | None | None |
+| Prepared Geoapify autocomplete proxy, not used by current builds | Partial text after a pause, language; Cloudflare receives client IP, Geoapify receives proxy IP | Proxy bounded 15-minute memory suggestions, aggregate counters persisted; Geoapify successful request information generally ≤24h | Free accounts/key/endpoint not configured; confirm Cloudflare platform retention and Apple disclosures before enabling |
 
 Apple defines collection as off-device transmission plus retention beyond servicing a request. A local-only game loop does not establish “Data Not Collected” for the optional network services. IP classification depends on its actual purpose; selected terrain coordinates are not automatically a user's location. Do not infer a data category merely from URL shape. [Apple privacy details](https://developer.apple.com/app-store/app-privacy-details/).
 

@@ -34,10 +34,18 @@ During imported terrain editing, **Reset imported terrain** restores the origina
 
 Online access is needed to enter/acquire new source terrain and to rebuild the chooser's preview; a saved city does not need its cache. Source checks expire after one minute and are repeated after returning to the app. Closing the chooser cancels its pending work. On desktop, switching to another window keeps downloads going and only an operating-system pause or suspend cancels them; on phones and tablets, leaving the app cancels them.
 
+## Finding a place
+
+As the player types, the chooser suggests up to five towns and cities from a list shipped with the game (`game/data/places.bin`, read by `TerrainPlaceList`). It works on every platform, offline, and sends nothing. It holds about 172,000 places of 1,000 people or more, or that are a local seat of government, from GeoNames. Accents, punctuation and capitals do not matter, larger places have other spellings (Wien, 東京, NYC), and a region or country narrows the name ("springfield il", "Paris, Texas"). It does not know mountains, lakes, parks or street addresses.
+
+Pressing **Search** asks the online provider, which knows more kinds of place. Where there is none, as on iOS with the built-in settings, Search uses the list. If the online search fails or finds nothing, matching places from the list are shown instead.
+
+To refresh the list, download the three GeoNames files named in `tools/build_place_index.py`, run it on their folder, and update the date in `game/data/real_world_terrain_notices.txt`.
+
 ## Sources and limits
 
 **Data Sources** in the chooser, or **Terrain Data Sources** in Help, opens the bundled full offline credits. Elevation comes from the public Mapzen/Joerd Terrarium terrain collection and its credited providers. Water is ESA WorldCover 2021 v200, class 80, under CC BY 4.0. It represents mapped 2021 water, not current shorelines, tides, drought levels or guaranteed navigable channels. Narrow features and steep relief are adapted to the game grid; negative dry elevations remain dry.
 
-The importer uses direct HTTPS to the two allowlisted public collections. It needs no account or API key. The chooser's street map and place search use the OpenStreetMap Foundation's public tile and Nominatim services (map data © OpenStreetMap contributors, ODbL), also without an account; the credit stays on the map. The game uses a `SinCityDesertDreams/<version>` User-Agent, as both usage policies require. Nothing from the map or search is saved with a city.
+The importer uses direct HTTPS to the two allowlisted public collections. It needs no account or API key. The chooser's street map and online place search use the OpenStreetMap Foundation's public tile and Nominatim services (map data © OpenStreetMap contributors, ODbL), also without an account; the credit stays on the map. The game uses a `SinCityDesertDreams/<version>` User-Agent, as both usage policies require. Nothing from the map or search is saved with a city.
 
 The providers can be switched, or either service turned off, without an app update: the chooser reads a small published settings file at most hourly and uses it only when every field validates, keeping the last valid copy for offline use. Until a valid copy has been fetched, the built-in OpenStreetMap tile and Nominatim search settings apply. A provider that offers 512 px (@2x) tiles is used at that density on Retina and other high-density screens. Resource, time, coverage and format limits may reject a selection; a larger square is not guaranteed to fit them. Completed-city provenance stores validated selection/settings, dataset identity, access time and bounded source identity/hash records, not fetched URLs or source bodies.

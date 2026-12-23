@@ -744,12 +744,15 @@ func test_search_can_be_turned_off_remotely() -> void:
  var child := dialog.terrain_dialog
  maps.serve()
  await pump()
- check(not child.search_field.editable and child.search_button.disabled,"search controls are disabled")
- check(child.search_status.text.contains("turned off"))
+ check(child.search_field.editable and not child.search_button.disabled,"the built-in list still answers")
  var before: int=maps.starts.size()
  child.search_field.text="Las Vegas"
  child.search_place()
  check(maps.starts.slice(before).all(func(item: Dictionary) -> bool: return item.url.ends_with(".png")),"no search request while off")
+ check_eq(child.search_results.get_child(0).text,"Las Vegas, Nevada, United States")
+ child.place_list_path=""
+ child._sync_search_service()
+ check(not child.search_field.editable and child.search_button.disabled,"with neither, search controls are disabled")
 
 func test_geojson_search_formats() -> void:
  var photon := TerrainPlaceSearch.parse(JSON.stringify({"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-114.41,36.21]},"properties":{"osm_id":1,"name":"Lake Mead","state":"Nevada","country":"United States","extent":[-114.84,36.43,-114.10,36.00]}}]}),"geojson")
@@ -884,7 +887,7 @@ func test_provider_change_cancels_deferred_cached_place_reply() -> void:
  child.apply_map_config(_place_provider_config(true))
  await pump()
  check_eq(child.search_results.get_child_count(),0,"old provider's deferred memory result is canceled")
- check_eq(child.search_status.text,"Search © New Provider")
+ check_eq(child.search_status.text,TerrainPlaceList.CREDIT+" · Search © New Provider")
  check(not child.search_button.disabled)
 
 func test_same_query_after_provider_change_keeps_new_provider_reply() -> void:

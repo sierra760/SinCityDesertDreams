@@ -40,8 +40,9 @@ The optional real-world terrain chooser contacts its configured street-map
 and place-search providers while open, and checks a small settings file on
 this project's server that names those providers. Downloading terrain contacts
 two public elevation and water datasets. These terrain services need no player
-account. Public Nominatim search is disabled on iOS, where a configured
-place-search service is required. See [real-world terrain](docs/design/real-world-terrain.md)
+account. Town and city suggestions come from a list built into the game and work
+on every platform without a connection; public Nominatim search is disabled on
+iOS. See [real-world terrain](docs/design/real-world-terrain.md)
 for data sources and saved terrain provenance.
 
 The score, interface sounds and effects are made for this game; see `docs/design/audio.md`.
@@ -282,8 +283,9 @@ additional permission and the full GPL offline.
 
 Real-world terrain uses elevation from the Mapzen/Joerd terrain tiles (USGS,
 NOAA and other providers) and water from ESA WorldCover 2021 (CC BY 4.0). The
-terrain chooser's street map and place search use map data © OpenStreetMap
-contributors (ODbL 1.0). Full credits and terms ship with the game in
+terrain chooser's street map and online place search use map data ©
+OpenStreetMap contributors (ODbL 1.0); its built-in place list is adapted from
+GeoNames (CC BY 4.0). Full credits and terms ship with the game in
 [`game/data/real_world_terrain_notices.txt`](game/data/real_world_terrain_notices.txt);
 open them from **Help → Playing the Game… → Terrain Data Sources** or the
 chooser's **Data sources** button.

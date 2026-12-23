@@ -121,6 +121,7 @@ func test_export_network_permissions_and_source_notice() -> void:
   if platform.is_empty(): continue
   presets+=1
   check(String(cfg.get_value(section,"include_filter","")).split(",").count("data/real_world_terrain_notices.txt")==1,"each preset bundles plain-text notice once")
+  check(String(cfg.get_value(section,"include_filter","")).split(",").count("data/places.bin")==1,"each preset bundles the place list once")
   var opts := section+".options"
   if platform=="Android": check_eq(cfg.get_value(opts,"permissions/internet",false),true)
   if platform=="macOS":

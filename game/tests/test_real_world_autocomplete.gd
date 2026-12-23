@@ -17,6 +17,9 @@ func before_each() -> void:
  dialog.map_config.configure_cache("")
  dialog.place_search.request_factory=maps.factory
  dialog.place_search.platform_name="iOS"
+ # These cover a published provider alone; test_terrain_place_list covers the
+ # built-in list and the two together.
+ dialog.place_list_path=""
  root.add_child(dialog)
  dialog.open({})
  dialog.apply_map_config(provider())

@@ -58,7 +58,8 @@ Fonts, real-world terrain and map data and other third-party material retain
 their own terms. Font license notices are bundled under assets/fonts/ and are
 also shown under License and Credits.
 Real-world terrain and map data credits (Mapzen/Joerd terrain tiles, ESA
-WorldCover 2021 under CC BY 4.0, OpenStreetMap contributors under ODbL 1.0)
+WorldCover 2021 under CC BY 4.0, OpenStreetMap contributors under ODbL 1.0,
+GeoNames under CC BY 4.0)
 are bundled in data/real_world_terrain_notices.txt.
 The drive-in theaters show The Great Train Robbery (1903), directed by
 Edwin S. Porter for the Edison Manufacturing Company, which is in the public

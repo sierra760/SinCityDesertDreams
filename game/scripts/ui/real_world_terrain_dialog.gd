@@ -13,6 +13,10 @@ var importer: RealWorldImporter
 var extent_map: TerrainExtentMap
 var basemap: TerrainBasemap
 var place_search: TerrainPlaceSearch
+## Built-in towns and cities, suggested as the player types. An empty path
+## leaves only the online provider.
+var place_list := TerrainPlaceList.new()
+var place_list_path := TerrainPlaceList.PATH
 var map_config: TerrainMapConfig
 var search_field: LineEdit
 var search_button: Button
@@ -60,6 +64,7 @@ var _place_reveal_pending := false
 var _search_configured := false
 var _autocomplete_timer: Timer
 var _search_provider_link: LinkButton
+var _place_list_task := -1
 
 func _init() -> void:
  name="RealWorldTerrainDialog"
@@ -107,7 +112,7 @@ func _init() -> void:
  _autocomplete_timer.one_shot=true
  add_child(_autocomplete_timer)
  _autocomplete_timer.timeout.connect(func() -> void:
-  if is_visible_in_tree() and place_search.autocomplete_enabled(): search_place())
+  if is_visible_in_tree() and place_search.autocomplete_enabled(): _search_online(true))
  search_field.text_submitted.connect(func(_text: String) -> void: search_place())
  search_button=_button(search_row,"Search",search_place)
  search_status=_label(body,"")
@@ -299,6 +304,7 @@ func open(values: Dictionary) -> void:
  # Published provider settings apply when they arrive; until then the last
  # valid copy (or the built-in default) is already in use.
  map_config.refresh()
+ _load_place_list()
  if not _packet_selection.is_empty(): _rebuild_delay=0.25
  _update_actions()
  UIFactory.contain_modal_focus(self,retry_button if not _online else download_button)
@@ -314,6 +320,7 @@ func close() -> void:
  _sync_search_button()
  map_config.cancel()
  if importer!=null: importer.set_visible(false)
+ _release_place_list()
  visible=false
  closed.emit()
 func cancel_work() -> void:
@@ -333,7 +340,7 @@ func reset_session() -> void:
  _preview_diagnostics.clear()
  diagnostics_label.text="The playable preview appears here. Elevation and water are adapted to the city's terrain grid."
  progress_label.text="Choose a square, then download its terrain."
- _clear_places(place_search.attribution())
+ _clear_places(_search_credit())
 func suspend() -> void:
  sources_dialog.close()
  cancel_work()
@@ -506,71 +513,131 @@ func _candidate_ready(generation: int,candidate: Dictionary) -> void:
 func apply_map_config(value: Dictionary) -> void:
  basemap.configure_provider(value.tiles)
  var search_changed := place_search.configure_provider(value.search)
- var searchable := place_search.enabled()
- search_field.editable=searchable
- _sync_search_button()
- search_field.placeholder_text="Search for a place" if searchable else "Place search is unavailable"
- _search_provider_link.visible=searchable and not place_search.attribution_url().is_empty()
- _search_provider_link.text="Powered by Geoapify" if TerrainMapConfig.host(place_search.attribution_url())=="www.geoapify.com" else "Search provider"
+ _sync_search_service()
  if search_changed or not _search_configured:
   _autocomplete_timer.stop()
   _search_status_query=""
-  _clear_places(place_search.attribution() if searchable else "Place search is turned off. Drag the map or type coordinates instead.")
+  _clear_places(_search_credit() if search_field.editable else "Place search is turned off. Drag the map or type coordinates instead.")
  _search_configured=true
  extent_map.request_tiles()
  extent_map.queue_redraw()
 
-## Clear obsolete suggestions and debounce only when the provider permits it.
+## Match the search controls to what can answer: the online provider, the
+## built-in list, or neither.
+func _sync_search_service() -> void:
+ var online := place_search.enabled()
+ var searchable := online or not place_list_path.is_empty()
+ search_field.editable=searchable
+ _sync_search_button()
+ search_field.placeholder_text="Search for a place" if online else "Search for a town or city" if searchable else "Place search is unavailable"
+ _search_provider_link.visible=online and not place_search.attribution_url().is_empty()
+ _search_provider_link.text="Powered by Geoapify" if TerrainMapConfig.host(place_search.attribution_url())=="www.geoapify.com" else "Search provider"
+
+## Read the built-in list away from the main thread; it takes a moment on
+## slower devices and the player has not typed anything yet.
+func _load_place_list() -> void:
+ if place_list_path.is_empty() or place_list.is_loaded() or _place_list_task>=0: return
+ _place_list_task=WorkerThreadPool.add_task(place_list.load_file.bind(place_list_path),false,"Place list")
+func _finish_place_list() -> void:
+ if _place_list_task<0: return
+ WorkerThreadPool.wait_for_task_completion(_place_list_task)
+ _place_list_task=-1
+ if place_list.is_loaded(): return
+ # A build without a readable list still has the online provider, if any.
+ place_list_path=""
+ _sync_search_service()
+func _release_place_list() -> void:
+ _finish_place_list()
+ place_list=TerrainPlaceList.new()
+func _exit_tree() -> void: _finish_place_list()
+
+## Who the suggestions and the online search come from.
+func _search_credit() -> String:
+ var credits := PackedStringArray()
+ if not place_list_path.is_empty(): credits.append(TerrainPlaceList.CREDIT)
+ if place_search.enabled(): credits.append(place_search.attribution())
+ return " · ".join(credits)
+
+## Suggest places from the built-in list at once. The online provider is asked
+## too, after a pause, only when it permits searching as the player types.
 func _search_text_changed(_text: String) -> void:
  _autocomplete_timer.stop()
  place_search.cancel()
  _search_status_query=""
- _clear_places(place_search.attribution())
+ _clear_places(_search_credit())
  _sync_search_button()
- if not is_visible_in_tree() or not place_search.autocomplete_enabled(): return
- if TerrainPlaceSearch.normalize(search_field.text).length()<place_search.min_chars(): return
+ if not is_visible_in_tree(): return
+ var query := TerrainPlaceSearch.normalize(search_field.text)
+ if not _show_suggestions(query,_search_credit()) and not place_list_path.is_empty() and query.length()>=TerrainPlaceList.MIN_CHARS:
+  _clear_places("No town or city matches “%s”. %s"%[query,"Press Search to look for other places." if place_search.enabled() else "Drag the map or type coordinates instead."])
+ if not place_search.autocomplete_enabled() or query.length()<place_search.min_chars(): return
  _autocomplete_timer.start(float(place_search.debounce_ms())/1000.0)
 
-## Explicit submit is available as well as debounced compatible-provider search.
+## List built-in places for the text under a status line; false when none match.
+func _show_suggestions(query: String,status: String) -> bool:
+ if place_list_path.is_empty(): return false
+ _load_place_list()
+ _finish_place_list()
+ var places := place_list.search(query)
+ if places.is_empty(): return false
+ _show_places(places,status)
+ return true
+
+## Return or Search: ask the online provider, or the built-in list without one.
 func search_place() -> void:
  _autocomplete_timer.stop()
- if not place_search.enabled(): return
+ if place_search.enabled():
+  _search_online(false)
+  return
+ if place_list_path.is_empty(): return
+ var query := TerrainPlaceSearch.normalize(search_field.text)
+ if query.length()<TerrainPlaceList.MIN_CHARS: _clear_places("Type a town or city to search.")
+ elif not _show_suggestions(query,"Choose a place from the list. "+TerrainPlaceList.CREDIT): _clear_places("No town or city matches “%s”. Drag the map or type coordinates instead."%query)
+
+## While the player is still typing, the built-in suggestions stay up until the
+## online answer replaces them.
+func _search_online(typing: bool) -> void:
  var query := TerrainPlaceSearch.normalize(search_field.text)
  if query.length()<place_search.min_chars():
-  _clear_places("Type a place name to search.")
+  if not typing: _clear_places("Type a place name to search.")
   return
  _search_status_query=query
- _clear_places("Searching for “%s”…"%query)
+ if not typing or search_results.get_child_count()==0: _clear_places("Searching for “%s”…"%query)
  search_button.disabled=true
  place_search.search(query)
 func _sync_search_button() -> void:
- search_button.disabled=not place_search.enabled() or place_search.is_searching()
+ search_button.disabled=not search_field.editable or place_search.is_searching()
 func _clear_pending_search_status() -> void:
  if _search_status_query.is_empty(): return
  _search_status_query=""
- _clear_places(place_search.attribution())
+ _clear_places(_search_credit())
 func _complete_search_status(query: String) -> bool:
  _sync_search_button()
  if query!=_search_status_query: return false
  _search_status_query=""
  if not visible or query!=TerrainPlaceSearch.normalize(search_field.text):
-  _clear_places(place_search.attribution())
+  _clear_places(_search_credit())
   return false
  return true
 func _places_found(query: String,results: Array) -> void:
  if not _complete_search_status(query): return
  if results.is_empty():
-  _clear_places("No places found for “%s”."%query)
+  var none := "No places found for “%s”."%query
+  if not _show_suggestions(query,none+" "+TerrainPlaceList.CREDIT): _clear_places(none)
   return
- _clear_places(place_search.attribution())
- for result in results:
-  var button := UIFactory.make_button(result.name,result.name)
+ _show_places(results,place_search.attribution())
+func _show_places(places: Array,status: String) -> void:
+ _clear_places(status)
+ for place in places:
+  var button := UIFactory.make_button(place.name,place.name)
   button.alignment=HORIZONTAL_ALIGNMENT_LEFT
   button.clip_text=true
   button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
   button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   search_results.add_child(button)
-  button.pressed.connect(choose_place.bind(result))
+  button.pressed.connect(choose_place.bind(place))
+ # Down from the field reaches the first place, even with a button beside it.
+ search_field.focus_neighbor_bottom=search_field.get_path_to(search_results.get_child(0))
  if not _place_reveal_pending:
   _place_reveal_pending=true
   get_tree().process_frame.connect(_reveal_place_results.bind(1),CONNECT_ONE_SHOT)
@@ -591,9 +658,10 @@ func _reveal_place_results(frames_left: int) -> void:
  scroll.ensure_control_visible(search_field)
 func _place_search_failed(query: String,detail: String) -> void:
  if not _complete_search_status(query): return
- _clear_places(detail+". The map and square still work.")
+ if not _show_suggestions(query,detail+". "+TerrainPlaceList.CREDIT): _clear_places(detail+". The map and square still work.")
 func _clear_places(status: String) -> void:
  search_status.text=status
+ search_field.focus_neighbor_bottom=NodePath()
  for child in search_results.get_children():
   search_results.remove_child(child)
   child.queue_free()
