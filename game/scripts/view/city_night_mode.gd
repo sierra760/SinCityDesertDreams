@@ -459,7 +459,7 @@ func _consider(material: Material, code: int = -1) -> void:
 			_setup(base,existing.role,existing.saved,code)
 			_apply_material(existing)
 		return
-	var role := role_for(base.resource_name)
+	var role := Roles.role_of(base)
 	if role == Role.NONE: return
 	var record := {"material":base,"role":role,"saved":_save(base),"code":code if casino else -1}
 	_prepared[base.get_instance_id()] = record

@@ -186,6 +186,7 @@ func _measure() -> void:
 		legend.custom_minimum_size = Vector2(width,0)
 		legend.size = Vector2(width,0)
 		legend.position = bounds.position + Vector2(left+8,menu_inset+8)
+		_host.city_view_3d.overlay_legend.map_limit = bounds.end - Vector2(8,status_bar.size.y + 60.0)
 	query_panel.offset_right = bounds.end.x - full.size.x - 8
 	query_panel.set_meta("display_usable_rect",bounds)
 	var compact_inspector := phone_layout and bounds.size.x >= 560 and bounds.size.y < 500

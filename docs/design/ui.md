@@ -82,6 +82,8 @@ Play uses one aerial 3D city, menu bar above, construction palette at left,
 status strip below and minimap inside the remaining map area. The inspector
 opens beside the city; information windows are draggable. There is no playable
 2D mode toggle. Eleven data layers and underground pipes/subways stay in 3D.
+While a data layer is on, a small key at the top left of the map names it and
+shows its colours (Low to High, or one swatch per meaning).
 
 ## Layout and display
 
@@ -225,7 +227,7 @@ included, is the speed the city has when the review closes.
 | Control | Action |
 | --- | --- |
 | WASD / arrows / middle drag / two-finger trackpad scroll | Pan |
-| Wheel (toward the pointer) / trackpad pinch / 1–5 | Zoom, kept between ¾ of the closest and 1½ times the farthest named level |
+| Wheel or trackpad pinch (toward the pointer), touch pinch (around the fingers), 1–5 | Zoom, kept between ¾ of the closest and 1½ times the farthest named level |
 | R | Rotate |
 | Q / right-click | Inspect tool / inspect site |
 | U | Surface / underground |

@@ -146,3 +146,34 @@ func test_live_terms_and_encore_feedback_remain_visible_on_short_displays() -> v
 			check(stage.text_overflows.is_empty(),"all live terms fit: %s" % [stage.text_overflows])
 			overlay.resolve_round_now()
 			await frames()
+
+func test_forecast_shows_each_stake_and_which_signals_came_in() -> void:
+	var displays := [[Vector2i(1280,800),Rect2i(),false], [Vector2i(640,400),Rect2i(),false], [Vector2i(390,844),Rect2i(0,47,390,763),true], [Vector2i(844,390),Rect2i(47,0,750,369),true]]
+	for spec: Array in displays:
+		root.size = spec[0]
+		layout.refresh_with_metrics(spec[0],1.0,spec[1],0,spec[2])
+		overlay.open(sim,VENUES[3],OriginalSignatureStage.KINDS[3],CasinoRng.new(31))
+		overlay.add_to_spot(&"steady",8000)
+		overlay.add_to_spot(&"surge",20000)
+		await frames()
+		var stage := overlay.stage as OriginalSignatureStage
+		check("$8,000 bet" in stage.rendered_text and "$20,000 bet" in stage.rendered_text,"each stake shows on its signal at %s: %s" % [spec[0],stage.rendered_text])
+		check_eq(stage.rendered_text.filter(func(text: String) -> bool: return text.ends_with(" bet")).size(),2,"a signal without a bet shows none")
+		check_eq(stage._spot_rects.size(),3,"every signal takes a press at %s" % spec[0])
+		if spec[2]:
+			stage.selected_spot = &"surge"
+			overlay._refresh()
+			check(overlay.bet_bar.spot_picker.is_visible_in_tree() and overlay.bet_bar.spot_picker.text.begins_with("Surge · $20,000"),"a phone names the selected signal and its stake")
+		overlay.game.rig([600])
+		check(overlay.perform_action(overlay.game.commit_action()).get("ok",false),"observed")
+		await frames()
+		var steady: Dictionary = overlay.game.view_state()["forecast_quotes"][0]
+		check("Came in · %s back" % CasinoLines.money(int(steady["returned"])) in stage.rendered_text,"the signal that came in shows its own return")
+		check_eq(int(steady["returned"]),int(overlay.game.outcome()["returned"]),"and that is what was paid")
+		check("Missed" in stage.rendered_text and "Missed · $0 back" in stage.rendered_text,"the other signals show as missed")
+		check(stage.text_overflows.is_empty(),"the result fits: %s" % [stage.text_overflows])
+		var rest := stage._banner_rest(stage.design_size(false))
+		for i: int in stage.rendered_text.size():
+			if stage.rendered_text[i].begins_with("Came in") or stage.rendered_text[i].begins_with("Missed"):
+				check(not rest.intersects(stage.text_boxes[i]),"the result banner leaves every signal readable at %s" % spec[0])
+		overlay.close()

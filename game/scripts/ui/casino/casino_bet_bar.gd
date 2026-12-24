@@ -278,7 +278,7 @@ func set_spots(table: CasinoStage, phone: bool) -> void:
 	chip_picker.visible = phone
 	for chip: Button in chip_buttons: chip.visible = not phone
 	var ids := table.spot_order()
-	spot_picker.visible = phone and ids.size()>1 and not table is OriginalSignatureStage
+	spot_picker.visible = phone and ids.size()>1
 	spot_label.visible = not phone
 	if ids != _spot_ids:
 		_spot_ids = ids.duplicate()

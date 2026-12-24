@@ -94,6 +94,7 @@ func handle(event: InputEvent, ui_owned: bool, blocked: bool) -> Dictionary:
 			# Closely overlapping contacts have no stable pinch ratio.
 			if _distance >= 24.0 and next_distance >= 24.0:
 				action["zoom"] = next_distance / _distance
+				action["zoom_at"] = next_centroid
 			_centroid = next_centroid
 			_distance = next_distance
 	return action

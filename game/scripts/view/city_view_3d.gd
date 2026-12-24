@@ -170,6 +170,7 @@ var display_layout: DisplayLayout
 var overlay: CityOverlay3D
 var underground: CityUnderground3D
 var underground_legend: Label
+var overlay_legend: OverlayLegend
 var _overlay_kind: StringName = &""
 var _underground := false
 var aerial_controls_enabled := true
@@ -340,16 +341,13 @@ func _ready() -> void:
 	underground_legend.size = Vector2(340,1)
 	underground_legend.add_theme_font_size_override("font_size",UITheme.FONT_SMALL)
 	underground_legend.add_theme_color_override("font_color",Color("f5edd8"))
-	var legend_style := StyleBoxFlat.new()
-	legend_style.bg_color = Color(.06,.11,.15,.92)
-	legend_style.content_margin_left = 8
-	legend_style.content_margin_right = 8
-	legend_style.content_margin_top = 6
-	legend_style.content_margin_bottom = 6
-	underground_legend.add_theme_stylebox_override("normal",legend_style)
+	underground_legend.add_theme_stylebox_override("normal",OverlayLegend.panel_style())
 	underground_legend.text = "Water: blue supplied · orange dry\nShaded lots carry water.\n◇ Pump · ○ Tower · ■ Treatment · △ Desalination\nInspect for facility and supply details."
 	underground_legend.visible = _underground
 	add_child(underground_legend)
+	overlay_legend = OverlayLegend.new()
+	add_child(overlay_legend)
+	overlay_legend.follow(underground_legend)
 	notice = Label.new()
 	notice.position = Vector2(235, 34)
 	notice.add_theme_color_override("font_color", Color(1, 0.86, 0.58))
@@ -1258,7 +1256,7 @@ func _clamped_zoom(size: float) -> float:
 	return clampf(clampf(size, minf(low, camera_size), maxf(high, camera_size)), 0.5, 2048.0)
 
 
-## Wheel zoom keeps the ground under the pointer in place.
+## Zoom that keeps the ground under the pointer, or between two fingers, in place.
 func _zoom_at(point: Vector2, factor: float) -> void:
 	var before: Variant = _ground_point(point)
 	camera_size = _clamped_zoom(camera_size * factor)
@@ -1310,18 +1308,18 @@ func _pan_screen_delta(delta: Vector2) -> void:
 	_pan((-camera.global_basis.x * delta.x - forward.normalized() * delta.y * 2.0) * camera_size / maxf(container.size.y, 1.0))
 
 ## Use consecutive contact distances, with a bound for noisy/replaced touches.
-func pinch_zoom(distance_ratio: float) -> void:
+## `at` is the point between the fingers.
+func pinch_zoom(distance_ratio: float, at: Vector2) -> void:
 	if _touch_blocked():
 		return
-	_magnify(distance_ratio)
+	_magnify(distance_ratio, at)
 
 
 ## Zoom by a spread ratio (greater than 1 zooms in), bounded per delivery.
-func _magnify(ratio: float) -> void:
+func _magnify(ratio: float, at: Vector2) -> void:
 	if not is_finite(ratio) or ratio <= 0.0:
 		return
-	camera_size = _clamped_zoom(camera_size / clampf(ratio, 0.5, 2.0))
-	_update_camera()
+	_zoom_at(at, 1.0 / clampf(ratio, 0.5, 2.0))
 
 
 func cycle_rotation() -> void:
@@ -1380,7 +1378,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMagnifyGesture:
 		# Trackpad pinch: the same bounded zoom as a touch pinch.
-		_magnify((event as InputEventMagnifyGesture).factor)
+		_magnify((event as InputEventMagnifyGesture).factor, (event as InputEventMagnifyGesture).position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventPanGesture:
 		# Two-finger trackpad/Magic Mouse scroll moves the map with the fingers.
@@ -1756,6 +1754,9 @@ func _apply_analytics_visibility() -> void:
 		underground.visible = _underground
 	if underground_legend != null:
 		underground_legend.visible = _underground and aerial_controls_enabled
+	if overlay_legend != null:
+		overlay_legend.show_kind(_overlay_kind)
+		overlay_legend.visible = _overlay_kind != &"" and aerial_controls_enabled
 
 ## Pause only the visual clock; resuming continues the same ripple phase.
 func set_water_animation(on: bool) -> void:

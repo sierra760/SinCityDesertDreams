@@ -210,7 +210,7 @@ func _input(event: InputEvent) -> void:
 		if action.has("commit") and not _touch_blocked(): street_selection_requested.emit(action.commit)
 		if view != null:
 			if action.has("pan"): view.pan_screen(action.pan)
-			if action.has("zoom"): view.pinch_zoom(float(action.zoom))
+			if action.has("zoom"): view.pinch_zoom(float(action.zoom), action.zoom_at)
 		if bool(action.get("handled",false)): _mark_handled()
 		return
 	if bool(action.get("handled", false)) and event is InputEventScreenTouch and event.pressed:
@@ -255,7 +255,7 @@ func _input(event: InputEvent) -> void:
 				_clear_drag_state()
 	if view != null:
 		if action.has("pan"): view.pan_screen(action.pan)
-		if action.has("zoom"): view.pinch_zoom(float(action.zoom))
+		if action.has("zoom"): view.pinch_zoom(float(action.zoom), action.zoom_at)
 	if bool(action.get("handled", false)):
 		_mark_handled()
 

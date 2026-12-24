@@ -17,6 +17,8 @@ const YOUNG_DAYS := 5 * GameClock.DAYS_PER_YEAR
 const FINISHED_SECONDS := 30.0
 const PREFERENCE := "getting_started"
 const WIDTH := 320.0
+## The least height worth keeping the list open for.
+const OPEN_HEIGHT := 170.0
 const MARGIN := 8.0
 ## The tool group that holds each step's tool is named in brackets.
 const STEP_TEXT: Array[String] = [
@@ -50,6 +52,8 @@ var _ticks: Array[Tick] = []
 var _lines: Array[Label] = []
 var _finish_label: Label
 var _placed: Array = []
+## The map keys on screen when the list last made room for them.
+var _keys_shown: Array[StringName] = []
 var _compact_button := false
 var _panel_style := UITheme.window_stylebox()
 var _button_only_style := StyleBoxEmpty.new()
@@ -440,6 +444,25 @@ func _sync_title() -> void:
 	collapse_button.text = title_label.text if compact else ("Show" if collapsed else "Hide")
 
 
+## The top of the list once the colour keys above it are clear. Where that
+## leaves too little to read, the list folds as a key appears; opening it again
+## is the player's choice, and then it may cover the key.
+func _clear_of_map_keys(left: float, top: float, bottom: float) -> float:
+	var view := _host.city_view_3d
+	var shown: Array[StringName] = []
+	var clear := top
+	if view != null:
+		for key: Control in [view.underground_legend, view.overlay_legend]:
+			if key == null or not key.is_visible_in_tree() or key.get_global_rect().position.x >= left + WIDTH: continue
+			shown.append(StringName(key.name) if key == view.underground_legend else view.overlay_legend.kind)
+			clear = maxf(clear, key.get_global_rect().end.y + MARGIN)
+	var fits := bottom - clear >= OPEN_HEIGHT
+	if shown != _keys_shown:
+		_keys_shown = shown
+		if not fits and not collapsed: set_collapsed(true)
+	return clear if fits or collapsed else top
+
+
 ## Sit in the bottom-left corner of the map: right of the tools, above the
 ## footer, inside the safe area and clear of the minimap and the top controls.
 func _place() -> void:
@@ -458,6 +481,7 @@ func _place() -> void:
 	above.append(_host.shell.city_name_button)
 	for control: Control in above:
 		if control != null and control.is_visible_in_tree(): top = maxf(top, control.get_global_rect().end.y + MARGIN)
+	top = _clear_of_map_keys(left, top, bottom)
 	var desired_width := collapse_button.get_combined_minimum_size().x if _compact_button else WIDTH
 	var width := maxf(44.0, minf(desired_width, right - left))
 	# Wrapped lines settle over a frame or two; their height is an input too.

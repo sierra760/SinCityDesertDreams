@@ -49,6 +49,8 @@ func test_roles_follow_authored_material_names() -> void:
 	check_eq(CityNightMode.role_for("glass"),CityNightMode.Role.WINDOW)
 	check_eq(CityNightMode.role_for("glass.001"),CityNightMode.Role.WINDOW,"Blender suffixes are ignored")
 	check_eq(CityNightMode.role_for("glass_light"),CityNightMode.Role.WINDOW)
+	check_eq(CityNightMode.role_for("band_glass"),CityNightMode.Role.WINDOW_DIM,"whole walls of office glass glow softly")
+	check_eq(CityNightMode.role_for("store_glass"),CityNightMode.Role.WINDOW,"shop fronts light up")
 	check_eq(CityNightMode.role_for("glass_dead"),CityNightMode.Role.NONE,"abandoned buildings stay dark")
 	check_eq(CityNightMode.role_for("sign_neon_amber"),CityNightMode.Role.NEON)
 	check_eq(CityNightMode.role_for("sign_gold"),CityNightMode.Role.SIGN)
@@ -57,6 +59,64 @@ func test_roles_follow_authored_material_names() -> void:
 	check_eq(CityNightMode.role_for("Red lamp"),CityNightMode.Role.TAILLIGHT)
 	check_eq(CityNightMode.role_for("street_lamp_glow"),CityNightMode.Role.STREET_LAMP)
 	check_eq(CityNightMode.role_for("cream • stucco"),CityNightMode.Role.NONE)
+
+## Every GLB below `folder`, read as authored.
+func _models(folder: String) -> Array[String]:
+	var found: Array[String] = []
+	for file: String in DirAccess.get_files_at(folder):
+		if file.ends_with(".glb"): found.append(folder.path_join(file))
+	for child: String in DirAccess.get_directories_at(folder): found.append_array(_models(folder.path_join(child)))
+	return found
+
+func test_every_models_glass_lights_up_or_is_dark_on_purpose() -> void:
+	var seen := {}
+	for path: String in _models("res://assets"):
+		var file := FileAccess.open(path,FileAccess.READ)
+		file.seek(12)
+		var length := file.get_32()
+		file.get_32()
+		var document: Dictionary = JSON.parse_string(file.get_buffer(length).get_string_from_utf8())
+		for material: Dictionary in document.get("materials",[]):
+			var name := String(material.get("name",""))
+			if not name.contains("glass"): continue
+			var base := CityNightMode.Roles.base_name(name)
+			seen[base] = true
+			var lit := CityNightMode.role_for(name) in [CityNightMode.Role.WINDOW,CityNightMode.Role.WINDOW_DIM]
+			check_ne(lit,base in CityNightMode.Roles.DARK_GLASS,"%s in %s has a night role or is listed as dark" % [name,path.get_file()])
+	for name: String in ["glass","band_glass","store_glass","role_glass","glass_dead"]: check(seen.has(name),"%s is still in use" % name)
+
+func _materials(node: Node, name: String, into: Array[StandardMaterial3D]) -> Array[StandardMaterial3D]:
+	if node is MeshInstance3D and node.mesh != null:
+		for surface: int in node.mesh.get_surface_count():
+			var material := node.mesh.surface_get_material(surface) as StandardMaterial3D
+			if material != null and CityNightMode.Roles.base_name(material.resource_name) == name and not material in into: into.append(material)
+	for child: Node in node.get_children(): _materials(child,name,into)
+	return into
+
+func test_only_authored_lamps_shine_and_pale_stone_trim_stays_dark() -> void:
+	var view := _stub()
+	var night := CityNightMode.new()
+	night.bind(view)
+	view.add_child(night)
+	var stone: Array[StandardMaterial3D] = []
+	var lamps: Array[StandardMaterial3D] = []
+	var catalog := CityModelCatalog.new()
+	check_eq(catalog.load_manifest(CityModelCatalog.ROOT+"catalog.json"),OK)
+	for code: int in [220,224,225,227,236,240,241,218,233,237]:
+		var model: Node3D = (load(String(catalog.entries[code].path)) as PackedScene).instantiate()
+		view.world.add_child(model)
+		var found := _materials(model,"warm_light",[])
+		check(not found.is_empty(),"%d has the shared pale material" % code)
+		if code in [218,233,237]: lamps.append_array(found)
+		else: stone.append_array(found)
+	var before := {}
+	for material: StandardMaterial3D in stone+lamps: before[material] = CityNightMode._save(material)
+	night.set_enabled(true,true)
+	for material: StandardMaterial3D in stone: check_eq(CityNightMode._save(material),before[material],"stone trim does not light up")
+	for material: StandardMaterial3D in lamps: check_gt(material.emission_energy_multiplier,float(before[material].emission_energy_multiplier),"a real lamp still brightens")
+	night.set_enabled(false,true)
+	for material: StandardMaterial3D in stone+lamps: check_eq(CityNightMode._save(material),before[material],"day is restored")
+	view.free()
 
 func test_preference_defaults_off_and_validates() -> void:
 	check_eq(ViewPreferences.sanitize({}).get("night_mode"),false,"day is the default")

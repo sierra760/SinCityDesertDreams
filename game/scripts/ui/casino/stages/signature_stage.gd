@@ -176,6 +176,16 @@ func _theater(r: Rect2) -> void:
 
 func _forecast(r: Rect2) -> void:
 	var small := _compact_board or r.size.y < 125
+	var drawn := int(view.get("draw", -1))
+	var quotes: Array = view.get("forecast_quotes", [])
+	if small and drawn >= 0:
+		# A short board's result banner rests over its top. The signals take the
+		# whole width below it, one line each.
+		var top := maxf(r.position.y, _banner_rest(size).end.y + 2.0)
+		for i in quotes.size():
+			var line := (r.end.y - top) / quotes.size()
+			_forecast_row(Rect2(r.position.x, top + line * i, r.size.x, line), quotes[i], drawn, true)
+		return
 	var circle_r := minf(r.size.y * 0.38, r.size.x * 0.23)
 	var center := r.position + Vector2(r.size.x * 0.25, r.size.y * 0.5)
 	for radius in [0.33, 0.66, 1.0]:
@@ -185,15 +195,9 @@ func _forecast(r: Rect2) -> void:
 	var bearing: float = -PI * 0.35 + (sin(_clock) * 0.1 if is_busy() else 0.0)
 	draw_line(center, center + Vector2.from_angle(bearing) * circle_r, palette.lamp, 3, true)
 	_emblem(Rect2(center - Vector2(12, 12), Vector2(24, 24)), "B")
-	var quotes: Array = view.get("forecast_quotes", [])
 	for i in maxi(1, quotes.size()):
 		var q: Dictionary = quotes[i] if i < quotes.size() else {}
-		var y := r.position.y + r.size.y * (i + 0.5) / maxi(1, quotes.size())
-		_words(Rect2(Vector2(r.position.x + r.size.x * 0.52, y - 14), Vector2(r.size.x * 0.45, 28)), "%s · %.1f%% · %.3fx" % [q.get("label", "Awaiting forecast"), float(q.get("chance", 0)) / 10, float(q.get("gross_basis", 0)) / 1000], 12 if small else 16, palette.paper)
-		if not small:
-			var bar := Rect2(Vector2(r.position.x + r.size.x * 0.52, y + 15), Vector2(r.size.x * 0.42, 4))
-			draw_rect(bar, palette.felt_dark)
-			draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(q.get("chance", 0)) / 1000, 4)), palette.lamp)
+		_forecast_row(Rect2(r.position + Vector2(r.size.x * 0.5, r.size.y * i / maxi(1, quotes.size())), Vector2(r.size.x * 0.5, r.size.y / maxi(1, quotes.size()))), q, drawn, small)
 	# Forecast bets remain individual selectable portfolio positions.
 	if game.state == CasinoGame.BETTING and not quotes.is_empty() and r.size.y >= quotes.size() * 44:
 		for i in quotes.size():
@@ -203,6 +207,49 @@ func _forecast(r: Rect2) -> void:
 			_spot_rects[spot] = rect
 			if spot == selected_spot:
 				draw_rect(rect.grow(-1), palette.lamp, false, 2)
+
+## One signal: its odds, the chip and stake on it and, once the horizon has been
+## observed, whether it came in and what it returned.
+func _forecast_row(row: Rect2, quote: Dictionary, drawn: int, small: bool) -> void:
+	var stake := int(_bets().get(StringName(quote.get("id", "")), 0))
+	var came_in := drawn >= 0 and drawn < int(quote.get("chance", 0))
+	var ink := Color(palette.paper, 0.62) if drawn >= 0 and not came_in else palette.paper
+	var note_ink := ink if drawn >= 0 and not came_in else palette.lamp
+	if came_in:
+		_round_rect(row.grow(-2), Color(palette.lamp, 0.12), 6, palette.lamp, 2)
+	var note := ""
+	if drawn >= 0:
+		note = "Came in" if came_in else "Missed"
+		if stake > 0: note += " · %s back" % CasinoLines.money(int(quote.get("returned", 0)) if came_in else 0)
+	elif stake > 0:
+		note = "%s bet" % CasinoLines.money(stake)
+	var odds := "%s · %.1f%% · %.3fx" % [quote.get("label", "Awaiting forecast"), float(quote.get("chance", 0)) / 10, float(quote.get("gross_basis", 0)) / 1000]
+	var left := row.position.x + (8.0 if small else row.size.x * 0.04)
+	var middle := row.get_center().y
+	if small:
+		# Two short lines, or two columns of a flat row, with the chip at its end.
+		var radius := minf(row.size.y * 0.32, 16.0)
+		var box := Vector2(row.end.x - left - radius * 2 - 14.0, row.size.y * 0.5 - 2)
+		var at := Vector2(left, row.position.y + 2)
+		var next := Vector2(0, box.y)
+		if drawn >= 0:
+			box = Vector2(box.x * 0.5, 24)
+			at.y = middle - 11
+			next = Vector2(box.x, 0)
+		_words(Rect2(at, box), odds, 12, ink)
+		_words(Rect2(at + next, box), note, 12, note_ink)
+		if stake > 0: _draw_bet_chip(Vector2(row.end.x - radius - 7, middle), radius, stake)
+		return
+	_words(Rect2(Vector2(left, middle - 38), Vector2(row.size.x * 0.9, 28)), odds, 16, ink)
+	var bar := Rect2(Vector2(left, middle - 9), Vector2(row.size.x * 0.84, 4))
+	draw_rect(bar, palette.felt_dark)
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(quote.get("chance", 0)) / 1000, 4)), Color(palette.lamp, ink.a))
+	var under := Rect2(Vector2(left, bar.end.y + 10), Vector2(row.end.x - left - 6, minf(34, row.end.y - bar.end.y - 13)))
+	if stake > 0:
+		var radius := under.size.y * 0.5
+		_draw_bet_chip(under.position + Vector2(radius, radius), radius, stake)
+		under = under.grow_individual(-radius * 2 - 8, 0, 0, 0)
+	_words(under, note, 14, note_ink)
 
 func _bank(r: Rect2) -> void:
 	var cards: Array = view.get("offers", [])

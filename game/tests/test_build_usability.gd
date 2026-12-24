@@ -91,6 +91,83 @@ func test_free_zoom_stays_near_the_named_levels() -> void:
 	check(view.camera_size >= closest * 0.75 - 0.001, "pinch shares the bound")
 
 
+func _touch(index: int, at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = at
+	event.pressed = pressed
+	host.presentation._input(event)
+
+
+## Two fingers spread evenly by `ratio` while the point between them slides.
+func _pinch(from: Vector2, to: Vector2, ratio: float) -> void:
+	var half := Vector2(90, 0)
+	_touch(0, from - half, true)
+	_touch(1, from + half, true)
+	for step: int in 12:
+		var weight := (step + 1) / 12.0
+		var middle := from.lerp(to, weight)
+		for finger: int in 2:
+			var drag := InputEventScreenDrag.new()
+			drag.index = finger
+			drag.position = middle + half * pow(ratio, weight) * (1.0 if finger == 1 else -1.0)
+			host.presentation._input(drag)
+	_touch(0, to - half * ratio, false)
+	_touch(1, to + half * ratio, false)
+
+
+func _ground_offset(before: Variant, at: Vector2) -> float:
+	var after: Variant = host.city_view_3d._ground_point(at)
+	if before == null or after == null: return INF
+	return host.city_view_3d.project_world(before).distance_to(host.city_view_3d.project_world(after))
+
+
+func test_pinch_keeps_the_ground_between_the_fingers() -> void:
+	var view := host.city_view_3d
+	host.select_tool(-1)
+	var area := Rect2(view.container.position, view.container.size)
+	for place: Vector2 in [Vector2(0.75, 0.35), Vector2(0.4, 0.7), Vector2(0.5, 0.5)]:
+		var at := area.position + area.size * place
+		for ratio: float in [2.6, 0.5]:
+			view.set_camera_state(Vector3(64, 4 * CityGeometry3D.HEIGHT, 64), 0, view._zoom_size(1))
+			var size := view.camera_size
+			var before: Variant = view._ground_point(at)
+			_pinch(at, at, ratio)
+			check(absf(view.camera_size - size / ratio) < 0.01, "the pinch zooms by the finger spread")
+			check(_ground_offset(before, at) < 1.0, "pinching at %s by %s keeps its ground in place" % [place, ratio])
+			view.set_camera_state(Vector3(64, 4 * CityGeometry3D.HEIGHT, 64), 0, view._zoom_size(1))
+			before = view._ground_point(at)
+			_pinch(at, at + Vector2(30, 80), ratio)
+			check(_ground_offset(before, at + Vector2(30, 80)) < 1.0, "the ground travels with fingers that move while they pinch")
+
+
+func test_trackpad_pinch_keeps_the_ground_under_the_pointer() -> void:
+	var view := host.city_view_3d
+	view.set_camera_state(Vector3(64, 4 * CityGeometry3D.HEIGHT, 64), 0, view._zoom_size(1))
+	var pinch := InputEventMagnifyGesture.new()
+	pinch.position = view.container.position + view.container.size * Vector2(0.75, 0.35)
+	pinch.factor = 1.5
+	var before: Variant = view._ground_point(pinch.position)
+	view._unhandled_input(pinch)
+	check(_ground_offset(before, pinch.position) < 1.0, "a trackpad pinch zooms toward the pointer")
+
+
+func test_pinch_at_a_zoom_limit_or_map_corner_matches_the_wheel() -> void:
+	var view := host.city_view_3d
+	var at := view.container.position + view.container.size * Vector2(0.8, 0.3)
+	for start: Array in [[Vector3(64, 4 * CityGeometry3D.HEIGHT, 64), view._zoom_size(CityView3D.ZOOM_COUNT - 1) * 0.75],
+			[Vector3(0, 4 * CityGeometry3D.HEIGHT, 128), view._zoom_size(0)]]:
+		for ratio: float in [1.25, 0.8]:
+			view.set_camera_state(start[0], 0, start[1])
+			view._zoom_at(at, 1.0 / ratio)
+			var center := view.center
+			var size := view.camera_size
+			view.set_camera_state(start[0], 0, start[1])
+			view.pinch_zoom(ratio, at)
+			check(view.center.distance_to(center) < 0.001 and is_equal_approx(view.camera_size, size), "same limits as the wheel")
+			check(view.center.x >= 0.0 and view.center.z <= City.HEIGHT, "the view stays on the map")
+
+
 func test_wheel_zoom_keeps_the_ground_under_the_pointer() -> void:
 	var view := host.city_view_3d
 	view.set_camera_state(Vector3(64, view.center.y, 64), 0, view._zoom_size(1))

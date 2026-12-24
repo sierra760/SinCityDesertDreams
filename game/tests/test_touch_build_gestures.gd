@@ -266,7 +266,7 @@ func test_keyboard_focus_does_not_block_city_touch_navigation() -> void:
 	var before := view.center
 	view.pan_screen(Vector2(100, 0))
 	check(view.center.distance_to(before) > 0.5, "focused toolbar blocks keyboard input while touch remains usable")
-	view.pinch_zoom(1.25)
+	view.pinch_zoom(1.25, Vector2(500, 400))
 	check(absf(view.camera_size - 51.2) < 0.001, "touch pinch has its own modal/focus owner")
 
 func test_touch_modal_blocks_navigation_even_when_keyboard_owner_allows_input() -> void:
@@ -274,7 +274,7 @@ func test_touch_modal_blocks_navigation_even_when_keyboard_owner_allows_input() 
 	_set_touch_camera_blocker(func(): return true)
 	var before := view.center
 	view.pan_screen(Vector2(100, 0))
-	view.pinch_zoom(1.25)
+	view.pinch_zoom(1.25, Vector2(500, 400))
 	check_eq(view.center, before)
 	check_eq(view.camera_size, 64.0)
 
@@ -282,17 +282,17 @@ func test_touch_navigation_preserves_old_blocker_until_touch_owner_is_bound() ->
 	view.input_blocked = func(): return true
 	var before := view.center
 	view.pan_screen(Vector2(100, 0))
-	view.pinch_zoom(1.25)
+	view.pinch_zoom(1.25, Vector2(500, 400))
 	check_eq(view.center, before)
 	check_eq(view.camera_size, 64.0)
 
 func test_invalid_or_extreme_pinch_cannot_throw_camera_out_of_bounds() -> void:
 	if view.has_method("pinch_zoom"):
-		view.call("pinch_zoom", NAN)
-		view.call("pinch_zoom", 0.0)
+		view.call("pinch_zoom", NAN, Vector2(500, 400))
+		view.call("pinch_zoom", 0.0, Vector2(500, 400))
 	check_eq(view.camera_size, 64.0)
 	if view.has_method("pinch_zoom"):
-		view.call("pinch_zoom", 1000000.0)
+		view.call("pinch_zoom", 1000000.0, Vector2(500, 400))
 	check(absf(view.camera_size - 32.0) < 0.001, "one delivered delta can at most double zoom")
 
 func test_aerial_view_ignores_emulated_mouse_wheel_and_pan() -> void:
