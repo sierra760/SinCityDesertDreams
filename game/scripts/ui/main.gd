@@ -867,11 +867,15 @@ func select_tool(new_tool: int, preserve_gesture: bool = false) -> void:
 	shell.update_phone_tools()
 	shell.schedule()
 	status_bar.set_tool_text(Tools.display_name(tool) if tool != NO_TOOL else "none")
+	if status_bar.message_label.text in Toolbar.DISPATCH_HINTS.values(): status_bar.set_message("")
 	presentation.preview.clear()
 	if in_game and not preserve_gesture:
 		presentation.select_tool(tool)
 		if presentation.is_underground():
 			status_bar.set_message("Underground · pipes and subway")
+		# A finger never sees the button's tooltip, so its advice is said here.
+		if Tools.is_dispatch_tool(tool):
+			show_message(Toolbar.DISPATCH_HINTS[tool])
 	if preserve_gesture and _drag_active:
 		construction.preview_drag(_active_drag_from, _active_drag_to)
 	if tool != Tools.Kind.QUERY: _query_hover = Vector2i(-1, -1)

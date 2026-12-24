@@ -69,8 +69,8 @@ and the simulation; founded saves and imported cities enter play directly.
 A newly founded city starts paused; resuming runs it at the speed chosen for
 it (Slow by default). `GettingStarted` then shows a short list of first steps
 in the bottom-left corner of the map: a power plant, a water pump, a power
-line between them, a road, zoned land within three tiles of the road, and
-starting the clock. Each step ticks itself from the city's layers and stays
+line between them, a road, zoned land within three tiles of the road, power
+to at least one lot of each kind zoned there, and starting the clock. Each step ticks itself from the city's layers and stays
 ticked. The list only reads the city. It can be folded or closed, returns
 from Help → Getting Started (or the Help window) while the city is under five
 years old, and is never shown by itself for a loaded or included city. "Don't

@@ -100,7 +100,10 @@ What each question means for `apply`:
    remain in the plan. If the walk places nothing, the result is not `ok`.
 3. Rectangle tools price only the eligible tiles inside the rectangle;
    ineligible tiles are skipped and cost nothing. If no tile is eligible the
-   result is not `ok`.
+   result is not `ok`. A zone plan that leaves tiles out carries `skipped`,
+   a count per cause (`too steep`, `water`, `built on`, `already zoned`,
+   `contaminated`, `military`), which the caption and the message after the
+   drag repeat; a refused one names its most common cause.
 4. The drag is refused entirely when `city.funds` is below the total cost
    (`reason` = "insufficient funds"). Nothing is charged for tiles that are
    skipped.
@@ -138,7 +141,9 @@ What each question means for `apply`:
    the axis across the edge). Bends, junctions and slopes cannot be crossed.
    A power line may not enter a developed building unless that building
    already carries power (it does, so the walk simply stops there and the
-   line connects to it).
+   line connects to it). A line may also start on a building: the tiles of
+   that building are passed over and cost nothing, and the line begins at its
+   edge.
 10. Water: when the walk reaches open water it becomes a bridge for the rest
     of the straight run until the far bank, which must be dry land within the
     map at the same ground height as the near bank. No span may exceed
@@ -190,7 +195,8 @@ What each question means for `apply`:
     one highway tile and a road on another side; without the road it is
     refused ("a ramp must touch a road"). Like a road it stays on the
     surface: pipes and subways beneath the tile do not block it and are
-    kept, and `onramp_sites` offers such tiles too. The road is the ramp's
+    kept, and `onramp_sites` offers such tiles too. It lists every crossing
+    along the drag, those nearest its end first. The road is the ramp's
     approach and is reshaped to meet it. The ramp id faces the highway. Visible traffic
     uses each ramp one way: past the road in the carriageway's direction of
     travel it is an entrance, before the road an exit. In 3D a ramp keeps the

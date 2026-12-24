@@ -466,6 +466,15 @@ static func price_for(tool: int, free: bool) -> String:
 	return "free" if price <= 0 else "$" + UIFactory.commafy(price)
 
 
+## Where to place each emergency crew. The first words must make sense alone:
+## a phone's footer shows one line.
+const DISPATCH_HINTS := {
+	Tools.Kind.DISPATCH_FIRE: "Post beside a fire. Each crew fights one nearby lot per day.",
+	Tools.Kind.DISPATCH_POLICE: "Post within three tiles of a crowd. Crowds move, so keep sending police after them.",
+	Tools.Kind.DISPATCH_MILITARY: "Post within three tiles of a fire or crowd. Crowds move, so keep sending soldiers after them.",
+}
+
+
 ## "Road — $10" plus the lock reason on a second line when locked. `free`
 ## overrides the price (terrain tools before founding).
 ## `key_hints` is false on a touch device with no keyboard, where naming a
@@ -476,8 +485,8 @@ static func tooltip_for(tool: int, reason: String, free: bool = false, bindings:
 	if key_hints and tool == Tools.Kind.QUERY: text += " [%s]" % input.caption(&"query")
 	elif key_hints and tool == Tools.Kind.BULLDOZE: text += " [hold %s]" % input.caption(&"bulldoze")
 	if Tools.is_immediate(tool): text += " · applies on press"
-	if tool == Tools.Kind.DISPATCH_FIRE and reason.is_empty():
-		text += "\nPost beside a fire. Each crew fights one nearby lot per day."
+	if Tools.is_dispatch_tool(tool) and reason.is_empty():
+		text += "\n" + String(DISPATCH_HINTS[tool])
 	if not reason.is_empty():
 		text += "\n" + ConstructionFlow.sentence(reason)
 	return text

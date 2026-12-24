@@ -126,7 +126,10 @@ func set_device_layout(phone: bool, mobile: bool) -> void:
 		var parent: Control = _details_content if phone else _column
 		if _metrics_row.get_parent() != parent: _metrics_row.reparent(parent,false)
 		if alert_label.get_parent() != parent: alert_label.reparent(parent,false)
-		if not phone:
+		if phone:
+			# The button that opens Details reads "Alerts", so they come first.
+			_details_content.move_child(alert_label,0)
+		else:
 			_column.move_child(_metrics_row,1)
 			_column.move_child(alert_label,2)
 	if phone:
@@ -160,6 +163,10 @@ func set_details_open(on: bool) -> void:
 	# the whole status message.
 	alert_label.max_lines_visible = -1 if _details_open else 2
 	message_label.max_lines_visible = (-1 if _details_open else 1) if _phone else 2
+	# A wrapped label that may be cut short and has no line limit asks for no
+	# height at all, so in Details nothing is cut.
+	for label: Label in [alert_label, message_label]:
+		label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if _phone and _details_open else TextServer.OVERRUN_TRIM_ELLIPSIS
 	_sync_message_visibility()
 	_sync_details_label()
 	if _details_scroll != null:
@@ -762,9 +769,10 @@ func set_emergency_available(available: bool) -> void:
 ## The warnings the bar shows for the simulation's current state.
 static func alerts_for(sim: Simulation) -> PackedStringArray:
 	var out := PackedStringArray()
-	_append_supply_alert(out, sim.get_system(&"power"), "power", "Power")
-	_append_supply_alert(out, sim.get_system(&"water"), "water", "Water")
 	var disasters := sim.get_system(&"disasters")
+	var cut: Dictionary = (disasters as DisasterSystem).still_cut_off() if disasters is DisasterSystem else {}
+	_append_supply_alert(out, sim.get_system(&"power"), "power", "Power", int(cut.get(&"power", 0)))
+	_append_supply_alert(out, sim.get_system(&"water"), "water", "Water", int(cut.get(&"water", 0)))
 	if disasters != null and disasters.has_method("is_emergency") and bool(disasters.call("is_emergency")):
 		var kind := sim.stats.active_disaster
 		out.append("Emergency: " + DisasterParams.display_name(kind) if kind != &"" else "Emergency")
@@ -774,8 +782,9 @@ static func alerts_for(sim: Simulation) -> PackedStringArray:
 
 
 ## One warning per utility: nothing produced at all, a network short of
-## supply, or sources that reach no building.
-static func _append_supply_alert(out: PackedStringArray, system: SimSystem, noun: String, title: String) -> void:
+## supply, sources that reach no building, or `cut` buildings that a disaster
+## left without it.
+static func _append_supply_alert(out: PackedStringArray, system: SimSystem, noun: String, title: String, cut: int = 0) -> void:
 	if system == null:
 		return
 	var cause: StringName = system.call("unserved_cause") if system.has_method("unserved_cause") else &""
@@ -785,6 +794,8 @@ static func _append_supply_alert(out: PackedStringArray, system: SimSystem, noun
 		out.append("%s shortage" % title)
 	elif cause == &"unconnected":
 		out.append("%s not connected" % title)
+	elif cut > 0:
+		out.append("%s cut: %s %s" % [title, UIFactory.commafy(cut), "building" if cut == 1 else "buildings"])
 
 
 ## One line with every field, for tests and logs.

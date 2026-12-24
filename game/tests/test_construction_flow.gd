@@ -274,7 +274,103 @@ func test_host_prompts_for_the_link_after_the_drag() -> void:
 	check_eq(host.modal_depth, 0)
 
 
+func test_zone_drags_report_the_tiles_they_skip() -> void:
+	var city := _host_city()
+	for x in range(20, 24):
+		city.terrain.put(x, 20, Terrain.SLOPE_N)
+	host.select_tool(Tools.Kind.ZONE_RES_LOW)
+	host.construction.preview_drag(Vector2i(20, 20), Vector2i(23, 21))
+	check_eq(host.presentation.preview.caption, "$20 · 4 tiles skipped: too steep")
+	host.handle_drag(Vector2i(20, 20), Vector2i(23, 21))
+	check_eq(host.status_bar.message_label.text, "Spent $20 · 4 tiles skipped: too steep")
+	host.handle_drag(Vector2i(20, 21), Vector2i(23, 21))
+	check_eq(host.status_bar.message_label.text, "Already zoned Light Residential.")
+	check_eq(ConstructionFlow.skipped_text({&"built on": 4, &"too steep": 1213}), "1,217 tiles skipped: 1,213 too steep, 4 built on")
+	check_eq(ConstructionFlow.skipped_text({&"water": 1}), "1 tile skipped: water")
+
+
+func test_dispatch_tools_say_where_crews_go_and_how_many_are_out() -> void:
+	var city := _host_city()
+	city.stamp_building(60, 60, Buildings.POLICE_STATION)
+	city.stamp_building(70, 60, Buildings.POLICE_STATION)
+	for x in range(20, 30):
+		city.building.put(x, 40, Buildings.ROAD_FIRST + NetworkShapes.SHAPE_EW)
+	var disasters := host.sim.get_system(&"disasters") as DisasterSystem
+	disasters.load({"riots": {"22,40": 1}})
+	host.sim.networks_changed()
+	host.refresh_toolbar()
+	host.select_tool(Tools.Kind.DISPATCH_POLICE)
+	var message := host.status_bar.message_label
+	check(message.text.begins_with("Post within three tiles of a crowd."), message.text)
+	check(message.text.contains("Crowds move"), message.text)
+	host.handle_drag(Vector2i(24, 40), Vector2i(24, 40))
+	check_eq(message.text, "1 of 2 police crews placed.")
+	host.handle_drag(Vector2i(25, 40), Vector2i(25, 40))
+	check_eq(message.text, "All 2 police crews are placed. The next one moves the first.")
+	host.handle_drag(Vector2i(26, 40), Vector2i(26, 40))
+	check_eq(disasters.crews().map(func(crew: Dictionary) -> int: return crew["x"]), [25, 26], "fixture: the first crew moved")
+	check_eq(message.text, "All 2 police crews are placed. The next one moves the first.")
+
+
 # ── On-ramps ─────────────────────────────────────────────────────────────
+
+func test_a_highway_across_two_roads_offers_and_builds_both_crossings() -> void:
+	var city := _host_city()
+	host.select_tool(Tools.Kind.ROAD)
+	host.handle_drag(Vector2i(13, 4), Vector2i(13, 16))
+	host.handle_drag(Vector2i(41, 4), Vector2i(41, 16))
+	host.select_tool(Tools.Kind.HIGHWAY)
+	host.handle_drag(Vector2i(6, 10), Vector2i(51, 11))
+	check(host.choice_dialog.is_open())
+	check(host.choice_dialog.body_label.text.contains("8 sites · $200 total"), host.choice_dialog.body_label.text)
+	check_eq(host.city_view_3d.ramp_highlight.sites.size(), 8, "every site is marked, as the question says")
+	host.choice_dialog.build_button.pressed.emit()
+	for x: int in [13, 41]:
+		for site: Vector2i in [Vector2i(x - 1, 9), Vector2i(x + 1, 9), Vector2i(x - 1, 12), Vector2i(x + 1, 12)]:
+			check(NetworkShapes.is_onramp(city.building_at(site.x, site.y)), "a ramp stands at %s" % site)
+
+
+func test_many_ramps_are_added_as_one_piece_of_work() -> void:
+	var city := _host_city(200000)
+	host.select_tool(Tools.Kind.ROAD)
+	for x in range(8, 104, 4): host.handle_drag(Vector2i(x, 4), Vector2i(x, 16))
+	host.select_tool(Tools.Kind.HIGHWAY)
+	host.handle_drag(Vector2i(6, 10), Vector2i(107, 11))
+	check(host.choice_dialog.is_open())
+	var funds := city.funds
+	# The same ramps built one after another, as a yardstick.
+	var alone := Simulation.new()
+	alone.setup(city.duplicate_city(), 9)
+	var single := Builder.new(alone.city, alone.stats, alone)
+	for x in City.WIDTH:
+		for y in [9, 12]: single.apply(Tools.Kind.ONRAMP, Vector2i(x, y))
+	var calls: Array[Rect2i] = []
+	var count := func(rect: Rect2i) -> void: calls.append(rect)
+	host.sim.map_changed.connect(count)
+	host.choice_dialog.build_button.pressed.emit()
+	host.sim.map_changed.disconnect(count)
+	check_eq(city.building.data, alone.city.building.data, "the same ramps stand")
+	check_eq(city.flags.data, alone.city.flags.data, "with the same connections and services")
+	alone.free()
+	check_eq(calls.size(), 1, "the networks are worked out once, not once for each ramp")
+	var ramps := 0
+	for x in City.WIDTH:
+		for y in [9, 12]:
+			if NetworkShapes.is_onramp(city.building_at(x, y)): ramps += 1
+	check_eq(ramps, 96, "every site has its ramp")
+	check(host.status_bar.message_label.text.contains("Added 96 Highway Ramps"), host.status_bar.message_label.text)
+	check_eq(funds - city.funds, 96 * 25)
+
+
+
+func test_crew_advice_leaves_with_its_tool() -> void:
+	_host_city()
+	var dispatch := Tools.Kind.DISPATCH_FIRE
+	host.select_tool(dispatch)
+	check_eq(host.status_bar.message_label.text, String(Toolbar.DISPATCH_HINTS[dispatch]))
+	host.select_tool(Tools.Kind.QUERY)
+	check_eq(host.status_bar.message_label.text, "", "Inspect does not repeat the crew's advice")
+
 
 func test_highway_meeting_a_road_asks_once_about_its_highlighted_ramps() -> void:
 	var city := _host_city()

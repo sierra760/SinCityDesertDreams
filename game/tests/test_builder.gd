@@ -1273,3 +1273,89 @@ func test_onramp_sites_where_a_road_meets_a_highway() -> void:
 	var parallel := b3.apply(Tools.Kind.ROAD, Vector2i(12, 13), Vector2i(19, 13))
 	check(b3.onramp_sites(parallel["tiles"], Vector2i(19, 13)).is_empty())
 
+
+func test_every_crossing_a_drag_makes_is_offered_its_ramps() -> void:
+	var b := _builder()
+	b.apply(Tools.Kind.ROAD, Vector2i(13, 4), Vector2i(13, 16))
+	b.apply(Tools.Kind.ROAD, Vector2i(41, 4), Vector2i(41, 16))
+	var highway := b.apply(Tools.Kind.HIGHWAY, Vector2i(6, 10), Vector2i(51, 11))
+	var sites := b.onramp_sites(highway["tiles"], Vector2i(51, 11))
+	for x: int in [13, 41]:
+		for site: Vector2i in [Vector2i(x - 1, 9), Vector2i(x + 1, 9), Vector2i(x - 1, 12), Vector2i(x + 1, 12)]:
+			check(sites.has(site), "the highway across two roads offers %s" % site)
+	check_eq(sites.size(), 8)
+	# And one road carried over two highways.
+	var b2 := _builder()
+	b2.apply(Tools.Kind.HIGHWAY, Vector2i(6, 10), Vector2i(21, 11))
+	b2.apply(Tools.Kind.HIGHWAY, Vector2i(6, 30), Vector2i(21, 31))
+	var road := b2.apply(Tools.Kind.ROAD, Vector2i(13, 4), Vector2i(13, 40))
+	check_eq(b2.onramp_sites(road["tiles"], Vector2i(13, 40)).size(), 8, "a road across two highways offers both crossings")
+
+
+func test_power_line_is_pulled_out_of_a_building() -> void:
+	for tool_end: Array in [[Vector2i(21, 21), Vector2i(30, 21)], [Vector2i(30, 21), Vector2i(21, 21)], [Vector2i(23, 21), Vector2i(30, 21)]]:
+		var b := _builder()
+		var c := b.city
+		c.stamp_building(20, 20, Buildings.COAL_PLANT)
+		c.stamp_building(30, 21, Buildings.WATER_PUMP)
+		var from: Vector2i = tool_end[0]
+		var to: Vector2i = tool_end[1]
+		var p := b.preview(Tools.Kind.POWER_LINE, from, to)
+		check(p["ok"], "from %s: %s" % [from, p["reason"]])
+		check_eq(p["cost"], 12, "only the six tiles between the buildings are priced")
+		check_eq(p["tiles"].size(), 6)
+		var r := b.apply(Tools.Kind.POWER_LINE, from, to)
+		check(r["applied"])
+		check_eq(c.funds, 20000 - 12)
+		for x in range(24, 30):
+			check(NS.is_plain_power(c.building_at(x, 21)), "the line runs from edge to edge at %d" % x)
+		check_eq(c.building_at(21, 21), Buildings.COAL_PLANT)
+		check_eq(c.building_at(30, 21), Buildings.WATER_PUMP)
+		var again := b.preview(Tools.Kind.POWER_LINE, from, to)
+		check(not again["ok"] and again["cost"] == 0, "a finished line has nothing more to build")
+	# A drag that builds nothing says why and costs nothing.
+	var b2 := _builder()
+	b2.city.stamp_building(20, 20, Buildings.COAL_PLANT)
+	b2.city.stamp_building(24, 21, Buildings.WATER_PUMP)
+	for item: Array in [[Vector2i(21, 21), Vector2i(21, 21), Builder.REASON_LINE_INSIDE], [Vector2i(21, 21), Vector2i(23, 23), Builder.REASON_LINE_INSIDE],
+			[Vector2i(21, 21), Vector2i(24, 21), Builder.REASON_ALREADY_CONNECTED]]:
+		var none := b2.preview(Tools.Kind.POWER_LINE, item[0], item[1])
+		check(not none["ok"])
+		check_eq(none["cost"], 0)
+		check_eq(none["reason"], item[2])
+	# Out of a house, across zoned land, and no further than the next building.
+	b2.city.stamp_building(40, 40, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	b2.city.stamp_building(47, 40, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	b2.apply(Tools.Kind.ZONE_COM_LOW, Vector2i(42, 40), Vector2i(44, 40))
+	var crossed := b2.apply(Tools.Kind.POWER_LINE, Vector2i(40, 40), Vector2i(50, 40))
+	check_eq(crossed["cost"], 12)
+	check_eq(b2.city.zone_kind_at(43, 40), Zones.COM_LOW, "zones keep their kind under the line")
+	check_eq(b2.city.building_at(48, 40), Buildings.NONE)
+
+
+func test_a_zone_drag_says_what_it_left_out_and_why() -> void:
+	var b := _builder()
+	var c := b.city
+	var refusals := [
+		[Rect2i(10, 10, 3, 3), "already zoned Light Residential", func() -> void: b.apply(Tools.Kind.ZONE_RES_LOW, Vector2i(10, 10), Vector2i(12, 12))],
+		[Rect2i(20, 10, 3, 1), "too steep to zone; Level Land flattens it", func() -> void:
+			for x in range(20, 23): c.terrain.put(x, 10, Terrain.SLOPE_N)],
+		[Rect2i(30, 10, 3, 1), "water cannot be zoned", func() -> void: _water_row(c, 10, 30, 32)],
+		[Rect2i(40, 10, 3, 1), "something is already built here", func() -> void: b.apply(Tools.Kind.ROAD, Vector2i(40, 10), Vector2i(42, 10))],
+	]
+	for item: Array in refusals:
+		var area: Rect2i = item[0]
+		(item[2] as Callable).call()
+		var p := b.preview(Tools.Kind.ZONE_RES_LOW, area.position, area.end - Vector2i.ONE)
+		check(not p["ok"])
+		check_eq(p["reason"], item[1])
+		check_eq(p["cost"], 0)
+	# Mostly steep with one road tile: the common cause is the one named.
+	b.apply(Tools.Kind.ROAD, Vector2i(23, 10), Vector2i(23, 10))
+	check_eq(b.preview(Tools.Kind.ZONE_RES_LOW, Vector2i(20, 10), Vector2i(23, 10))["reason"], "too steep to zone; Level Land flattens it")
+	# A mixed drag zones what it can and counts the rest by cause.
+	var mixed := b.apply(Tools.Kind.ZONE_RES_LOW, Vector2i(20, 10), Vector2i(24, 11))
+	check(mixed["applied"])
+	check_eq(mixed["cost"], 6 * 5, "only zoned tiles are paid for")
+	check_eq(mixed["skipped"], {&"too steep": 3, &"built on": 1})
+	check(not b.preview(Tools.Kind.ZONE_COM_LOW, Vector2i(60, 60), Vector2i(62, 62)).has("skipped"), "open level land skips nothing")

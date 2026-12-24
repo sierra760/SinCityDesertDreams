@@ -63,9 +63,11 @@ is_emergency() -> bool
 emergency_target() -> Vector2i                         # current hazard or (-1,-1); read-only
 riots() -> Array[Vector2i]
 active() -> Dictionary                                # copy of the running major disaster, or {}
-damage_report() -> Dictionary                         # {kind, sites, left, told, buildings, roads, rail, lines, farms, trees}, or {}
+damage_report() -> Dictionary                         # {kind, sites, left, told, buildings, roads, rail, lines, farms, trees, unpowered, unwatered, broken}, or {}
+still_cut_off() -> Dictionary                         # {power, water}: buildings a disaster cut off and that are still without
+break_at(at: Vector2i) -> StringName                  # &"power" or &"water" where a network is still broken, or empty
 damage_sites_left() -> int
-next_damage_site() -> Vector2i                        # middle of the next damaged place, stepping past it; (-1,-1) at the end
+next_damage_site() -> Vector2i                        # next damaged place (its network break, else its middle), stepping past it; (-1,-1) at the end
 mark_damage_report_told()
 dismiss_damage_report()
 ```
@@ -449,6 +451,18 @@ and both are announced as one. A report that closes with no losses is dropped; w
 holds earlier sites it is kept for them and not announced.
 `next_damage_site()` returns the middle of each site: the report's own in the
 order they were first damaged, then the earlier ones.
+
+The report also counts the buildings that still stand but lost power or water
+(`DisasterOutage`): those dark after the emergency that were not dark just
+before its first loss. Destroyed tiles that lie between a part of the network
+with service and a part that lost it are a break. Sites with a break come
+first, the one with most buildings behind it leading, and
+`next_damage_site()` returns the break itself for them. When no such place
+exists the supply itself failed, and the notice points at plants and pumps.
+`still_cut_off()` keeps counting the buildings until they have service again,
+which is what the footer's **Power cut** and **Water cut** alerts show. All of
+this is optional in the save (`outage`, and `breaks`, `unpowered` and
+`unwatered` in `losses`) and uses no randomness.
 
 In the game the closed report is announced once in a **Damage Report** notice
 that lists the losses in words and says how many earlier places are still on

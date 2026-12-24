@@ -7,6 +7,7 @@
 extends "res://tests/exploration/async_test_case.gd"
 
 const MAIN := preload("res://scenes/main.tscn")
+const HostFixture := preload("res://tests/helpers/host_fixture.gd")
 const PREFERENCES := "user://test_disaster_damage_report.cfg"
 const SAVE := "user://test_disaster_damage_report.sc2d"
 
@@ -476,6 +477,159 @@ func test_an_emergency_that_destroys_nothing_leaves_no_report() -> void:
 	check_eq(sys.damage_sites_left(), 0)
 
 
+## A plant on the left, a line, then twelve houses and a pumped, piped block on
+## the right. Two more houses stand far away and never had power.
+func _served_city() -> Dictionary:
+	var c := flat_city()
+	c.stamp_building(20, 50, Buildings.COAL_PLANT)
+	c.stamp_building(30, 50, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	for x in range(24, 60):
+		if x != 30: c.building.put(x, 50, Buildings.POWER_LINE_FIRST + NetworkShapes.SHAPE_EW)
+	for y in range(49, 52):
+		for x in range(60, 64):
+			c.stamp_building(x, y, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	c.stamp_building(64, 50, Buildings.WATER_PUMP)
+	for x in range(100, 102):
+		c.stamp_building(x, 100, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	var h := _make(c, 5)
+	var ctx: SimContext = h["ctx"]
+	var power := PowerSystem.new()
+	var water := WaterSystem.new()
+	power.setup(ctx)
+	water.setup(ctx)
+	ctx.systems = {&"power": power, &"water": water, &"disasters": h["sys"]}
+	power.monthly(ctx)
+	water.monthly(ctx)
+	return h
+
+
+func test_report_counts_who_lost_service_and_leads_to_the_break() -> void:
+	var h := _served_city()
+	var sys: DisasterSystem = h["sys"]
+	var ctx: SimContext = h["ctx"]
+	var c := ctx.city
+	check_eq(ctx.stats.unpowered_buildings, 2, "fixture: only the far houses are dark")
+	check(c.is_powered(63, 51) and c.is_watered(63, 51), "fixture: the block is served")
+	# The house in the line burns, and so does a grove elsewhere, first.
+	c.building.put(90, 20, Buildings.TREES_1 + 2)
+	sys.load({"fires": {"90,20": 1, "30,50": 4}})
+	_finish(h)
+	check(Buildings.is_rubble(c.building_at(30, 50)) and Buildings.is_rubble(c.building_at(90, 20)), "fixture: both burned")
+	var report := sys.damage_report()
+	check_eq(int(report.get("buildings", 0)), 1)
+	check_eq(int(report.get("unpowered", -1)), 13, "the block and its pump went dark; the far houses always were")
+	check_eq(int(report.get("unwatered", -1)), 12, "without its pump the block is dry")
+	check_eq(sys.still_cut_off(), {&"power": 13, &"water": 12})
+	var text := DisasterDamageReview.summary(report)
+	check(text.contains("13 buildings lost power and 12 lost water. Reconnect them with power lines."), text)
+	check(text.contains("Next Damaged Site starts where the supply was cut"), text)
+	# Saved and loaded, the list still starts at the break.
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(sys.save()))
+	sys.load(saved)
+	check_eq(sys.damage_report(), report)
+	check_eq(int(report["sites"]), 2)
+	var stop := sys.next_damage_site()
+	check_eq(stop, Vector2i(30, 50), "the first stop is where the line was cut")
+	check_eq(sys.break_at(stop), &"power")
+	check_eq(sys.next_damage_site(), Vector2i(90, 20))
+	check_eq(sys.break_at(Vector2i(90, 20)), &"")
+	# One power line tile mends it all.
+	c.building.put(30, 50, Buildings.POWER_LINE_FIRST + NetworkShapes.SHAPE_EW)
+	for key: StringName in [&"power", &"water", &"disasters"]:
+		(ctx.systems[key] as SimSystem).networks_changed(ctx, Rect2i(30, 50, 1, 1))
+	check_eq(sys.still_cut_off(), {&"power": 0, &"water": 0}, "reconnected buildings are no longer counted")
+	check_eq(sys.break_at(stop), &"", "a mended break is not pointed out")
+	sys.dismiss_damage_report()
+	check(not sys.save().has("outage") and not sys.save().has("losses"), "a mended city saves nothing about it")
+
+
+func test_a_break_bypassed_by_another_route_is_not_pointed_out() -> void:
+	var h := _served_city()
+	var sys: DisasterSystem = h["sys"]
+	var ctx: SimContext = h["ctx"]
+	sys.load({"fires": {"30,50": 1}})
+	_finish(h)
+	var stop := sys.next_damage_site()
+	check_eq(sys.break_at(stop), &"power")
+	# The player runs a line around the burned tile and leaves it as it is.
+	for x in range(29, 32): ctx.city.building.put(x, 51, Buildings.POWER_LINE_FIRST + NetworkShapes.SHAPE_EW)
+	for key: StringName in [&"power", &"water", &"disasters"]:
+		(ctx.systems[key] as SimSystem).networks_changed(ctx, Rect2i(29, 51, 3, 1))
+	check_eq(sys.still_cut_off(), {&"power": 0, &"water": 0}, "fixture: the detour serves everybody")
+	check_eq(sys.break_at(stop), &"", "nothing is left to join there")
+
+
+# A save made mid-emergency by a build that had the damage report but did not
+# count outages yet.
+func test_an_older_emergency_save_does_not_blame_it_for_dark_buildings() -> void:
+	var h := _served_city()
+	var sys: DisasterSystem = h["sys"]
+	check(sys.request(h["ctx"], &"fire", Vector2i(30, 50)), "fixture: a fire starts")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(sys.save()))
+	check(bool((saved["losses"] as Dictionary).get("open", false)), "fixture: the report is open")
+	saved.erase("outage")
+	sys.load(saved)
+	_finish(h)
+	check(int(sys.damage_report().get("unpowered", -1)) in [0, 13], "the two far houses were dark all along: %s" % sys.damage_report())
+
+
+func test_a_later_disaster_counts_only_the_buildings_it_cut_off() -> void:
+	var h := _served_city()
+	var sys: DisasterSystem = h["sys"]
+	var c: City = h["ctx"].city
+	sys.load({"fires": {"30,50": 1}})
+	_finish(h)
+	check_eq(sys.still_cut_off()[&"power"], 13)
+	sys.mark_damage_report_told()
+	c.stamp_building(90, 20, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	check(sys.request(h["ctx"], &"fire", Vector2i(90, 20)))
+	_finish(h)
+	check_eq(int(sys.damage_report().get("unpowered", -1)), 0, "those were dark before this fire")
+	check_eq(sys.still_cut_off()[&"power"], 13, "and they are still waiting for a line")
+	for broken: Variant in ["x", [1], {"cut_off": 4}, {"cut_off": {"power": ["a", -5, 99999999], "water": {}}}]:
+		var odd := sys.save()
+		odd["outage"] = broken
+		sys.load(odd)
+		check_eq(sys.still_cut_off(), {&"power": 0, &"water": 0}, "an unreadable record counts nobody: %s" % str(broken))
+
+
+func test_footer_warns_of_a_partial_cut_after_a_disaster() -> void:
+	host = HostFixture.make_host(self, "disaster-damage-report-tests")
+	await HostFixture.settle(self, 4)
+	var c := flat_city(50000)
+	c.founded_year = 2000
+	host.start_new_city({"name": "Halfdark", "seed": 5, "founded_year": 2000}, c)
+	host.found_city()
+	await HostFixture.settle(self, 2)
+	c = host.sim.city
+	c.stamp_building(20, 50, Buildings.COAL_PLANT)
+	for x in range(24, 60):
+		c.building.put(x, 50, Buildings.POWER_LINE_FIRST + NetworkShapes.SHAPE_EW)
+	for p: Vector2i in [Vector2i(30, 49), Vector2i(30, 51), Vector2i(60, 50), Vector2i(60, 51), Vector2i(61, 50)]:
+		c.stamp_building(p.x, p.y, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	host.sim.networks_changed()
+	var before := StatusBar.alerts_for(host.sim)
+	check(not ", ".join(before).contains("Power"), "fixture: everyone has power: " + str(before))
+	var disasters := host.sim.get_system(&"disasters") as DisasterSystem
+	disasters._wreck(host.sim._ctx, 45, 50)
+	host.sim.advance_days(1)
+	host.status_bar.refresh(host.sim)
+	check(host.status_bar.alert_label.text.contains("Power cut: 3 buildings"), host.status_bar.alert_label.text)
+	host.refresh_toolbar()
+	check(host.notice_dialog.body_label.text.contains("3 buildings lost power."), host.notice_dialog.body_label.text)
+	host.notice_dialog.dismiss(&"next")
+	check(host.status_bar.message_label.text.contains("Damaged site 1 of 1: power cut here."), host.status_bar.message_label.text)
+	host.save_path = SAVE
+	check_eq(host.save_city(), OK)
+	check(host.load_city(SAVE), "a city with a cut line opens again")
+	await HostFixture.settle(self, 4)
+	host.status_bar.refresh(host.sim)
+	check(host.status_bar.alert_label.text.contains("Power cut: 3 buildings"), "the warning is still there after loading: " + host.status_bar.alert_label.text)
+	host.select_tool(Tools.Kind.POWER_LINE)
+	host.handle_drag(Vector2i(45, 50), Vector2i(45, 50))
+	check(not host.status_bar.alert_label.text.contains("Power cut"), "the warning goes with the repair: " + host.status_bar.alert_label.text)
+
+
 func test_summary_reads_in_plain_words() -> void:
 	var text := DisasterDamageReview.summary({"sites": 16, "buildings": 1211, "roads": 235, "rail": 0, "lines": 1, "farms": 0, "trees": 7})
 	check(text.begins_with("The emergency is over. The city lost 1,211 buildings, 235 road tiles, 1 power line tile and 7 tiles of trees, in 16 places."), text)
@@ -489,6 +643,9 @@ func test_summary_reads_in_plain_words() -> void:
 	check(more.contains("then the 2 places from earlier damage that you have not seen"), more)
 	check(DisasterDamageReview.summary({"sites": 3, "roads": 4, "earlier": 1}).contains("then the 1 place from earlier damage that you have not seen"),
 		"one earlier place is one place")
+	check(DisasterDamageReview.summary({"sites": 1, "buildings": 1, "unpowered": 1}).contains("1 building lost power. Check your power plants and water pumps."))
+	check(DisasterDamageReview.summary({"sites": 1, "buildings": 1, "unwatered": 1393, "broken": [&"water"]}).contains("1,393 buildings lost water. Reconnect them with pipes."))
+	check(not one.contains("lost power") and not one.contains("Reconnect"), "nothing is said about service nobody lost")
 
 
 # ── In the game ──────────────────────────────────────────────────────────

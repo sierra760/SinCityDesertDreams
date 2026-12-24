@@ -33,6 +33,8 @@ const FUEL_SEARCH_RADIUS := 10
 const DAMAGE_SITE_REACH := 10
 ## What the damage report counts, in the order it lists them.
 const DAMAGE_COUNTS: Array[String] = ["buildings", "roads", "rail", "lines", "farms", "trees"]
+## Standing buildings the emergency left without a service.
+const OUTAGE_COUNTS: Array[String] = ["unpowered", "unwatered"]
 
 var _city: City
 var _ctx: SimContext
@@ -58,8 +60,11 @@ var _utilities_stale := false
 ## [first x, first y, tiles, sum of x, sum of y] in the order damage reached
 ## it. `earlier` holds sites of reports before this one that the player has
 ## not been shown; they are stepped through after `sites`. Empty when there is
-## nothing to report.
+## nothing to report. A finished report may also hold `unpowered` and
+## `unwatered`, the buildings the emergency cut off, and `breaks`, where the
+## networks were broken: [site's first x, first y, x, y, network].
 var _losses: Dictionary = {}
+var _outage := DisasterOutage.new()
 
 
 func _init() -> void:
@@ -352,7 +357,38 @@ func damage_report() -> Dictionary:
 		"left": sites.size() + earlier.size() - int(_losses["next"]), "told": bool(_losses["told"])}
 	for count: String in DAMAGE_COUNTS:
 		out[count] = int(_losses[count])
+	for count: String in OUTAGE_COUNTS:
+		out[count] = int(_losses.get(count, 0))
+	# The networks that were broken in one of the damaged places.
+	out["broken"] = [] as Array[StringName]
+	for entry: Array in _losses.get("breaks", []):
+		var network := &"water" if int(entry[4]) == DisasterOutage.WATER else &"power"
+		if not out["broken"].has(network):
+			out["broken"].append(network)
 	return out
+
+
+## Buildings that a disaster cut off from a network and that are still
+## without it, as {power, water}.
+func still_cut_off() -> Dictionary:
+	var counts := _outage.still_cut(_city) if _city != null else PackedInt32Array([0, 0])
+	return {&"power": counts[DisasterOutage.POWER], &"water": counts[DisasterOutage.WATER]}
+
+
+## The network broken at `at` (&"power" or &"water") when that is one of the
+## breaks in the report, nothing carries the service there yet and buildings
+## are still without it, or empty.
+func break_at(at: Vector2i) -> StringName:
+	var still_cut := still_cut_off()
+	for entry: Array in _losses.get("breaks", []):
+		if Vector2i(int(entry[2]), int(entry[3])) != at:
+			continue
+		var water := int(entry[4]) == DisasterOutage.WATER
+		if int(still_cut[&"water" if water else &"power"]) == 0:
+			continue
+		if not _city.flags.has_bits(at.x, at.y, TileFlags.CONDUCTS_WATER if water else TileFlags.CONDUCTS_POWER):
+			return &"water" if water else &"power"
+	return &""
 
 
 ## Damaged places the player has not been shown yet.
@@ -360,13 +396,16 @@ func damage_sites_left() -> int:
 	return int(damage_report().get("left", 0))
 
 
-## The middle of the next damaged place, stepping past it; (-1,-1) when the
-## report has no more to show.
+## The next damaged place, stepping past it: where a network was broken there,
+## else its middle; (-1,-1) when the report has no more to show.
 func next_damage_site() -> Vector2i:
 	if damage_sites_left() <= 0:
 		return Vector2i(-1, -1)
 	var site: Array = _unseen_sites()[0]
 	_losses["next"] = int(_losses["next"]) + 1
+	for entry: Array in _losses.get("breaks", []):
+		if entry[0] == site[0] and entry[1] == site[1]:
+			return Vector2i(int(entry[2]), int(entry[3]))
 	var tiles := maxi(1, int(site[2]))
 	return Vector2i(clampi(int(site[3]) / tiles, 0, City.WIDTH - 1), clampi(int(site[4]) / tiles, 0, City.HEIGHT - 1))
 
@@ -375,11 +414,14 @@ func next_damage_site() -> Vector2i:
 func mark_damage_report_told() -> void:
 	if not _losses.is_empty():
 		_losses["told"] = true
+		_outage.forget_links()
 
 
 ## Forget the finished report and the earlier places listed with it. A report
 ## still being gathered stays, without the earlier places.
 func dismiss_damage_report() -> void:
+	if not bool(_losses.get("open", false)):
+		_outage.forget_links()
 	if bool(_losses.get("open", false)):
 		_losses["earlier"] = []
 	else:
@@ -462,6 +504,9 @@ func save() -> Dictionary:
 	# A city with no damage report saves exactly what it saved before reports.
 	if not _losses.is_empty():
 		out["losses"] = _losses.duplicate(true)
+	var outage := _outage.save()
+	if not outage.is_empty():
+		out["outage"] = outage
 	return out
 
 
@@ -501,6 +546,11 @@ func load(data: Dictionary) -> void:
 	_need_months = int(data.get("need_months", 0))
 	_outbreak_reported = bool(data.get("outbreak_reported", false))
 	_losses = _losses_from_json(data.get("losses", {}))
+	_outage.load(data.get("outage"))
+	if not data.has("outage") and bool(_losses.get("open", false)) and _city != null:
+		# Saved mid-emergency before outages were counted: start counting here,
+		# so buildings that were already dark are not blamed on it.
+		_outage.begin(_city, false)
 	_rebuild_overlay()
 
 
@@ -551,6 +601,19 @@ func _losses_from_json(data: Variant) -> Dictionary:
 				sites.append(site)
 		listed += sites.size()
 	out["next"] = clampi(_whole(saved.get("next")), 0, listed)
+	for count: String in OUTAGE_COUNTS:
+		if saved.has(count):
+			out[count] = _whole(saved[count])
+	var breaks: Array = []
+	if typeof(saved.get("breaks")) == TYPE_ARRAY:
+		for entry: Variant in saved["breaks"]:
+			if typeof(entry) != TYPE_ARRAY or (entry as Array).size() != 5:
+				continue
+			var numbers: Array = (entry as Array).map(_whole)
+			if numbers[2] >= 0 and numbers[2] < City.WIDTH and numbers[3] >= 0 and numbers[3] < City.HEIGHT:
+				breaks.append(numbers)
+	if not breaks.is_empty():
+		out["breaks"] = breaks
 	return out
 
 
@@ -1656,6 +1719,11 @@ func _contaminate(ctx: SimContext, t: Vector2i, hot_days: int) -> void:
 	if id != Buildings.NONE and not Buildings.is_rubble(id):
 		if _wreck(ctx, t.x, t.y, false) == 0: return
 	city.building.put(t.x, t.y, Buildings.CONTAMINATION)
+	var services := city.flags.atv(t) & SERVICE_BITS
+	if services != 0:
+		# Zoned land that carried power is a link in the network too.
+		_utilities_stale = true
+		_outage.note_lost(AgriculturalParcels.cell(t), services)
 	city.set_flag(t.x, t.y, SERVICE_BITS, false)
 	_fires.erase(t)
 	if hot_days > 0:
@@ -1762,9 +1830,11 @@ func _wreck(ctx: SimContext, x: int, y: int, rubble: bool = true, reconcile: boo
 		city.underground.put(x, y, Underground.NONE)
 	var n := cells.size()
 	var damaged_utilities := false
+	var services := PackedInt32Array()
 	for index in cells:
 		var tile := AgriculturalParcels.tile(index)
-		if (city.flags.atv(tile) & SERVICE_BITS) != 0: damaged_utilities = true
+		services.append(city.flags.atv(tile) & SERVICE_BITS)
+		if services[services.size() - 1] != 0: damaged_utilities = true
 		city.set_flag(tile.x, tile.y, SERVICE_BITS, false)
 		if owned:
 			city.building.put(tile.x, tile.y, Buildings.NONE)
@@ -1783,6 +1853,8 @@ func _wreck(ctx: SimContext, x: int, y: int, rubble: bool = true, reconcile: boo
 	# No disaster state or events publish until ownership repair succeeds.
 	if damaged_utilities: _utilities_stale = true
 	_note_loss(id, cells)
+	for i in cells.size():
+		_outage.note_lost(cells[i], services[i])
 	for index in cells:
 		_fires.erase(AgriculturalParcels.tile(index))
 	if reconcile: ctx.events.mark_dirty(rect)
@@ -1840,7 +1912,10 @@ func _open_losses(kind: String) -> void:
 	if not _losses.is_empty() and not bool(_losses["told"]) and int(_losses["next"]) == 0:
 		_losses["open"] = true
 		_losses["kind"] = kind
+		_losses.erase("breaks")
+		_outage.begin(_city, true)
 		return
+	_outage.begin(_city, false)
 	var earlier: Array = []
 	for site: Array in _unseen_sites():
 		var place: Array = []
@@ -2016,16 +2091,48 @@ func _sync_stats(ctx: SimContext) -> void:
 		ctx.stats.active_disaster = &"fire"
 	else:
 		ctx.stats.active_disaster = &""
+	if _city != null:
+		_outage.prune(_city)
 	# The damage report is complete once nothing is burning, rioting or running.
 	# One with no losses has nothing to announce: it is dropped, or kept
 	# unannounced for the earlier places still to be shown.
 	if bool(_losses.get("open", false)) and not is_emergency():
 		_losses["open"] = false
+		_close_outage()
 		if (_losses["sites"] as Array).is_empty():
 			if (_losses["earlier"] as Array).is_empty():
 				_losses = {}
 			else:
 				_losses["told"] = true
+
+
+## Record what the finished emergency cut off, and put the places where a
+## network was broken first in the list.
+func _close_outage() -> void:
+	var counts := _outage.finish(_city)
+	for i in OUTAGE_COUNTS.size():
+		if counts[i] > 0:
+			_losses[OUTAGE_COUNTS[i]] = counts[i]
+		else:
+			_losses.erase(OUTAGE_COUNTS[i])
+	var sites: Array = _losses["sites"]
+	var breaks: Array = []
+	var first: Array = []
+	for found: Array in _outage.breaks(_city):
+		for site: Array in sites:
+			if _chebyshev(Vector2i(int(site[0]), int(site[1])), Vector2i(int(found[0]), int(found[1]))) > DAMAGE_SITE_REACH:
+				continue
+			if not first.has(site):
+				first.append(site)
+				breaks.append([site[0], site[1], found[0], found[1], found[2]])
+			break
+	if breaks.is_empty():
+		return
+	for site: Array in sites:
+		if not first.has(site):
+			first.append(site)
+	_losses["sites"] = first
+	_losses["breaks"] = breaks
 
 
 func _is_fire_only(kind: StringName) -> bool:

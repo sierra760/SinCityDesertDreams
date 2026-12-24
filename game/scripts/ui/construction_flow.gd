@@ -420,21 +420,17 @@ func _on_choice_made(key: StringName) -> void:
 			each["index"] = 0
 			_ask_ramp(each)
 			return
-		var built := 0
-		var spent := 0
-		for site: Vector2i in pending["sites"]:
-			var quote := _host.builder.preview(Tools.Kind.ONRAMP, site)
-			if not bool(quote["ok"]):
-				if String(quote.get("reason", "")) == Builder.REASON_FUNDS:
-					pending["unaffordable"] = true
-				continue
-			if _build_ramp(site):
-				built += 1
-				spent += int(quote.get("cost", 0))
+		var batch := _host.builder.apply_each(Tools.Kind.ONRAMP, pending["sites"])
+		var built := int(batch["built"])
+		if bool(batch["short_of_funds"]):
+			pending["unaffordable"] = true
 		pending["built"] = built
 		if built > 0:
+			if _host.audio != null:
+				_host.audio.on_construction(batch["last"], Tools.Kind.ONRAMP)
+			_after_build(batch["last"], Tools.Kind.ONRAMP)
 			_host.show_message("Added %d %s · spent %s" % [built, "Highway Ramp" if built == 1 else "Highway Ramps",
-				UIFactory.format_signed_amount(spent)])
+				UIFactory.format_signed_amount(int(batch["cost"]))])
 		_end_ramp_queue(pending)
 		return
 	if pending["kind"] == &"onramp":
@@ -517,6 +513,10 @@ func _after_build(result: Dictionary, tool: int = -2) -> void:
 	_host.status_bar.refresh(sim)
 	var cost := int(result.get("cost", 0))
 	var message := "Spent $%s" % UIFactory.commafy(cost) if cost > 0 else ""
+	if result.has("skipped"):
+		message += " · " + skipped_text(result["skipped"])
+	if Tools.is_dispatch_tool(tool):
+		message = _crews_text(Tools.dispatch_kind(tool))
 	var stopped := String(result.get("stopped", ""))
 	if not stopped.is_empty():
 		message = sentence((message + " · stopped: " if not message.is_empty() else "stopped: ") + _clause(stopped))
@@ -559,6 +559,8 @@ func preview_drag(from: Vector2i, to: Vector2i) -> Dictionary:
 	var caption := "$" + UIFactory.commafy(int(p.get("cost", 0))) if bool(p["ok"]) else refusal_text(p)
 	if bool(p["ok"]) and p.has("stopped"):
 		caption += " · stops: " + _clause(String(p["stopped"]))
+	if bool(p["ok"]) and p.has("skipped"):
+		caption += " · " + skipped_text(p["skipped"])
 	if p.has("neighbor"):
 		var neighbor: Dictionary = p["neighbor"]
 		tiles.append(neighbor.get("tile", from))
@@ -674,6 +676,36 @@ func refusal_text(plan: Dictionary) -> String:
 		return "Costs %s — treasury %s" % [UIFactory.format_signed_amount(int(plan.get("cost", 0))),
 			UIFactory.format_signed_amount(_host.sim.city.funds)]
 	return sentence(reason)
+
+
+## The tiles a zone drag left out, by cause, most common first:
+## "17 tiles skipped: 13 too steep, 4 built on".
+static func skipped_text(skipped: Dictionary) -> String:
+	var causes := skipped.keys()
+	causes.sort_custom(func(a: StringName, b: StringName) -> bool: return int(skipped[a]) > int(skipped[b]))
+	var total := 0
+	var parts := PackedStringArray()
+	for cause: StringName in causes:
+		total += int(skipped[cause])
+		parts.append("%s %s" % [UIFactory.commafy(int(skipped[cause])), cause] if causes.size() > 1 else String(cause))
+	return "%s %s skipped: %s" % [UIFactory.commafy(total), "tile" if total == 1 else "tiles", ", ".join(parts)]
+
+
+## How many crews of this kind are out, once one has been placed.
+func _crews_text(kind: StringName) -> String:
+	var disasters := _host.sim.get_system(&"disasters") as DisasterSystem
+	if disasters == null:
+		return ""
+	var available := disasters.crews_available(kind)
+	var out := 0
+	for crew: Dictionary in disasters.crews():
+		if crew["kind"] == kind:
+			out += 1
+	if out < available:
+		return "%d of %d %s crews placed." % [out, available, kind]
+	if available == 1:
+		return "Your only %s crew is placed. Place it again to move it." % kind
+	return "All %d %s crews are placed. The next one moves the first." % [available, kind]
 
 
 ## A reason as a clause inside a longer line: trimmed, no full stop.

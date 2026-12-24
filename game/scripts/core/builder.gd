@@ -47,8 +47,6 @@ const OPPOSITION_THRESHOLD_RANGE := 200
 ## Clearing more tree tiles than this in one drag draws a protest.
 const TREE_PROTEST_THRESHOLD := 5
 const FACILITY_NAME_MAX := 24
-## Most ramp sites `onramp_sites` offers at once.
-const ONRAMP_OFFER_LIMIT := 4
 
 const REASON_FUNDS := "insufficient funds"
 const REASON_BOUNDS := "outside the city"
@@ -63,6 +61,20 @@ const REASON_SEA := "the bulldozer cannot clear the sea"
 ## higher land next to it.
 const REASON_SLOPE_STAYS := "the slope here follows the higher land beside it"
 
+## A power line dragged about inside one building, or between two that touch.
+const REASON_LINE_INSIDE := "drag the line out of the building"
+const REASON_ALREADY_CONNECTED := "already connected"
+## Why a zone drag skips a tile (the plan's `skipped` keys), and what it says
+## when nothing under the drag can be zoned.
+const ZONE_REFUSALS := {
+	&"already zoned": "already zoned %s",
+	&"too steep": "too steep to zone; Level Land flattens it",
+	&"built on": "something is already built here",
+	&"water": "water cannot be zoned",
+	&"contaminated": "contaminated land cannot be zoned",
+	&"military": "military land cannot be rezoned",
+}
+
 const _AXIS_NS := NetworkShapes.AXIS_NS
 const _AXIS_EW := NetworkShapes.AXIS_EW
 const _DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
@@ -75,6 +87,10 @@ var forced_opposition := false
 
 ## Year of the last tree protest, so citizens complain at most once a year.
 var _tree_protest_year := -1
+## While several sites are built as one piece of work, the land the networks
+## still have to hear about.
+var _holding_networks := false
+var _held_rect := Rect2i()
 ## Randomness when no simulation is attached.
 var _local_rng := SimRng.new(1)
 
@@ -127,7 +143,9 @@ func apply(tool: int, from: Vector2i, to: Vector2i = Vector2i(-1, -1), options: 
 	if not touched.is_empty():
 		rect = _bounds(touched).grow(1).intersection(Rect2i(0, 0, City.WIDTH, City.HEIGHT))
 		plan["rect"] = rect
-	if sim != null:
+	if _holding_networks:
+		_held_rect = _held_rect.merge(rect) if _held_rect.has_area() else rect
+	elif sim != null:
 		sim.networks_changed(rect)
 	if plan.has("neighbor_link"):
 		_record_neighbor_link(plan["neighbor_link"])
@@ -135,6 +153,26 @@ func apply(tool: int, from: Vector2i, to: Vector2i = Vector2i(-1, -1), options: 
 	plan["applied"] = true
 	plan.erase("ops")
 	return plan
+
+
+## Build a one-tile tool on each of `sites` in turn, working the city's
+## networks out once at the end. Returns {built, cost, short_of_funds, last},
+## with `last` the result of the last site built.
+func apply_each(tool: int, sites: Array) -> Dictionary:
+	var out := {"built": 0, "cost": 0, "short_of_funds": false, "last": {}}
+	_holding_networks = true
+	_held_rect = Rect2i()
+	for site: Vector2i in sites:
+		var result := apply(tool, site)
+		if bool(result.get("applied", false)):
+			out["built"] += 1
+			out["cost"] += int(result.get("cost", 0))
+			out["last"] = result
+		elif String(result.get("reason", "")) == REASON_FUNDS:
+			out["short_of_funds"] = true
+	_holding_networks = false
+	if sim != null and _held_rect.has_area(): sim.networks_changed(_held_rect)
+	return out
 
 
 ## Give a facility a name of its own (shown by the query panel). Empty text
@@ -277,7 +315,7 @@ func _plan(tool: int, from: Vector2i, to: Vector2i, options: Dictionary = {}) ->
 			if Tools.is_dispatch_tool(tool):
 				plan = _plan_dispatch(Tools.dispatch_kind(tool), from)
 			elif Tools.is_zone_tool(tool):
-				plan = _plan_zone(Tools.zone_kind(tool), Tools.cost(tool), from, to)
+				plan = _plan_zone(tool, from, to)
 			elif Tools.is_building_tool(tool):
 				plan = _plan_building(tool, from)
 			else:
@@ -508,7 +546,11 @@ func _plan_network(family: int, price: int, from: Vector2i, to: Vector2i, option
 	# whose landing is refused is not built.
 	var landing := Vector2i(-1, -1)
 	var stopped_on_landing := false
-	var i := 0
+	# A power line may be pulled out of a building: the building carries the
+	# power itself, so the line starts, and is priced, from its edge.
+	var i := _steps_inside_building(path) if family == NetworkShapes.Family.POWER else 0
+	if i >= path.size():
+		return _fail(REASON_LINE_INSIDE, [from])
 	while i < path.size():
 		var step: Dictionary = path[i]
 		var p: Vector2i = step["pos"]
@@ -565,6 +607,8 @@ func _plan_network(family: int, price: int, from: Vector2i, to: Vector2i, option
 			continue
 		if NetworkShapes.in_family(id, family):
 			if Buildings.is_developed(id):
+				if tiles.is_empty() and spans.is_empty():
+					stop_reason = REASON_ALREADY_CONNECTED
 				break
 			i += 1
 			continue
@@ -641,6 +685,19 @@ func _plan_network(family: int, price: int, from: Vector2i, to: Vector2i, option
 	if not link.is_empty():
 		plan["neighbor_link"] = link
 	return plan
+
+
+## How many steps of `path` lie in the building it starts on; every developed
+## building carries power.
+func _steps_inside_building(path: Array[Dictionary]) -> int:
+	var from: Vector2i = path[0]["pos"]
+	if not Buildings.is_developed(city.building_at(from.x, from.y)):
+		return 0
+	var footprint := city.footprint_tiles(from.x, from.y)
+	var steps := 1
+	while steps < path.size() and footprint.has(path[steps]["pos"] as Vector2i):
+		steps += 1
+	return steps
 
 
 ## Why a bridge may not land on `bank` past the end of the drag, or "".
@@ -1205,8 +1262,6 @@ func onramp_sites(near: Array, toward: Vector2i = Vector2i(-1, -1)) -> Array[Vec
 		if da != db:
 			return da < db
 		return a.y < b.y or (a.y == b.y and a.x < b.x))
-	if out.size() > ONRAMP_OFFER_LIMIT:
-		out.resize(ONRAMP_OFFER_LIMIT)
 	return out
 
 
@@ -1272,36 +1327,60 @@ func _portal_site(p: Vector2i) -> String:
 
 # ── Zoning ───────────────────────────────────────────────────────────────
 
-func _zone_eligible(p: Vector2i) -> bool:
+## Why `p` cannot take the zone `kind`, as a key of ZONE_REFUSALS, or empty.
+func _zone_obstacle(p: Vector2i, kind: int) -> StringName:
+	var zoned := city.zone_kind_at(p.x, p.y)
+	if zoned == kind:
+		return &"already zoned"
+	if zoned == Zones.MILITARY:
+		return &"military"
+	if not _dry(p):
+		return &"water"
 	var id := city.building_at(p.x, p.y)
-	if Buildings.is_agricultural(id):
-		return false # Demolish the entire occupied footprint before re-zoning.
-	if not city.is_flat(p.x, p.y) or not _dry(p):
-		return false
-	if (id >= Buildings.POWER_LINE_FIRST and not NetworkShapes.is_plain_power(id)) \
-			or id == Buildings.CONTAMINATION or id == Buildings.SMALL_PARK:
-		return false
-	return city.zone_kind_at(p.x, p.y) != Zones.MILITARY
+	if id == Buildings.CONTAMINATION:
+		return &"contaminated"
+	# A farm is demolished whole before its land is zoned again.
+	if Buildings.is_agricultural(id) or id == Buildings.SMALL_PARK \
+			or (id >= Buildings.POWER_LINE_FIRST and not NetworkShapes.is_plain_power(id)):
+		return &"built on"
+	return &"" if city.is_flat(p.x, p.y) else &"too steep"
 
 
-func _plan_zone(kind: int, price: int, from: Vector2i, to: Vector2i) -> Dictionary:
+func _plan_zone(tool: int, from: Vector2i, to: Vector2i) -> Dictionary:
+	var kind := Tools.zone_kind(tool)
 	var tiles: Array[Vector2i] = []
 	var ops: Array = []
 	var shore := false
+	var skipped := {}
 	if kind == Zones.MILITARY and maxi(absi(to.x - from.x), absi(to.y - from.y)) >= RewardParams.MILITARY_SITE_SIZE:
 		return _fail("a base is at most %d tiles on a side" % RewardParams.MILITARY_SITE_SIZE, [from])
 	for p in _rect_tiles(from, to):
-		if not _zone_eligible(p) or city.zone_kind_at(p.x, p.y) == kind:
+		var obstacle := _zone_obstacle(p, kind)
+		if obstacle != &"":
+			skipped[obstacle] = int(skipped.get(obstacle, 0)) + 1
 			continue
 		if _touches_water(p):
 			shore = true
 		tiles.append(p)
 		ops.append({"op": "zone", "at": p, "kind": kind})
 	if tiles.is_empty():
-		return _fail("no tile here can be zoned", [from])
+		return _fail(_zone_refusal(tool, skipped), [from])
 	if kind == Zones.SEAPORT and not shore:
 		return _fail("a seaport needs a shoreline", tiles)
-	return _ok(tiles, price * tiles.size(), ops)
+	var plan := _ok(tiles, Tools.cost(tool) * tiles.size(), ops)
+	if not skipped.is_empty():
+		plan["skipped"] = skipped
+	return plan
+
+
+## What keeps the whole drag from being zoned: the reason most tiles share.
+static func _zone_refusal(tool: int, skipped: Dictionary) -> String:
+	var worst := &""
+	for obstacle: StringName in ZONE_REFUSALS:
+		if int(skipped.get(obstacle, 0)) > int(skipped.get(worst, 0)):
+			worst = obstacle
+	var text := String(ZONE_REFUSALS[worst])
+	return text % Tools.display_name(tool) if worst == &"already zoned" else text
 
 
 func _plan_dezone(price: int, from: Vector2i, to: Vector2i) -> Dictionary:

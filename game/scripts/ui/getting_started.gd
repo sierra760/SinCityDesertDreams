@@ -8,7 +8,7 @@
 class_name GettingStarted
 extends PanelContainer
 
-enum Step { PLANT, PUMP, CONNECT, ROAD, ZONE, CLOCK }
+enum Step { PLANT, PUMP, CONNECT, ROAD, ZONE, POWER_ZONES, CLOCK }
 
 ## A city up to this old can still bring the list back from Help.
 const YOUNG_DAYS := 5 * GameClock.DAYS_PER_YEAR
@@ -24,7 +24,8 @@ const STEP_TEXT: Array[String] = [
 	"Build a water pump (Utilities).",
 	"Join them with a power line. Pipes, laid in the Underground view, carry the pump's water.",
 	"Lay a road (Transportation).",
-	"Zone land within three tiles of the road (Zones).",
+	"Zone land for homes, shops and industry within three tiles of the road (Zones).",
+	"Run a power line to every zoned area. Roads carry no power.",
 	"",
 ]
 const ALL_DONE_TEXT := "A working start. Zoned land with power and a road fills in by itself; the R / C / I / A bars in the footer show what the city wants next."
@@ -37,8 +38,10 @@ var never_check: CheckBox
 var _host: GameHost
 var _city: City
 var _shown := false
-var _done := PackedByteArray([0, 0, 0, 0, 0, 0])
+var _done := PackedByteArray([0, 0, 0, 0, 0, 0, 0])
 var _pumps := PackedInt32Array()
+## The month the zones' power was last looked at.
+var _power_month := -1
 var _dirty := Rect2i()
 var _finished_left := FINISHED_SECONDS
 var _body: VBoxContainer
@@ -263,6 +266,7 @@ func _start() -> void:
 	_city = _host.sim.city
 	_done.fill(0)
 	_pumps.clear()
+	_power_month = -1
 	_dirty = Rect2i(0, 0, City.WIDTH, City.HEIGHT)
 	_clock_inputs = []
 	set_collapsed(false)
@@ -319,6 +323,14 @@ func _sync() -> void:
 	if changed:
 		_scan(_dirty)
 		_dirty = Rect2i()
+	# Supply can change with the month as well as with what the player builds.
+	@warning_ignore("integer_division")
+	var month := _city.day / GameClock.DAYS_PER_MONTH
+	if _done[Step.ZONE] != 0 and _done[Step.POWER_ZONES] == 0 and (changed or month != _power_month):
+		_power_month = month
+		if _zones_powered():
+			_done[Step.POWER_ZONES] = 1
+			changed = true
 	# A city whose first day has passed has had its clock started.
 	if _done[Step.CLOCK] == 0 and (_host.sim.speed != GameClock.Speed.PAUSED or _city.day > 0):
 		_done[Step.CLOCK] = 1
@@ -384,6 +396,27 @@ func _scan(rect: Rect2i) -> void:
 			if buildings[index] == Buildings.WATER_PUMP and (flags[index] & TileFlags.POWERED) != 0:
 				_done[Step.CONNECT] = 1
 				break
+
+
+## True when power reaches land beside a road in each of homes, shops and
+## industry that the city has zoned: a town where one of them stays dark never
+## gets going.
+func _zones_powered() -> bool:
+	var city := _host.sim.city
+	var zones := city.zone.data
+	var flags := city.flags.data
+	var waiting := {}
+	var served := {}
+	for index: int in zones.size():
+		var kind := Zones.kind(zones[index])
+		if kind < Zones.RES_LOW or kind > Zones.IND_HIGH: continue
+		var family := 0 if Zones.is_residential(kind) else (1 if Zones.is_commercial(kind) else 2)
+		if served.has(family): continue
+		@warning_ignore("integer_division")
+		if not ZoneSystem.has_access(city, Rect2i(index % City.WIDTH, index / City.WIDTH, 1, 1)): continue
+		if (flags[index] & TileFlags.POWERED) != 0: served[family] = true
+		else: waiting[family] = true
+	return not served.is_empty() and served.has_all(waiting.keys())
 
 
 func _show_progress() -> void:

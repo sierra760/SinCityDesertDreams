@@ -50,3 +50,19 @@ func test_emergency_details_leave_phone_explore_touch_space() -> void:
 			host.status_bar._details_scroll.ensure_control_visible(host.status_bar.emergency_button)
 			await HostFixture.settle(self, 10)
 			check(host.status_bar._details_scroll.get_global_rect().grow(.1).encloses(host.status_bar.emergency_button.get_global_rect()),"scroll reveals the complete emergency action")
+
+
+# Guards against: a phone's Alerts button opening Details with the warnings
+# drawn at no height, or below the part that shows without scrolling.
+func test_phone_details_show_every_warning_first() -> void:
+	for size_px: Vector2i in [Vector2i(320, 568), Vector2i(390, 844), Vector2i(844, 390)]:
+		root.size = size_px
+		host.display_layout.refresh_with_mobile_metrics(size_px, 1, Rect2i(Vector2i.ZERO, size_px))
+		host.status_bar.set_alerts(PackedStringArray(["Power cut: 393 buildings", "Water cut: 399 buildings", "Education needed"]))
+		host.show_message("Spent $190 · 17 tiles skipped: 13 too steep, 4 built on")
+		host.status_bar.set_details_open(true)
+		await HostFixture.settle(self, 10)
+		var alerts := host.status_bar.alert_label
+		check_ge(alerts.size.y, 18.0 * alerts.get_line_count(), "every line of the warnings has its height at %s" % size_px)
+		check(host.status_bar._details_scroll.get_global_rect().grow(.1).encloses(alerts.get_global_rect()), "and shows without scrolling at %s" % size_px)
+		check_ge(host.status_bar.message_label.size.y, 18.0 * host.status_bar.message_label.get_line_count(), "the whole message is shown too at %s" % size_px)

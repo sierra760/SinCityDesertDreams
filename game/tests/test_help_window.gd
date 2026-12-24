@@ -181,3 +181,26 @@ func test_first_city_rows_match_a_paused_start() -> void:
 	check(packs.contains("starts turned off") and packs.contains("Explore Mods") and packs.contains("Explore menu") and packs.contains("Settings → General"),"where packs are turned on: "+packs)
 	check(save.contains("autosaves") and save.contains("Continue") and not save.contains("yearly automatic backups"),save)
 	check(pad.contains("Start pauses the city"),pad)
+
+
+# Guards against: a guide that never says how to fight a disaster, or that
+# promises what the crews do not do.
+func test_emergency_section_matches_the_simulation() -> void:
+	var rows := {}
+	var inside := false
+	for entry: Array in HelpWindow.ROWS:
+		if String(entry[0]).begins_with("#"): inside = String(entry[0]) == "#Emergencies"
+		elif inside:
+			check_eq(entry.size(),2,"the advice is for every player: "+String(entry[0]))
+			rows[entry[0]] = String(entry[1])
+	check_eq(rows.keys(),["Send crews","Fire crews","Police and military","How many crews"])
+	check_eq([DisasterParams.CREW_RADIUS,DisasterParams.FIRE_CREW_REACH,DisasterParams.MAX_CREWS,DisasterParams.MILITARY_CREWS],[3,1,10,5],
+		"the guide and the tooltips name these numbers")
+	check(String(rows["Fire crews"]).contains("right beside a fire"),rows["Fire crews"])
+	check(String(rows["Police and military"]).contains("within three tiles") and String(rows["Police and military"]).contains("move your crews after them"),rows["Police and military"])
+	check(String(rows["How many crews"]).contains("up to ten of each") and String(rows["How many crews"]).contains("military base gives five"),rows["How many crews"])
+	for tool: int in [Tools.Kind.DISPATCH_POLICE,Tools.Kind.DISPATCH_MILITARY]:
+		var hint := Toolbar.tooltip_for(tool,"")
+		check(hint.contains("within three tiles") and hint.contains("Crowds move"),hint)
+		check(not Toolbar.tooltip_for(tool,Builder.REASON_NO_CREWS).contains("three tiles"),"a locked tool gives its reason instead")
+	check(Toolbar.tooltip_for(Tools.Kind.DISPATCH_FIRE,"").contains("beside a fire"))
