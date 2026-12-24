@@ -8,9 +8,10 @@
 ## changes on purpose, run the affected tests with PRINT_GOLDENS=1 and paste
 ## the printed lines here.
 ##
-## The goldens are recorded on macOS. Windows rounds some engine math
-## differently, so PLATFORM_HASHES holds that platform's hash for each output
-## that differs there; record a Windows change there the same way.
+## The goldens are recorded on macOS and hold on Windows too. PLATFORM_HASHES
+## can hold one platform's own hash, but look for the cause first: Vector2's
+## rotated() and other single-precision trigonometry round differently there,
+## while GDScript's double-precision sin() and cos() agree.
 extends RefCounted
 
 const HASHES := {
@@ -19,7 +20,7 @@ const HASHES := {
 	"monthly_scan/budget": "7005cf2678ddd55a74381c9fa1c52a9c8d2e16d5c387bf29d73fd402c3982987",
 	# Disaster saves include the pending fire recap even when no fire is active.
 	"monthly_scan/disaster": "8d8ccb710d5baf80376ffd29ac5d86e987194a3c25905e2c2c9a5834aeb7c215",
-	"network_physics/mixed_far_city": "7b020acdfb3beedab05dd014d86414ae459ff0dccfcaa942c031b619dbf22ac4",
+	"network_physics/mixed_far_city": "6e1eb54146edc6c776ef7442d13b573aa0628e2d73dd19979ca814f17a522f25",
 	"resolve/curved_floor_walls_boxes": "2ddd1309c5d607b68c0050bfa6ba7cc5b2a9e3ed81e336f216dc32cf9f4717df",
 	"resolve/multigroup": "8d894ae1211036592b2cc9637958a48e3935ec70380765f158fb64734b6b2f52",
 	"partition/dense_grid": "da9ff483f68b2f3ff86c9c1ac0bd7ca7d090303095c1544b641a744f0093d93b",
@@ -30,14 +31,14 @@ const HASHES := {
 	"deck_boundaries/broad_flat": "f3c65db71ab8e4173fcf9f954bd07d512a01b2c250fdcd6adfe98e5946e4cc90",
 	"deck_boundaries/contributors": "830a2fe14039246826559c1f6651dbbda6b228b14acc4b9e45356502b7ac762d",
 	"curved_surface/construction": "c78078585ce2dba423b08953265ba103caa64aaad517bcd37240ccd6ce12e930",
-	"ramp/29_3": "1a4c68997f62aefcce8a725b5be02fab94c109c477de7a1815172c3efa836dd8",
-	"ramp/32_3": "6190f7a3d64929366819ff465ac75bc7458ef680f52e34aa49f93e2234fdc0cb",
-	"ramp/29_5": "29107c8b2d25d3d91a26144ea6b5b0369761bf6d3678e9d292ffb6772131d76a",
-	"ramp/32_5": "d6d3bd2ddd9a291baa46479a3f60dbac21e612d5152d801f92fc7a808331328f",
-	"ramp/29_10": "537f051a9b7d0a12642197047271c964034b493f5ba1b10365557aa6f40aaaac",
-	"ramp/32_10": "0a82d140ce1fc9df31013e116fd214856ef6aea706e35a58f0fbbe652efa04af",
-	"ramp/29_12": "ad641d7d1e65a44e5a7c72a7ddf702689023a7dea265c93cf62269c314496126",
-	"ramp/32_12": "fe985d8c5553d782681a1c3ed9fb97e15f680df1b8632b5f27569b75ca846a56",
+	"ramp/29_3": "91fc49429b955b160b2568a0c47c2649cf89384f47bdc6b212b6057c68da89a9",
+	"ramp/32_3": "b2a9a42d9751e05c30c118ba5e4b5e1d31d3fc188c3b2569c127d2adffcec34b",
+	"ramp/29_5": "081cd6b6c70a2aaf96cd50c5bdf4437a1de8f7cf8d2595f58f93f8cd1f016c09",
+	"ramp/32_5": "d395de73e3030cd9f6c4bb3cb7b0fec0c87bb9897f8314785af1951537b0a080",
+	"ramp/29_10": "6fa87dd096a2fcb3272d605b964706246dd000f3aa1c01b19cc48211f0fa797b",
+	"ramp/32_10": "a1e1f262603f9822ebb7e23cc287a1096fdbbf0852a6f83b03374bfebb6a3705",
+	"ramp/29_12": "6d9a1c6270905addab72f9043f5f0854a46e6e3d85285b424100116750df49b5",
+	"ramp/32_12": "de0461ffda5db5b4c3f0d6011fe36c133dcfd202a6cf24b7a4401cde1a7a4747",
 	"world_quad/random_quads": "e2539e14c565442ce3230c3a363c869041b4bffebd576a8db4c09929d3ca8afb",
 	# Model subtrees include the prepared-night source tag; view refreshes also
 	# include the casino and roadside signs, Mayor's House model, power lines
@@ -53,20 +54,13 @@ const HASHES := {
 	# The paired views include the concrete fire station and solar plant models
 	# and the authored stadium transform used by the stadium show. Valle del Mar
 	# also has drive-ins that face their street.
-	"growth_view/La Presa": "9d953bdb3a0e7a8ac013de3826a5c56a4ac38fc194b4ffd7bebfd321ba05cde3",
-	"growth_view/Foothills Ranch": "6b64b94d9dbc1e0fad123c2ee751f8caf093c79939331de38eb8c762a4da8a19",
-	"growth_view/Valle del Mar": "6d860c4f27086396bc08e833a2095770edf09a85699fd5cd9b0b9a95cc71e8cf",
+	"growth_view/La Presa": "719c5f267d240fdc9128648e7ad288160ddfbe998edd8967b4682615ce43bfe1",
+	"growth_view/Foothills Ranch": "4f47b489a6de53b342ec4fcbbe69d3db2abd51ae04e96830c5228aedb5d3a81f",
+	"growth_view/Valle del Mar": "30c575f63838a22cdb14371f474863a7d9454bd887fcef3015258ae0a49d137e",
 	"growth_batcher/synthetic": "8dcae3a61c329ba42deaede987e93462214ae1def30a8021b45d84d5a1d2e365",
 }
 
-const PLATFORM_HASHES := {
-	"Windows": {
-		"ramp/32_3": "7116f46522f4c1827ab5f65d59a0a1f3d7ba6496f44533bd94123faac5d827c7",
-		"ramp/32_5": "39cea01ca5e4f7e153a849701659d38822c86c6e40053555ad6d322bb81a77fd",
-		"ramp/32_10": "0b66e6e3b4365450cf064b49d84e718e879362c5529c3bb7e59357a97ab4029a",
-		"ramp/32_12": "006dd146677f9c465366e9b614e3515c0b2ee2ece1e77f2ae261380fd0c10a28",
-	},
-}
+const PLATFORM_HASHES := {}
 
 
 ## Returns a copy of reference in which the entries recorded for the running

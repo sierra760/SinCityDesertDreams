@@ -4,7 +4,6 @@
 
 ## Independent traversal geometry preserves the construction and render contracts.
 extends "res://tests/test_case.gd"
-const Hashes := preload("res://tests/fixtures/output_hashes.gd")
 
 # SHA-256 of the render/query arrays built for each terrain, ramp and network case.
 # Includes the single-lane ramp surface and its two solid white edge lines.
@@ -20,14 +19,14 @@ const BASELINES := {
 	"terrain 67": "4706f19007ee324d0dbacb0971442304f88b2a917f5cfaa426e084c119af77bb",
 	"terrain 68": "78f582cec54ca4e99f39339e86754349116d05436c3ce773dc53b663697cdd9a",
 	"terrain 69": "71fdd158810e6c575ebcfc67f50827b45c9b39028f712bd8d2465b9363aed3cf",
-	"ramp 0 false": "10588018cda512c4a9fcbd9270eeaed31bb86a9d6a95cd250d0ac26c3d37eb7d",
-	"ramp 1 false": "a7c43bce05aea349d83b88d45405b52f048f40d70f15975ce94f45bc42a373cb",
-	"ramp 2 false": "7067a6ae61f0447cd5533d331fb38d51460d5b368a5a77b4685aeea1f66813fe",
-	"ramp 3 false": "012a936d8dd03decb7a079d582ae89195528f1c85a2b868ac7e6f0b67f02a607",
-	"ramp 0 true": "d6439330d0a12c13a1ee4ee95ca8d1abb1844381754dbbf3a3a58284e2373925",
-	"ramp 1 true": "aa1316e833cbf0b598fc71700a8b9286e16d7e18567743b2b80a5407be3b0e6f",
-	"ramp 2 true": "636dae4e4d17d0c890932a6dcb377d37408dd7b6dc5faa5998e8acd052aa0e72",
-	"ramp 3 true": "cc7f78be02bc6ab57b613941fbe92f0a3686af2fbee1e17cfd31ac8718eb9d78",
+	"ramp 0 false": "a346cc59d1c5f66dbb5cdff41562ffb5ef6e0dae8a204bad9a75e3893d2c6304",
+	"ramp 1 false": "66c8a4c780b8064ba4f5a536fa68e16e564da53249da1438e7d8e795e1905fb4",
+	"ramp 2 false": "e637e3cc7700c595378a05b85bb6bbffbb5b77b60b70c9db119559e0464d70f4",
+	"ramp 3 false": "5b2561e1a03df46d657cebefd4bd3859dd0f69c5f301b5b1515b67079c636825",
+	"ramp 0 true": "12fef907c3550a8221de10f195c960ee0937a35b07c5d40f70865b16086ea5b4",
+	"ramp 1 true": "a2516174afc4397f5441874ce78ecc8a43a03bda15df1df05119e77c807d0692",
+	"ramp 2 true": "d4b025ff984d620acba84ad24485f965fb485228c6704daef27677abddd61b0a",
+	"ramp 3 true": "bcedc781c878cf981a04eab0203ff177ec3ef88245f5a352e69643bc5f43ca45",
 	"network 87 false": "ced911f6b3fc6b273f26c08056dbfbf99ba07a518ca1868615b0da4d08c8f644",
 	"network 87 true": "23abafd8843e532878c9e13103dcadc91e694ffbf28a3c22b4366272f4809c53",
 	"network 89 false": "1a1f2bc5e1b90091dc205e110689555a5cd834372767d6692af41d3fcbadae87",
@@ -47,20 +46,6 @@ const BASELINES := {
 	"network 76 false": "e3920099a56a2a0fb8f841bda542bca52af12d7abe9a87b5ac8e0ead01898738",
 	"network 76 true": "e3920099a56a2a0fb8f841bda542bca52af12d7abe9a87b5ac8e0ead01898738",
 }
-# Hashes that differ on Windows, which rounds some engine math differently.
-const PLATFORM_BASELINES := {
-	"Windows": {
-		"ramp 0 false": "27b36e53ccf752a7fe22e00801b2fdb19e615f1501702cd44decde13f2f1a9ef",
-		"ramp 1 false": "6617608274db1261f6daad7de0171fbd39c70c458ce179d03eaf3128dc7c0ca4",
-		"ramp 2 false": "ee36f28ecc6fc4be1d3f7cd674d7e3f40ddd127a266920005931f1a992226e40",
-		"ramp 3 false": "9e0e035caadd42cdcee7c6b0f5a850bec73b88595cb8aae60a8f5bdeefa36db2",
-		"ramp 0 true": "157ea660b29a0f33043f5ebd78b3de7efa0382591fd2cc1fdf878b441b26a8c7",
-		"ramp 1 true": "d92f5386a4d172071f1d28be151e31fce7fbfe040805e50c7be1b9924e5d0acc",
-		"ramp 2 true": "ef8bd1596e8d5ec3e35bd80178b262fd90a912793af869c9a33689c7cca1c965",
-		"ramp 3 true": "94bd10e6b0e78c0e6d372a5a87ef588e81dceb12a42311be5d260feae1534063",
-	},
-}
-var baselines: Dictionary = Hashes.for_platform(BASELINES, PLATFORM_BASELINES)
 
 
 func terrain_data(city: City, cell: Vector2i) -> Dictionary:
@@ -97,7 +82,7 @@ func test_terrain_roles_water_streams_shore_and_diagonals() -> void:
 		var before := var_to_bytes(SaveFormat.encode_city(city))
 		var data := terrain_data(city,cell)
 		if city.is_water(10,10):
-			check_eq(var_to_bytes([data.faces,data.face_cells,data.mesh.surface_get_arrays(0)]).hex_encode().sha256_text(), baselines["terrain %d" % code], "terrain render/query arrays match baseline sha256")
+			check_eq(var_to_bytes([data.faces,data.face_cells,data.mesh.surface_get_arrays(0)]).hex_encode().sha256_text(), BASELINES["terrain %d" % code], "terrain render/query arrays match baseline sha256")
 		else:
 			check_eq(data.faces,data.physical_floor_faces,"shared dry query and support facets match")
 			check_eq(data.physical_obstacle_faces.size(),0,"isolated dry slope joins its level neighbors")
@@ -135,7 +120,7 @@ func test_all_ramp_orientations_have_floor_and_underside() -> void:
 		for index: int in 4:
 			var city:=flat_city(); city.building.put(10,10,93+index);city.flags.put(10,10,2 if axis else 0)
 			var layer:=CityNetworks3D.new();layer.rebuild(city)
-			check_eq(var_to_bytes([layer._faces,layer._colors,layer._cells]).hex_encode().sha256_text(), baselines["ramp %d %s" % [index,str(axis)]], "ramp render arrays match baseline sha256")
+			check_eq(var_to_bytes([layer._faces,layer._colors,layer._cells]).hex_encode().sha256_text(), BASELINES["ramp %d %s" % [index,str(axis)]], "ramp render arrays match baseline sha256")
 			var data:=network_data(layer)
 			if not data.is_empty():
 				var road: Vector2=pairs[index][0];var high: Vector2=pairs[index][1]
@@ -170,7 +155,7 @@ func test_imported_highway_turns_and_bridge_axes() -> void:
 						city.building.put(anchor.x+dx,anchor.y+dy,code);city.zone.put(anchor.x+dx,anchor.y+dy,[[128,16],[64,32]][dy][dx])
 			var before:=var_to_bytes(SaveFormat.encode_city(city))
 			var layer:=CityNetworks3D.new();layer.rebuild(city)
-			check_eq(var_to_bytes([layer._faces,layer._colors,layer._cells]).hex_encode().sha256_text(), baselines["network %d %s" % [code,str(axis)]], "network render arrays match baseline sha256")
+			check_eq(var_to_bytes([layer._faces,layer._colors,layer._cells]).hex_encode().sha256_text(), BASELINES["network %d %s" % [code,str(axis)]], "network render arrays match baseline sha256")
 			var data:=network_data(layer)
 			if not data.is_empty():
 				if code==92: check(data.physical_floor_faces.is_empty(),"power wire is not a floor")

@@ -1793,7 +1793,6 @@ func _plain_ramp(city: City, cell: Vector2i, code: int) -> void:
 	var road := Vector2(ends[0])
 	var high := Vector2(ends[1])
 	var pivot := Vector2(0.5, 0.5) + (road + high) * 0.5
-	var sweep := (-high).angle_to(-road)
 	var stencil := _highway_stencil(city, cell)
 	var columns: Array[PackedVector3Array] = []
 	for across: float in [-ROAD_WIDTH * 0.5, 0.0, ROAD_WIDTH * 0.5]:
@@ -1801,12 +1800,20 @@ func _plain_ramp(city: City, cell: Vector2i, code: int) -> void:
 		var points := PackedVector3Array()
 		for i: int in RAMP_PLAIN_STEPS + 1:
 			var t := float(i) / RAMP_PLAIN_STEPS
-			var offset := pivot + (-high).rotated(sweep * t) * (0.5 + across)
+			var offset := pivot + quarter_turn(-high, -road, t) * (0.5 + across)
 			points.append(Vector3(cell.x + offset.x, HighwayHeight.ramp_profile_height(profile, t), cell.y + offset.y))
 		columns.append(points)
 	for i: int in RAMP_PLAIN_STEPS:
 		for k: int in 2:
 			_world_quad(cell, columns[k][i], columns[k + 1][i], columns[k][i + 1], columns[k + 1][i + 1], Color(0.34, 0.38, 0.40), PhysicalRole.FLOOR)
+
+
+## The direction a share `t` of the way round the quarter turn from the axis
+## `from` to the axis `to`. The sine and cosine are taken in double precision:
+## Vector2.rotated() uses single precision, which rounds differently on
+## Windows, so ramps there differed from other platforms in the last bit.
+static func quarter_turn(from: Vector2, to: Vector2, t: float) -> Vector2:
+	return from * cos(t * PI * 0.5) + to * sin(t * PI * 0.5)
 
 
 func _ramp(city: City, cell: Vector2i, code: int) -> void:
@@ -1824,12 +1831,11 @@ func _ramp(city: City, cell: Vector2i, code: int) -> void:
 	# profile only on the lateral offset, so evaluate each once and share them
 	# instead of calling _ramp_point per corner.
 	var pivot := Vector2(0.5, 0.5) + (road + high) * 0.5
-	var sweep := (-high).angle_to(-road)
 	var stencil := _highway_stencil(city, cell)
 	var radials := PackedVector2Array()
 	radials.resize(129)
 	for i: int in 129:
-		radials[i] = (-high).rotated(sweep * (i/128.0))
+		radials[i] = quarter_turn(-high, -road, i/128.0)
 	var columns: Dictionary = {}
 	for surface: int in 3:
 		var color: Color = [Color(0.74, 0.72, 0.65), Color(0.34, 0.38, 0.40), HIGHWAY_LANE_DIVIDER][surface]
@@ -1980,7 +1986,7 @@ func _ramp_column(columns: Dictionary, city: City, cell: Vector2i, road: Vector2
 
 func _ramp_point(city: City, cell: Vector2i, road: Vector2, high: Vector2, t: float, across: float, lift: float) -> Vector3:
 	var pivot := Vector2(0.5, 0.5) + (road + high) * 0.5
-	var radial := (-high).rotated((-high).angle_to(-road) * t)
+	var radial := quarter_turn(-high, -road, t)
 	var offset := pivot + radial * (0.5 + across)
 	return Vector3(cell.x+offset.x,HighwayHeight.ramp_height(city,cell,road,high,t,.5+across,_highway_stencil(city,cell),HIGHWAY_ELEVATION,HighwayGrades.ramp_endpoint(_approach_profiles,_deck_profiles,cell,road,high,.5+across))+lift,cell.y+offset.y)
 
