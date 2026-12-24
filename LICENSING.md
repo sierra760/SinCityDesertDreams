@@ -67,6 +67,7 @@ This license covers project-owned:
   animations;
 - textures, surface and ground images, and material maps;
 - illustrations, title and menu artwork, UI icons and app-icon artwork;
+- the music and the interface sounds;
 - preview renders and screenshots in this repository; and
 - the twelve included cities in `game/assets/cities/`: Adaven, Aliso Niguel,
   Bonanza Gap, Foothills Ranch, Grant Pass - Soledad, Harbor Palms, Juniper Basin,
@@ -96,6 +97,11 @@ The license does not cover:
 
 - fonts, Godot, real-world terrain and map data, or other third-party material,
   which keep their own licenses (see below);
+- the sound effects marked `LicenseRef-Sound-Effects` in
+  `game/assets/audio/provenance.json`, and their masters in
+  `assets/audio/sfx/`. They are used in the game under separate
+  terms. They are here only to build and play the game; no license is
+  granted to reuse or share them on their own;
 - player saves, which belong to the players who make them; or
 - the "Sin City: Desert Dreams" name and any trademark rights, which this
   license does not grant.

@@ -95,7 +95,7 @@
     "beam_strike.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/beam_strike.mp3",
       "master_sha256": "4ea06172cfa53ba7e540f9ad95d15050d1ea1fe7e55d5caab78474cb9ad00da9",
       "method": "processed by tools/process_sfx.py",
@@ -105,7 +105,7 @@
     "boat_motor_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/boat_motor_loop.mp3",
       "master_sha256": "3a2a131215093f919a3296486b18e95a4356ed43fa12e279b6f1e45c25154aee",
       "method": "processed by tools/process_sfx.py",
@@ -115,7 +115,7 @@
     "building_collapse.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/building_collapse.mp3",
       "master_sha256": "1be637b942792c113f44ba8120c287f9a189434be3b35cf4823f26bf1d01bc33",
       "method": "processed by tools/process_sfx.py",
@@ -125,7 +125,7 @@
     "bulldoze.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/bulldoze.mp3",
       "master_sha256": "eb63790f3edaccd39b303d583816b9a1963dab59d1e7df4a35e90efbe6a4df13",
       "method": "processed by tools/process_sfx.py",
@@ -135,7 +135,7 @@
     "bulldozer_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/bulldozer_loop.mp3",
       "master_sha256": "d53d355ba19bbc0114400ea626768531f69e285550d40c199e740a198987902b",
       "method": "processed by tools/process_sfx.py",
@@ -145,7 +145,7 @@
     "car_door.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/car_door.mp3",
       "master_sha256": "38d4ed1d0012d8a5857823cba2dff21bb90b5513a11ba5be99fde2d807cb7c71",
       "method": "processed by tools/process_sfx.py",
@@ -155,7 +155,7 @@
     "car_drive_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/car_drive_loop.mp3",
       "master_sha256": "708c41331d85550c93ab60d37da3ed5a79deff2f9e518ae9faba5bb8f4d425a9",
       "method": "processed by tools/process_sfx.py",
@@ -165,7 +165,7 @@
     "car_horn.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/car_horn.mp3",
       "master_sha256": "5f8d9c35eb2c82ac47e804e9be706f6d1a93e55dc90306aca3760ce961fd14d5",
       "method": "processed by tools/process_sfx.py",
@@ -175,7 +175,7 @@
     "car_horns.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/car_horns.mp3",
       "master_sha256": "63ee10446d9d6046ee22787a19ea892aabdc08c720e6d5b1b6249dbb2b9db6be",
       "method": "processed by tools/process_sfx.py",
@@ -185,7 +185,7 @@
     "car_idle_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/car_idle_loop.mp3",
       "master_sha256": "51fb27b36cf09c51ce936343dab5e55d7569881cbe4508bc44d64ba61361e535",
       "method": "processed by tools/process_sfx.py",
@@ -195,7 +195,7 @@
     "card_deal.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/card_deal.mp3",
       "master_sha256": "4a1fb0771144e3023ebfc9267226c58d67cbe8ddfbb3d430d0a55313e3caadc9",
       "method": "processed by tools/process_sfx.py",
@@ -205,7 +205,7 @@
     "card_shuffle.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/card_shuffle.mp3",
       "master_sha256": "770351c69d398c9aa4a7ef24650dc754084ed3c77fe1a527a6111f5e6fae6a77",
       "method": "processed by tools/process_sfx.py",
@@ -215,7 +215,7 @@
     "casino_floor_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/casino_floor_loop.mp3",
       "master_sha256": "e763d3e6f265020c8c67564dad5235fee5c90b0cc8414198bb88b2e055ef6bd4",
       "method": "processed by tools/process_sfx.py",
@@ -225,7 +225,7 @@
     "chips_bet.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/chips_bet.mp3",
       "master_sha256": "18115609d855c9be9467940c6298d401441a3dfa1592e61d3c8a410e2ddee6dc",
       "method": "processed by tools/process_sfx.py",
@@ -235,7 +235,7 @@
     "chips_collect.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/chips_collect.mp3",
       "master_sha256": "1bcfbccb17f17a58b21a46ad9a15db75911d841a96d267e42b4507021383d4e8",
       "method": "processed by tools/process_sfx.py",
@@ -245,7 +245,7 @@
     "city_day_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/city_day_loop.mp3",
       "master_sha256": "67b3a890182b0b46efa7fd3faf1ab74f222786e30a7ce38df0946f41e9aaa981",
       "method": "processed by tools/process_sfx.py",
@@ -255,7 +255,7 @@
     "civil_siren.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/civil_siren.mp3",
       "master_sha256": "bf06f6152f4f4dbc8cd447fa55b355fbe04e54c15b674e5c221bfbe9ee540c6e",
       "method": "processed by tools/process_sfx.py",
@@ -265,7 +265,7 @@
     "coins_payout.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/coins_payout.mp3",
       "master_sha256": "dfaa20a84eec826f928a44051dd73a9484991ca67ca5b1a36d3105810a7d663e",
       "method": "processed by tools/process_sfx.py",
@@ -275,7 +275,7 @@
     "construction_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/construction_loop.mp3",
       "master_sha256": "ff934ff1649bb0737e44b43873d3c42e6b485161da67b9d9a6cccb0261108153",
       "method": "processed by tools/process_sfx.py",
@@ -285,7 +285,7 @@
     "crowd_boo.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/crowd_boo.mp3",
       "master_sha256": "6b46e2335f52851b2ab1254bd32c7408c46de8cf94d8e4cfb188ba1df28aaffa",
       "method": "processed by tools/process_sfx.py",
@@ -295,7 +295,7 @@
     "crowd_cheer.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/crowd_cheer.mp3",
       "master_sha256": "a9cacc817f5d61b78e0334074926e2380fb48a47c5fdd4edd7b41b1b7a32c5d5",
       "method": "processed by tools/process_sfx.py",
@@ -305,7 +305,7 @@
     "desert_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/desert_loop.mp3",
       "master_sha256": "2e545bebe654c3167ebf772b194108c0badfe968ef0944337f4f430a83d76cf3",
       "method": "processed by tools/process_sfx.py",
@@ -315,7 +315,7 @@
     "dice_cage.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/dice_cage.mp3",
       "master_sha256": "5eba53bd766b291fecc3ecadd20e0f5c2533d0e295d6f3ea8dda76cbeae97f49",
       "method": "processed by tools/process_sfx.py",
@@ -325,7 +325,7 @@
     "dice_roll.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/dice_roll.mp3",
       "master_sha256": "34d499bb31a1eb4ab39741a154f0817ce83108e60636da60e3cb305f762fbcb8",
       "method": "processed by tools/process_sfx.py",
@@ -335,7 +335,7 @@
     "earthquake.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/earthquake.mp3",
       "master_sha256": "da977c45d06325c337aef974a7fc8713374b7e3913f9b0d3ec0dd38ab7f2aca5",
       "method": "processed by tools/process_sfx.py",
@@ -352,7 +352,7 @@
     "elevator_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/elevator_loop.mp3",
       "master_sha256": "263ed75665522080212d82d4a26f4b6f103f65a8c55f7d4567e417e008e4dfc1",
       "method": "processed by tools/process_sfx.py",
@@ -362,7 +362,7 @@
     "explosion.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/explosion.mp3",
       "master_sha256": "d68161658c461329049739dd790d0cc73c7ea2244e33a93abd4374c007e7f1f7",
       "method": "processed by tools/process_sfx.py",
@@ -372,7 +372,7 @@
     "fire_engine.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/fire_engine.mp3",
       "master_sha256": "bdfef2903a0db598b01ec52313501c9c292b8841f88d6fd18adad44213241a71",
       "method": "processed by tools/process_sfx.py",
@@ -382,7 +382,7 @@
     "fire_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/fire_loop.mp3",
       "master_sha256": "5a8dac9be6ac6706048bf0c46623ef11875e59305dc50387771f26fa24057273",
       "method": "processed by tools/process_sfx.py",
@@ -392,7 +392,7 @@
     "firestorm_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/firestorm_loop.mp3",
       "master_sha256": "7ab1a76e7dcb4b0fbacdaec81797dbaecd49cc5532bf503a179e0f259b785b85",
       "method": "processed by tools/process_sfx.py",
@@ -402,7 +402,7 @@
     "flood_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/flood_loop.mp3",
       "master_sha256": "565165416cfce00f5db562f01d887c646c8a6c5cf3fe20ebed4ee14182ede416",
       "method": "processed by tools/process_sfx.py",
@@ -412,7 +412,7 @@
     "footsteps_pavement_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/footsteps_pavement_loop.mp3",
       "master_sha256": "a3a28d2fedd55585e2d2018d9eda21407556e1662bde40dedd5b7e47305b86c9",
       "method": "processed by tools/process_sfx.py",
@@ -422,7 +422,7 @@
     "footsteps_sand_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/footsteps_sand.mp3",
       "master_sha256": "2271e10cb666ec40e39d5244085b8030d483768f335bf53701eaa08b942d7c9a",
       "method": "processed by tools/process_sfx.py",
@@ -432,7 +432,7 @@
     "footsteps_sand_step_1.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/footsteps_sand.mp3",
       "master_sha256": "2271e10cb666ec40e39d5244085b8030d483768f335bf53701eaa08b942d7c9a",
       "method": "processed by tools/process_sfx.py",
@@ -442,7 +442,7 @@
     "footsteps_sand_step_2.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/footsteps_sand.mp3",
       "master_sha256": "2271e10cb666ec40e39d5244085b8030d483768f335bf53701eaa08b942d7c9a",
       "method": "processed by tools/process_sfx.py",
@@ -452,7 +452,7 @@
     "footsteps_sand_step_3.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/footsteps_sand.mp3",
       "master_sha256": "2271e10cb666ec40e39d5244085b8030d483768f335bf53701eaa08b942d7c9a",
       "method": "processed by tools/process_sfx.py",
@@ -462,7 +462,7 @@
     "footsteps_sand_step_4.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/footsteps_sand.mp3",
       "master_sha256": "2271e10cb666ec40e39d5244085b8030d483768f335bf53701eaa08b942d7c9a",
       "method": "processed by tools/process_sfx.py",
@@ -472,7 +472,7 @@
     "fountain_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/fountain_loop.mp3",
       "master_sha256": "fabb5ce4523c64beae75b82a100ca5e890b549a41be78e9219b4d0c45528881b",
       "method": "processed by tools/process_sfx.py",
@@ -482,7 +482,7 @@
     "giant_footsteps.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/giant_footsteps.mp3",
       "master_sha256": "cb8abe7985a8532b14eb85582b91be56cbbe028abe32580c28def5719f04f017",
       "method": "processed by tools/process_sfx.py",
@@ -492,7 +492,7 @@
     "giant_roar.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/giant_roar.mp3",
       "master_sha256": "046fb7ebd7987c44a20c5d8940e23e6f87bf152d200b3b5b1cfede93ac18ad04",
       "method": "processed by tools/process_sfx.py",
@@ -502,7 +502,7 @@
     "gunshot.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/gunshot.mp3",
       "master_sha256": "2d4c19d29ab16667674599a722466be7da581cec0ce0a11c78ea59bf836a4883",
       "method": "processed by tools/process_sfx.py",
@@ -512,7 +512,7 @@
     "helicopter_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/helicopter_loop.mp3",
       "master_sha256": "64270ad5519202523e51034471e2073f1f9f94d310bd826d6e1b3d955883f17e",
       "method": "processed by tools/process_sfx.py",
@@ -522,7 +522,7 @@
     "jet_landing.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/jet_landing.mp3",
       "master_sha256": "dc41513f09bc64dfa32e999bb091882ac813b54edc795729a0a48ffda6fa45ac",
       "method": "processed by tools/process_sfx.py",
@@ -532,7 +532,7 @@
     "jet_takeoff.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/jet_takeoff.mp3",
       "master_sha256": "dfcc06630e724aef9dcfd64fb405dd7cf327b6b1f6837c9c74a8798c3d5d94ab",
       "method": "processed by tools/process_sfx.py",
@@ -542,7 +542,7 @@
     "lava_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/lava_loop.mp3",
       "master_sha256": "0f03409eb45947ecf0a982be6b759e1acc758df81808ad44b84bc6a5ad6761b5",
       "method": "processed by tools/process_sfx.py",
@@ -552,7 +552,7 @@
     "mayday.ogg": {
       "created": "2026-10-08",
       "kind": "voice",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/mayday.mp3",
       "master_sha256": "8d8a6fb287209a6dee1135a5251bbe59fa2dd339c5f808f2f7afa6a211cde13c",
       "method": "processed by tools/process_sfx.py",
@@ -562,7 +562,7 @@
     "meltdown_alarm.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/meltdown_alarm.mp3",
       "master_sha256": "d7a8d795711f4ebd8470f6d5d51df260d2fb40c95cc4ffb802c1146d7fb62c99",
       "method": "processed by tools/process_sfx.py",
@@ -572,7 +572,7 @@
     "money_wheel_spin.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/money_wheel_spin.mp3",
       "master_sha256": "62b984ff6b4b172941ac6aa8a5ad981923dde7951dffe3884708bec900b6bce0",
       "method": "processed by tools/process_sfx.py",
@@ -582,7 +582,7 @@
     "newspaper.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/newspaper.mp3",
       "master_sha256": "6353f3bc57a1368f54dc685d55123c60a7edae3fafb5bd6fc66dad617847afd6",
       "method": "processed by tools/process_sfx.py",
@@ -592,7 +592,7 @@
     "pilot_hit.ogg": {
       "created": "2026-10-08",
       "kind": "voice",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/pilot_hit.mp3",
       "master_sha256": "7b311d1ef386816d5033df79dd1856c330e54bd67c4369541e90c58b683c1a76",
       "method": "processed by tools/process_sfx.py",
@@ -602,7 +602,7 @@
     "plane_dive.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/plane_dive.mp3",
       "master_sha256": "918d7e71c80a42131346a8833b56025de4efbd08c71da3a9470cc8f5778fec73",
       "method": "processed by tools/process_sfx.py",
@@ -612,7 +612,7 @@
     "police_siren.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/police_siren.mp3",
       "master_sha256": "835621f67d275e4207e30cb61c3540e01cf0513b4969255477180efd1399216b",
       "method": "processed by tools/process_sfx.py",
@@ -622,7 +622,7 @@
     "prison_alarm.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/prison_alarm.mp3",
       "master_sha256": "56c7114f8866f041b599d12c8501c57d60f7bd0ec2d07c08bf51e3e9e0d7b94e",
       "method": "processed by tools/process_sfx.py",
@@ -632,7 +632,7 @@
     "rain_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/rain_loop.mp3",
       "master_sha256": "2d2a6608e159cdb08ac80cf54ff38a71bf3342d6029eff7f4c8109beedd9679e",
       "method": "processed by tools/process_sfx.py",
@@ -642,7 +642,7 @@
     "resort_jackpot.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/resort_jackpot.mp3",
       "master_sha256": "192a50af405f19f46a1dffc5f2ae4e9bcf30e7bf97cf6ad5c6d07fba2b475bed",
       "method": "processed by tools/process_sfx.py",
@@ -652,7 +652,7 @@
     "riot_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/riot_loop.mp3",
       "master_sha256": "a8dfa7c5ffbd73a5a9ed62b8b11041ca4365bb8e88174afa38fd890153e2e2f8",
       "method": "processed by tools/process_sfx.py",
@@ -662,7 +662,7 @@
     "rocket_burnout.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/rocket_burnout.mp3",
       "master_sha256": "84f57cfdb86b89a13b02668adfe681a207d42d7f9ec61462ddb7fd1a4ba418dd",
       "method": "processed by tools/process_sfx.py",
@@ -672,7 +672,7 @@
     "rocket_launch.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/rocket_launch.mp3",
       "master_sha256": "bf92773d7bc3c184dc49c229e0c0d5f957d301d35b9c0a976355282f7168a236",
       "method": "processed by tools/process_sfx.py",
@@ -682,7 +682,7 @@
     "roulette_spin.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/roulette_spin.mp3",
       "master_sha256": "809797dc860669e086c0f9fe05990870b9938e1f898ee269f445f2ffb20e6ef0",
       "method": "processed by tools/process_sfx.py",
@@ -692,7 +692,7 @@
     "sailing_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/sailing_loop.mp3",
       "master_sha256": "b1ac8d19f9147efb8cff98e63caa63a005084e9280157f2f4adecf61b505aee5",
       "method": "processed by tools/process_sfx.py",
@@ -702,7 +702,7 @@
     "school_bell.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/school_bell.mp3",
       "master_sha256": "372939ebaed77e3daef81c2a711b4dbff7b1f21f91b6d5a97b2f4e6fe8878846",
       "method": "processed by tools/process_sfx.py",
@@ -712,7 +712,7 @@
     "ship_horn.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/ship_horn.mp3",
       "master_sha256": "9ffab55dc852291912fee9ce1cd33e59b78d76ba366293e8556c9d52036f044f",
       "method": "processed by tools/process_sfx.py",
@@ -722,7 +722,7 @@
     "slot_reel_stop.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/slot_reel_stop.mp3",
       "master_sha256": "38a453bdfe7c5e972b4275a7433915a006a8a01025cf8eacb820814b514743a1",
       "method": "processed by tools/process_sfx.py",
@@ -732,7 +732,7 @@
     "slot_spin.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/slot_spin.mp3",
       "master_sha256": "8f4c72f2aed27384aefda642ed12c4a8f71895cd00c718676f8504aa78f66243",
       "method": "processed by tools/process_sfx.py",
@@ -749,7 +749,7 @@
     "subway_arrive.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/subway_arrive.mp3",
       "master_sha256": "852b91ddafa674e3a78cf09c73a7be71d93259df4767d7dc8b3cc5b6bc804082",
       "method": "processed by tools/process_sfx.py",
@@ -759,7 +759,7 @@
     "thunder.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/thunder.mp3",
       "master_sha256": "406b95ae27ccb428471e20fdea6e437139ac2b1930d0fee193b5046e6118282f",
       "method": "processed by tools/process_sfx.py",
@@ -769,7 +769,7 @@
     "tire_skid.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/tire_skid.mp3",
       "master_sha256": "7051be78365c30c0143973c4f4e3a80e4961547bca947173ff84c34128d4fc21",
       "method": "processed by tools/process_sfx.py",
@@ -779,7 +779,7 @@
     "tornado_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/tornado_loop.mp3",
       "master_sha256": "85c616a13e3126ad999e06df81501c527ac7275ea26fbf15217b45c0a267a71d",
       "method": "processed by tools/process_sfx.py",
@@ -789,7 +789,7 @@
     "train_doors.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/train_doors.mp3",
       "master_sha256": "752e6aeb783785cd55340506b7d8102a3e4206c199e841eff382067f578ce7de",
       "method": "processed by tools/process_sfx.py",
@@ -799,7 +799,7 @@
     "train_pass.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/train_pass.mp3",
       "master_sha256": "bfdc4f82ffa0d811a73e3ac2e6f3f574920e42d79fe85f9a1239f54df6dd38cf",
       "method": "processed by tools/process_sfx.py",
@@ -809,7 +809,7 @@
     "train_ride_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/train_ride_loop.mp3",
       "master_sha256": "c766920359e0a8659e44da91c627fe19e7645dad7d1f8a9630d4260937882c59",
       "method": "processed by tools/process_sfx.py",
@@ -819,7 +819,7 @@
     "volcano_eruption.ogg": {
       "created": "2026-10-08",
       "kind": "oneshot",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/volcano_eruption.mp3",
       "master_sha256": "3298155900261aaa6457def25915f1202f9db3b19fe13e053fb8640f8acd7b5c",
       "method": "processed by tools/process_sfx.py",
@@ -829,7 +829,7 @@
     "windstorm_loop.ogg": {
       "created": "2026-10-08",
       "kind": "loop",
-      "license": "CC-BY-NC-SA-4.0",
+      "license": "LicenseRef-Sound-Effects",
       "master": "assets/audio/sfx/windstorm_loop.mp3",
       "master_sha256": "37b25f70cb7eea370c86f8e42cb26daf560722bee6915f95ba637894e4cdb19c",
       "method": "processed by tools/process_sfx.py",

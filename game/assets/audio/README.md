@@ -17,8 +17,11 @@ are leveled to about −18 dBFS RMS; songs to about −17 dBFS RMS.
 
 ## License
 
-All files here are project-owned assets under CC BY-NC-SA 4.0 (see
-`LICENSING.md`), as are the MIDI masters in `assets/audio/music/`. The
+The music, the interface sounds and the MIDI masters in `assets/audio/music/`
+are project-owned assets under CC BY-NC-SA 4.0 (see `LICENSING.md`). The
+effects marked `LicenseRef-Sound-Effects` are not: they are used in the game
+under separate terms, and no license is granted to reuse or share them on their own.
+`provenance.json` gives the license of every file. The
 synthesizer and build scripts are GPL-3.0-or-later code.
 
 ## Rebuilding

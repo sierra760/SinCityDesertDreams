@@ -33,8 +33,9 @@ version tag: https://github.com/sierra760/SinCityDesertDreams/tree/v<version>
 where <version> is the version shown in the game's About window.
 
 Project-owned art and assets, including 3D models, textures, illustrations,
-icons, editable masters, screenshots and the twelve included cities, are licensed
-under Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+icons, music, interface sounds, editable masters, screenshots and the twelve
+included cities, are licensed under Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International
 (SPDX: CC-BY-NC-SA-4.0). You may share and adapt them for non-commercial
 purposes with credit, under the same license. The full license is bundled in
 CC-BY-NC-SA-4.0.txt. Suggested credit: "Sin City: Desert Dreams art by Sierra
@@ -43,6 +44,9 @@ Commercial use of the assets requires separate permission from Bristlecone
 Artists LLC.
 Bristlecone Artists LLC, the copyright holder, distributes the store builds
 under its own rights; the non-commercial terms are the license others receive.
+Most sound effects are used in the game under separate terms. They are not
+covered by the asset license, and no license is granted to reuse or share them
+on their own. LICENSING.md in the source repository says which.
 
 This program is built with the Godot Engine, Copyright (c) 2014-present Godot
 Engine contributors and Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur,

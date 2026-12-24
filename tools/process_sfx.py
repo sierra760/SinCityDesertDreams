@@ -176,7 +176,7 @@ def main(argv: list[str]) -> int:
                 "kind": "loop" if out.stem.endswith("_loop") else (
                     "oneshot" if entry["kind"] == "steps" else entry["kind"]),
                 "master": f"assets/audio/sfx/{name}.mp3", "master_sha256": _sha256(master),
-                "sha256": _sha256(out), "seconds": round(seconds, 3), "license": "CC-BY-NC-SA-4.0",
+                "sha256": _sha256(out), "seconds": round(seconds, 3), "license": "LicenseRef-Sound-Effects",
             })
             records[out.name] = entry_record
             print(f"  {out.name} {seconds:.2f}s")
