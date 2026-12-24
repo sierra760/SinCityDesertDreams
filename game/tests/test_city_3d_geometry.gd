@@ -6,6 +6,7 @@
 extends "res://tests/test_case.gd"
 
 const Palm := preload("res://scripts/view/city_palm_3d.gd")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 
 
 func test_encoded_slopes_keep_their_four_corner_heights() -> void:
@@ -91,14 +92,18 @@ func test_road_and_rail_bends_follow_the_public_network_shapes() -> void:
 
 
 func test_palms_have_full_height_and_isolated_trunk_collision() -> void:
-	var palm := preload("res://scripts/view/city_palm_3d.gd").create(1.6, 0.38)
-	var trunk: StaticBody3D = palm.get_node("PalmTrunk")
+	var planting := Grove.Planting.new()
+	planting.plant(Palm.tree(1.6, 0.38), Transform3D(Basis.IDENTITY, Vector3(3, 1, 5)))
+	var grove := Grove.new(planting)
+	var trunk: StaticBody3D = grove.get_node(Grove.TRUNK_BODY)
 	check_eq(trunk.collision_layer, 4)
 	check_eq(trunk.collision_mask, 0)
-	var shape: CollisionShape3D = trunk.get_child(0)
-	check(is_equal_approx(shape.shape.height, 1.6))
-	check_gt(palm.get_child_count(), 2, "trunk and arching canopy are separate geometry")
-	palm.free()
+	check_eq(trunk.get_shape_owners().size(), 1)
+	var shape := trunk.shape_owner_get_shape(0, 0) as CylinderShape3D
+	check(is_equal_approx(shape.height, 1.6))
+	check(trunk.shape_owner_get_transform(0).origin.is_equal_approx(Vector3(3, 1.8, 5)), "the trunk stands on its root")
+	check_eq(planting.parts.size(), 2, "trunk and arching canopy are separate geometry")
+	grove.free()
 
 
 func test_imported_stream_directions_do_not_become_ground_slopes() -> void:
@@ -276,10 +281,7 @@ func test_face_meshes_share_materials_but_crowns_stay_distinct() -> void:
 	var shared := d.surface_get_material(0) as ShaderMaterial
 	check_eq(shared.get_shader_parameter("surface_kind"), CityGeometry3D.SurfaceKind.DETAIL)
 	check_eq(shared.get_shader_parameter("grain_strength"), 0.0)
-	var palm := Palm.create(0.73, 0.21, 3)
-	var crown: Material = null
-	for node: MeshInstance3D in palm.find_children("*", "MeshInstance3D", true, false): crown = node.mesh.surface_get_material(0)
+	var crown: Material = Palm.tree(0.73, 0.21, 3).parts[1].mesh.surface_get_material(0)
 	check(crown != null and crown != shared, "crowns keep their own material")
 	check(Palm.is_static_crown_material(crown), "crown material remains registered for batching")
 	check(not Palm.is_static_crown_material(shared), "the shared generic material never qualifies as a crown")
-	palm.free()

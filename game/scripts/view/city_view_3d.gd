@@ -380,8 +380,13 @@ func bind_city(value: City) -> void:
 	city = value
 	if query_feedback != null: query_feedback.clear()
 	if ramp_highlight != null: ramp_highlight.clear()
-	if street_signage != null: street_signage.refresh()
+	# Explore's kept collision world belongs to the city object it was built from.
+	var kept_world := world.get_node_or_null("TraversalWorld") if world != null and not is_instance_valid(_exploration_camera) else null
+	if kept_world != null: kept_world.free()
 	if not reuse:
+		if street_signage != null: street_signage.clear()
+		if not has_meta(VrRenderProfile.PREPARED) and buildings != null: buildings.set_occluders(false, catalog)
+		_release_unused_models = true
 		_traversal_chunks = []
 		_traversal_networks = {}
 		_traversal_networks_ready = false
@@ -389,6 +394,7 @@ func bind_city(value: City) -> void:
 	else:
 		if water_style != null: water_style.update_city(value)
 		if buildings != null: buildings.rebind_station_names(value)
+	if street_signage != null: street_signage.refresh()
 	clear_cursor()
 	if agriculture != null: agriculture.bind_city(value,catalog)
 	if livestock != null:
@@ -630,6 +636,9 @@ func _refresh_geometry(force_full: bool, budget: LoadBudget) -> void:
 		"lots": buildings.last_updated_lots, "retained_lots": buildings.last_retained_lots, "microseconds": int(work_clock.call())-started,
 		"terrain_us": terrain_us, "lots_us": lots_us, "networks_us": networks_us, "batches_us": batches_us}
 	_geometry_revision += 1
+	if _release_unused_models:
+		_release_unused_models = false
+		release_unused_models()
 	# An unchanged preview re-reads the rebuilt ground heights.
 	if _cursor_signature != 0:
 		show_cells(_cursor_cells, _cursor_valid)
@@ -995,6 +1004,50 @@ func terrain_meshes() -> Dictionary:
 	return meshes
 
 
+## Phones give up what only Explore needs when it ends and build it again on
+## the next entry. Elsewhere it is kept, so going back in is quick.
+var release_explore_caches := MobilePlatform.is_mobile()
+var _release_unused_models := false
+
+
+## Whether Explore's leftovers wait here for the next entry. A headset's view is
+## prepared for Explore once and keeps them.
+func keeps_explore_caches() -> bool:
+	return not release_explore_caches or has_meta(VrRenderProfile.PREPARED)
+
+
+## Free the street signs, close-up batches and occluders Explore left behind.
+func release_explore_memory() -> void:
+	if is_instance_valid(_exploration_camera) or has_meta(VrRenderProfile.PREPARED): return
+	if street_signage != null: street_signage.release()
+	if local_batches != null: local_batches.release_unwanted()
+	if buildings != null: buildings.set_occluders(false, catalog)
+	if networks != null: networks.release_physical_data()
+	_traversal_networks = {}
+	_traversal_networks_ready = false
+
+
+## The device is short of memory: free everything that can be built again
+## without changing what is on screen.
+func release_memory() -> void:
+	finish_live_refresh()
+	if is_instance_valid(_exploration_camera):
+		if street_signage != null: street_signage.release_visited()
+		if local_batches != null: local_batches.release_unwanted()
+	else:
+		release_explore_memory()
+	release_unused_models()
+
+
+## Models of buildings this city does not have (an earlier city's, or ones
+## since demolished).
+func release_unused_models() -> void:
+	if buildings == null or catalog == null: return
+	var used: Dictionary = {}
+	for lot: Node in buildings.get_children(): used[int(lot.get_meta("code", -1))] = true
+	catalog.release_unused(used)
+
+
 ## The perspective camera Explore mode renders through, or null in Build.
 func exploration_camera() -> Camera3D:
 	return _exploration_camera
@@ -1066,6 +1119,7 @@ func clear_exploration_camera() -> void:
 	camera.size = camera_size
 	_update_local_layout(true)
 	_update_camera()
+	if not keeps_explore_caches(): release_explore_memory()
 
 
 func _update_notice() -> void:

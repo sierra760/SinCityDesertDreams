@@ -42,20 +42,20 @@ const HASHES := {
 	# Model subtrees include the prepared-night source tag; view refreshes also
 	# include the casino and roadside signs, Mayor's House model, power lines
 	# strung under highway decks and the walk-through zoo.
-	"growth_lots/La Presa": "22d0e7c9309bb6bd17ab639ac8e746f1f33d5caaa6d6f412406c907c2cff046f",
-	"growth_lots/Foothills Ranch": "85e4e76e84c18c5b5eefd7d0b5624176b2151be192b3eb171f1ab2d8218680df",
-	"growth_lots/Valle del Mar": "37a964213d0cbfb6175eeb92f10d95ee37b8df98940e8b69cf38814b73de6b6d",
-	"growth_lots/Oro Canyon": "0ecae991c6efa96d07dbeee024053d98bdb5436f346f8d043eae8a86f6569d95",
-	"growth_lots/Aliso Niguel": "2636c33105eb67511febb5e5e5e5edd7813536b0dc8099448bd30827dcb8bd1e",
+	"growth_lots/La Presa": "071c4f628ec73e2c5d1b70f429217e0d0af00428ac0fd48d35d1c029e5b2193d",
+	"growth_lots/Foothills Ranch": "29fbc7b753024945cc88106c814375bd7226ed2242a06aae9ebfe51e573cf850",
+	"growth_lots/Valle del Mar": "0b123ba7faded273ec935394e1711ab18ffb8c6bb99130b04639dde0aa17912c",
+	"growth_lots/Oro Canyon": "5718202b1cb1cf4d90326f9d89e6edadca1d084eea39fb1d01c13082d7ca84bf",
+	"growth_lots/Aliso Niguel": "d6f0310ee6fc043f625e31ddb70a28b141b819b4043793a97027bcaa507d1aad",
 	"growth_lots/Grant Pass - Soledad": "641fcd2d0fb8d06e43c8724d6e6e29ed6dc1db2f62f8721d5ca3329df5400a52",
-	"growth_lots/Lawndale": "efddd3755d6c27ec6199a5f940985d0703f5b1ed984cf04623fa4a9cf990aba1",
-	"growth_lots/Salton Shores": "19c0580a659d90193b5e2e60fdc27d2dd1925698b621b1a17d12b5258fc0258e",
+	"growth_lots/Lawndale": "f1ca29b3233106f81e522a508ba09ebdeb6ecc052483bcbbbd84f9950c22cf40",
+	"growth_lots/Salton Shores": "55503fba69681ac743288be342a5bb987467108d5e1b1375d4767193015990b7",
 	# The paired views include the concrete fire station and solar plant models
 	# and the authored stadium transform used by the stadium show. Valle del Mar
 	# also has drive-ins that face their street.
-	"growth_view/La Presa": "3a12f3c554d033a15389906034850a0fec4bdf1079e5c6f863788f1ff3d932c8",
-	"growth_view/Foothills Ranch": "bf67e687871ff81ce396bb0e6863354eedefb7744c33fb1b4635a0aa9d7ba09e",
-	"growth_view/Valle del Mar": "a226acecdd424ff788fb26bb27f11eae74f36e99aec2bdb866dd73aa64ecea07",
+	"growth_view/La Presa": "9d953bdb3a0e7a8ac013de3826a5c56a4ac38fc194b4ffd7bebfd321ba05cde3",
+	"growth_view/Foothills Ranch": "6b64b94d9dbc1e0fad123c2ee751f8caf093c79939331de38eb8c762a4da8a19",
+	"growth_view/Valle del Mar": "6d860c4f27086396bc08e833a2095770edf09a85699fd5cd9b0b9a95cc71e8cf",
 	"growth_batcher/synthetic": "8dcae3a61c329ba42deaede987e93462214ae1def30a8021b45d84d5a1d2e365",
 }
 

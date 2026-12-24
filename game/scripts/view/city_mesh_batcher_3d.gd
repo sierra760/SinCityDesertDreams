@@ -21,6 +21,7 @@ const ORDINARY_DETAIL := 4.0
 const RegionIndex := preload("res://scripts/view/city_region_index_2d.gd")
 const Palm := preload("res://scripts/view/city_palm_3d.gd")
 const Conifer := preload("res://scripts/view/city_conifer_3d.gd")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 const COPY_PROPERTIES: Array[StringName] = [
 	&"layers", &"cast_shadow", &"extra_cull_margin", &"gi_mode",
 	&"gi_lightmap_scale", &"gi_lightmap_texel_scale", &"lod_bias",
@@ -73,8 +74,12 @@ var _branches: Dictionary = {}
 var _groups: Dictionary = {}
 ## Group key -> attached batch node.
 var _batches: Dictionary = {}
-## Hidden source id -> WeakRef. Every hidden source belongs to exactly one batch.
+## Record id -> member record of every source a batch draws, and how many
+## meshes those are. Every hidden source belongs to exactly one batch.
 var _hidden: Dictionary = {}
+var _hidden_rows := 0
+## Group key -> the same key: members share one array instead of keeping their own.
+var _shared_keys: Dictionary = {}
 ## Branches that are not declared immutable with an explicit region: every
 ## update re-examines them. A live immutable branch that has not left the tree
 ## since it was indexed needs nothing, so updates visit only these plus the
@@ -140,15 +145,48 @@ func _reset_indices() -> void:
 	_entered.clear()
 	_chunk_branches.clear()
 	_chunk_groups.clear()
+	_shared_keys.clear()
 	_tracked = false
 
 
 func _restore_sources() -> void:
-	for reference: WeakRef in _hidden.values():
-		var source: Variant = reference.get_ref()
-		if is_instance_valid(source):
-			source.visible = not source.get_meta("batch_suppressed",false)
+	for record: Dictionary in _hidden.values(): _restore(record)
 	_hidden.clear()
+	_hidden_rows = 0
+
+
+## Meshes one member record stands for: one node, or a run of a grove's rows.
+static func _rows_of(record: Dictionary) -> int:
+	return (record.rows as PackedInt32Array).size() if record.has("rows") else 1
+
+
+static func _total_rows(records: Array) -> int:
+	var total := 0
+	for record: Dictionary in records: total += _rows_of(record)
+	return total
+
+
+## A source draws itself again.
+func _restore(record: Dictionary) -> void:
+	var source: Variant = record.ref.get_ref()
+	if not is_instance_valid(source): return
+	if record.has("rows"): (source as Grove).set_batched(record.part, false)
+	else: source.visible = not source.get_meta("batch_suppressed",false)
+
+
+func _hide(record: Dictionary) -> void:
+	if not _hidden.has(record.id): _hidden_rows += _rows_of(record)
+	_hidden[record.id] = record
+	var source: Node3D = record.ref.get_ref()
+	if record.has("rows"): (source as Grove).set_batched(record.part, true)
+	else: source.visible = false
+
+
+func _unhide(record: Dictionary, restore: bool) -> void:
+	if not _hidden.has(record.id): return
+	_hidden.erase(record.id)
+	_hidden_rows -= _rows_of(record)
+	if restore: _restore(record)
 
 
 ## Call after all lot/world transforms are final. These roots must be static
@@ -181,7 +219,7 @@ func _rebuild(roots: Array[Node3D], chunk_size: int, budget: LoadBudget) -> Dict
 			_set_branch(branch.get_instance_id(), inventory)
 			_join_members(inventory, dirty)
 			statistics.source_meshes += int(inventory.meshes)
-			statistics.eligible_meshes += inventory.members.size()
+			statistics.eligible_meshes += _total_rows(inventory.members)
 			if budget != null and budget.due(): await budget.next_frame()
 	_mesh_material_support.clear()
 	if budget != null:
@@ -352,9 +390,10 @@ func _update_regions(roots: Array[Node3D], regions: Array[Rect2i], budget: LoadB
 				var visited: Array = []
 				_visit(owner, visited)
 				for entry: Array in visited:
-					if index.intersects(Rect2i(entry[2], Vector2i.ONE)):
-						intersects = true
-						changed_chunks[entry[1]] = true
+					for cell: Vector2i in _entry_cells(entry):
+						if index.intersects(Rect2i(cell, Vector2i.ONE)):
+							intersects = true
+							changed_chunks[entry[1]] = true
 				if intersects: touched[id] = visited
 		if not alive: gone.append(id)
 	# 2. Leave groups: every member of a gone branch; members of touched branches
@@ -370,7 +409,8 @@ func _update_regions(roots: Array[Node3D], regions: Array[Rect2i], budget: LoadB
 		var inventory: Dictionary = _branches[id]
 		var kept: Dictionary = {}
 		for record: Dictionary in inventory.members:
-			if changed_chunks.has(record.chunk): _leave_member(record, dirty, true)
+			# A grove's rows are always indexed afresh with their branch.
+			if changed_chunks.has(record.chunk) or record.has("rows"): _leave_member(record, dirty, true)
 			else: kept[record.id] = record
 		var replacement := _index_branch(inventory.owner.get_ref(), inventory.root, changed_chunks, kept, touched[id])
 		_set_branch(id, replacement)
@@ -406,11 +446,11 @@ func _update_regions(roots: Array[Node3D], regions: Array[Rect2i], budget: LoadB
 	var singles := 0
 	for chunk: Vector2i in changed_chunks:
 		for key: Array in _chunk_groups.get(chunk, {}):
-			if _groups[key].size() < _min_members(): singles += _groups[key].size()
-	for id: int in touched: scanned += touched[id].size()
+			if not _batches.has(key): singles += _groups[key].size()
+	for id: int in touched: scanned += _entry_rows(touched[id])
 	statistics.scanned_meshes = scanned
-	statistics.eligible_meshes = _hidden.size() + singles
-	statistics.batched_instances = _hidden.size()
+	statistics.eligible_meshes = _hidden_rows + singles
+	statistics.batched_instances = _hidden_rows
 	statistics.batches = get_child_count()
 	_finish_tracking()
 	if budget != null and budget.due(): await budget.next_frame()
@@ -418,12 +458,50 @@ func _update_regions(roots: Array[Node3D], regions: Array[Rect2i], budget: LoadB
 	return statistics.duplicate()
 
 
-## Every MeshInstance3D below `node` with its current chunk and cell, depth first.
+## Every MeshInstance3D below `node` with its current chunk and cell, depth
+## first: [node, chunk, cell]. A grove gives one entry per part and chunk,
+## [grove, chunk, first cell, part, rows, every row's cell].
 func _visit(node: Node, visited: Array) -> void:
+	if node is Grove:
+		_visit_grove(node, visited)
+		return
 	if node is MeshInstance3D:
 		var position := to_local((node as MeshInstance3D).global_position)
 		visited.append([node, Vector2i(floori(position.x / _chunk_size), floori(position.z / _chunk_size)), Vector2i(floori(position.x), floori(position.z))])
 	for child: Node in node.get_children(): _visit(child, visited)
+
+
+func _visit_grove(grove: Grove, visited: Array) -> void:
+	var at := global_transform.affine_inverse() * grove.global_transform
+	var cells: Array[Vector2i] = []
+	var chunks: Array[Vector2i] = []
+	for place: Transform3D in grove.planting.places:
+		var position := at * place.origin
+		cells.append(Vector2i(floori(position.x), floori(position.z)))
+		chunks.append(Vector2i(floori(position.x / _chunk_size), floori(position.z / _chunk_size)))
+	for index: int in grove.planting.parts.size():
+		var rows: PackedInt32Array = grove.planting.parts[index].rows
+		var by_chunk: Dictionary = {}
+		for row: int in rows:
+			if not by_chunk.has(chunks[row]): by_chunk[chunks[row]] = PackedInt32Array()
+			by_chunk[chunks[row]].append(row)
+		# Rows that stay together share the planting's own list.
+		for chunk: Vector2i in by_chunk:
+			var here: PackedInt32Array = rows if by_chunk.size() == 1 else by_chunk[chunk]
+			var row_cells: Array[Vector2i] = []
+			for row: int in here: row_cells.append(cells[row])
+			visited.append([grove, chunk, row_cells[0], index, here, row_cells])
+
+
+static func _entry_cells(entry: Array) -> Array:
+	return entry[5] if entry.size() > 3 else [entry[2]]
+
+
+## Meshes a list of visited entries stands for.
+static func _entry_rows(visited: Array) -> int:
+	var total := 0
+	for entry: Array in visited: total += entry[4].size() if entry.size() > 3 else 1
+	return total
 
 
 ## Inventory one branch. Members in `inspect` (every chunk when empty) are
@@ -433,13 +511,17 @@ func _index_branch(branch: Node, root_index: int, inspect: Dictionary, kept: Dic
 	var explicit := branch.has_meta("batch_region")
 	var inventory := {"owner": weakref(branch), "root": root_index, "explicit": explicit,
 		"region": branch.get_meta("batch_region") if explicit else Rect2i(), "chunks": {}, "cells": {},
-		"meshes": visited.size(), "members": []}
+		"meshes": _entry_rows(visited), "members": []}
 	var domain: StringName = _roots[root_index].get_meta("batch_domain", &"")
 	for entry: Array in visited:
-		var source := entry[0] as MeshInstance3D
 		var chunk: Vector2i = entry[1]
 		inventory.chunks[chunk] = true
-		if not explicit: inventory.cells[entry[2]] = chunk
+		if not explicit:
+			for cell: Vector2i in _entry_cells(entry): inventory.cells[cell] = chunk
+		if entry.size() > 3:
+			_index_rows(entry, branch, domain, inventory)
+			continue
+		var source := entry[0] as MeshInstance3D
 		var id := source.get_instance_id()
 		if inspect.is_empty() or inspect.has(chunk):
 			if not _eligible(source): continue
@@ -455,8 +537,30 @@ func _index_branch(branch: Node, root_index: int, inspect: Dictionary, kept: Dic
 	return inventory
 
 
+## One member record for all rows of a grove's part in one chunk.
+func _index_rows(entry: Array, branch: Node, domain: StringName, inventory: Dictionary) -> void:
+	var grove: Grove = entry[0]
+	var chunk: Vector2i = entry[1]
+	var part: Dictionary = grove.planting.parts[entry[3]]
+	if not grove.is_visible_in_tree() or not _material_supported(part.material) or not _mesh_supported(part.mesh):
+		grove.draw_unbatched()
+		return
+	var region: Rect2i = inventory.region
+	if not inventory.explicit:
+		region = Rect2i(entry[2], Vector2i.ONE)
+		for cell: Vector2i in entry[5]: region = region.merge(Rect2i(cell, Vector2i.ONE))
+	inventory.members.append({"ref": weakref(grove),
+		# Negative, so it never meets a node's id; the same for every batcher.
+		"id": -((grove.serial << 22) | (int(entry[3]) << 14) | ((chunk.x & 127) << 7) | (chunk.y & 127)),
+		"key": [chunk, domain, part.mesh.get_instance_id(), _resource_id(part.material), &"rows"], "chunk": chunk,
+		"branch": branch.get_instance_id(), "ordinal": inventory.members.size(), "region": region,
+		"part": entry[3], "rows": entry[4]})
+
+
 func _join_members(inventory: Dictionary, dirty: Dictionary) -> void:
 	for record: Dictionary in inventory.members:
+		if _shared_keys.has(record.key): record.key = _shared_keys[record.key]
+		else: _shared_keys[record.key] = record.key
 		if not _groups.has(record.key):
 			_groups[record.key] = {}
 			var chunk: Vector2i = record.key[0]
@@ -473,15 +577,12 @@ func _leave_member(record: Dictionary, dirty: Dictionary, restore: bool) -> void
 	members.erase(record.id)
 	if members.is_empty() and _groups.has(record.key):
 		_groups.erase(record.key)
+		_shared_keys.erase(record.key)
 		var listed: Dictionary = _chunk_groups.get(record.key[0], {})
 		listed.erase(record.key)
 		if listed.is_empty(): _chunk_groups.erase(record.key[0])
 	dirty[record.key] = true
-	if _hidden.has(record.id):
-		_hidden.erase(record.id)
-		if restore:
-			var source: Variant = record.ref.get_ref()
-			if is_instance_valid(source): source.visible = not source.get_meta("batch_suppressed",false)
+	_unhide(record, restore)
 
 
 ## Members compare as the full depth-first collection orders them: root order,
@@ -529,17 +630,14 @@ func _build_groups(dirty: Dictionary, budget: LoadBudget) -> void:
 			var source: Variant = record.ref.get_ref()
 			if not is_instance_valid(source) or not _branches.has(record.branch): continue
 			live.append(record)
-		if live.size() < _min_members():
+		# A lone mesh stays its own node; a grove has none, so its rows always batch.
+		if live.size() < (1 if not live.is_empty() and live[0].has("rows") else _min_members()):
 			if previous != null:
 				_batches.erase(key)
 				_removed.append(previous.get_instance_id())
 				remove_child(previous)
 				previous.queue_free()
-			for record: Dictionary in live:
-				if _hidden.has(record.id):
-					_hidden.erase(record.id)
-					var source: MeshInstance3D = record.ref.get_ref()
-					source.visible = not source.get_meta("batch_suppressed",false)
+			for record: Dictionary in live: _unhide(record, true)
 			continue
 		# Members usually join in collection order; an already strictly ascending
 		# packed order is the sorted order, so the sort is skipped only then.
@@ -569,15 +667,6 @@ func _build_groups(dirty: Dictionary, budget: LoadBudget) -> void:
 		# The same key means the same mesh, materials and render state: the
 		# batch node is reused and only its instances are replaced.
 		_make_member_batch(live, key, previous)
-
-
-func _source_region(source: MeshInstance3D) -> Rect2i:
-	var node: Node = source
-	while node != null:
-		if node.has_meta("batch_region"): return node.get_meta("batch_region")
-		node = node.get_parent()
-	var position := to_local(source.global_position)
-	return Rect2i(floori(position.x), floori(position.z), 1, 1)
 
 
 func _eligible(source: MeshInstance3D) -> bool:
@@ -610,20 +699,23 @@ func _eligible(source: MeshInstance3D) -> bool:
 		if override != null:
 			has_surface_override = true
 			if not _material_supported(override): return false
-	if not has_surface_override:
-		var mesh_id := mesh.get_instance_id()
-		if not _mesh_material_support.has(mesh_id):
-			var supported := true
-			for surface: int in mesh.get_surface_count():
-				if not _material_supported(mesh.surface_get_material(surface)):
-					supported = false
-					break
-			_mesh_material_support[mesh_id] = supported
-		return _mesh_material_support[mesh_id]
+	if not has_surface_override: return _mesh_supported(mesh)
 	for surface: int in mesh.get_surface_count():
 		if source.get_surface_override_material(surface) == null and not _material_supported(mesh.surface_get_material(surface)):
 			return false
 	return true
+
+
+func _mesh_supported(mesh: Mesh) -> bool:
+	var mesh_id := mesh.get_instance_id()
+	if not _mesh_material_support.has(mesh_id):
+		var supported := true
+		for surface: int in mesh.get_surface_count():
+			if not _material_supported(mesh.surface_get_material(surface)):
+				supported = false
+				break
+		_mesh_material_support[mesh_id] = supported
+	return _mesh_material_support[mesh_id]
 
 
 static func _has_visual_descendant(node: Node) -> bool:
@@ -679,27 +771,28 @@ static func _resource_id(resource: Resource) -> int:
 	return resource.get_instance_id() if resource != null else 0
 
 
-## `_make_batch` for sorted live member records: the same instances, bounds,
-## metadata and hidden sources, reading each member's id, region and weak
-## reference from its record instead of deriving them from the source again.
+## Upload sorted live member records as one batch, then hide their sources.
 func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) -> void:
-	var first: MeshInstance3D = live[0].ref.get_ref()
-	var mesh := existing.multimesh.mesh if existing != null else _effective_mesh(first)
+	var first: Node3D = live[0].ref.get_ref()
+	var first_part: Dictionary = (first as Grove).planting.parts[live[0].part] if live[0].has("rows") else {}
+	var mesh: Mesh = existing.multimesh.mesh if existing != null else first_part.mesh if not first_part.is_empty() else _effective_mesh(first)
 	if mesh == null:
 		return
-	var count := live.size()
+	var count := _total_rows(live)
 	var relative := global_transform.affine_inverse()
-	# A member this batch already uploaded keeps its uploaded transform: the
+	# A member this batch already uploaded keeps its uploaded transforms: the
 	# same record (not merely the same source) was uploaded under the same
 	# batcher transform, sources are static once batched, and it is still hidden.
-	var previous_records: Array = []
 	var previous_transforms: Array[Transform3D] = []
+	# Record id -> [record, its first row].
 	var previous_index: Dictionary = {}
 	if existing != null and existing.get_meta("relative", null) == relative:
-		previous_records = existing.get_meta("source_records", [])
 		previous_transforms = existing.get_meta("uploaded_transforms", previous_transforms)
-		if previous_transforms.size() == previous_records.size():
-			for j: int in previous_records.size(): previous_index[previous_records[j].id] = j
+		var start := 0
+		for record: Dictionary in existing.get_meta("source_records", []):
+			previous_index[record.id] = [record, start]
+			start += _rows_of(record)
+		if start != previous_transforms.size(): previous_index.clear()
 	var batch: MultiMesh
 	if existing != null:
 		batch = existing.multimesh
@@ -719,36 +812,41 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 	var last_region := Rect2i(-1, -1, -1, -1)
 	var source_refs: Array[WeakRef] = []
 	source_refs.resize(count)
-	var joined := PackedInt32Array()
+	var joined: Array = []
 	var mesh_bounds := mesh.get_aabb()
 	var largest := 0.0
 	var member_scale := 0.0
-	for i: int in count:
-		var record: Dictionary = live[i]
+	var i := 0
+	for record: Dictionary in live:
 		var reference: WeakRef = record.ref
-		var from: int = previous_index.get(record.id, -1)
-		var transform: Transform3D
-		if from >= 0 and is_same(previous_records[from], record):
-			transform = previous_transforms[from]
-		else:
-			joined.append(i)
-			var source: MeshInstance3D = reference.get_ref()
-			transform = relative * source.global_transform
-		var source: MeshInstance3D = reference.get_ref()
-		batch.set_instance_transform(i, _suppressed_transform() if source.get_meta("batch_suppressed",false) else transform)
-		uploaded_transforms[i] = transform
-		var instance_bounds: AABB = transform * mesh_bounds
-		bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
-		if _spatial_size_factor > 0.0: largest = maxf(largest, instance_bounds.get_longest_axis_size())
-		# The row's own scale, measured once per member record.
+		var source: Node3D = reference.get_ref()
+		var in_grove := record.has("rows")
+		var rows: PackedInt32Array = record.rows if in_grove else PackedInt32Array()
+		var part: Dictionary = (source as Grove).planting.parts[record.part] if in_grove else {}
+		var suppressed: bool = source.get_meta("batch_suppressed", false)
+		var previous: Variant = previous_index.get(record.id)
+		var from: int = previous[1] if previous != null and is_same(previous[0], record) else -1
+		if from < 0: joined.append(record)
+		# The rows' own scale, measured once per member record.
 		var row_scale: float = record.get("scale", -1.0)
-		if row_scale < 0.0:
-			var axes := transform.basis.get_scale().abs()
-			row_scale = maxf(axes.x, maxf(axes.y, axes.z))
-			record.scale = row_scale
+		var measure := row_scale < 0.0
+		for row: int in (rows.size() if in_grove else 1):
+			var transform: Transform3D
+			if from >= 0: transform = previous_transforms[from + row]
+			else: transform = relative * ((source as Grove).row_transform(part, rows[row]) if in_grove else source.global_transform)
+			batch.set_instance_transform(i, _suppressed_transform() if suppressed else transform)
+			uploaded_transforms[i] = transform
+			var instance_bounds: AABB = transform * mesh_bounds
+			bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
+			if _spatial_size_factor > 0.0: largest = maxf(largest, instance_bounds.get_longest_axis_size())
+			if measure:
+				var axes := transform.basis.get_scale().abs()
+				row_scale = maxf(row_scale, maxf(axes.x, maxf(axes.y, axes.z)))
+			ids[i] = record.id
+			source_refs[i] = reference
+			i += 1
+		if measure: record.scale = row_scale
 		member_scale = maxf(member_scale, row_scale)
-		ids[i] = record.id
-		source_refs[i] = reference
 		# Members of one lot are adjacent, so most share the previous region.
 		var region: Rect2i = record.region
 		if region != last_region:
@@ -756,17 +854,20 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 			if not seen_regions.has(region):
 				seen_regions[region] = true
 				source_regions.append(region)
-	reused_instances += count - joined.size()
+	reused_instances += count - _total_rows(joined)
 	batch.custom_aabb = bounds
 	var replacement := existing if existing != null else MultiMeshInstance3D.new()
 	if existing == null:
 		var domain: StringName = key[1]
 		replacement.name = "MeshBatch"
 		replacement.multimesh = batch
-		replacement.material_override = first.material_override
-		replacement.material_overlay = first.material_overlay
-		for property: StringName in COPY_PROPERTIES:
-			replacement.set(property, first.get(property))
+		if not first_part.is_empty():
+			replacement.material_override = first_part.material
+		else:
+			replacement.material_override = first.material_override
+			replacement.material_overlay = first.material_overlay
+			for property: StringName in COPY_PROPERTIES:
+				replacement.set(property, first.get(property))
 		replacement.set_meta("chunk", key[0])
 		replacement.set_meta("domain", domain)
 		replacement.visible = bool(_domain_visibility.get(domain, true)) and not _replaced_chunks.has(key[0])
@@ -779,7 +880,7 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 	# finer than a model drawn at its authored size (palms, street props).
 	if member_scale > 0.0:
 		var detail := member_scale if _spatial_chunk_size > 0 else minf(1.0, member_scale * ORDINARY_DETAIL)
-		replacement.lod_bias = maxf(0.001, first.lod_bias * detail)
+		replacement.lod_bias = maxf(0.001, (first.lod_bias if first_part.is_empty() else 1.0) * detail)
 	if _spatial_chunk_size > 0 and _spatial_size_factor > 0.0 and largest > 0.0:
 		# Ranges are measured to the batch's centre: never less than a chunk and a half.
 		var reach := maxf(largest * _spatial_size_factor, _spatial_chunk_size * 1.5)
@@ -794,10 +895,7 @@ func _make_member_batch(live: Array, key: Array, existing: MultiMeshInstance3D) 
 	_batches[key] = replacement
 	_made.append(replacement)
 	# Reused members are already hidden and listed under the same reference.
-	for i: int in joined:
-		var record: Dictionary = live[i]
-		_hidden[record.id] = record.ref
-		record.ref.get_ref().visible = false
+	for record: Dictionary in joined: _hide(record)
 	statistics.batched_instances += count
 	statistics.batches += 1
 
@@ -820,70 +918,6 @@ func set_source_visible(source: MeshInstance3D, on: bool) -> void:
 
 static func _suppressed_transform() -> Transform3D:
 	return Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO),Vector3.ZERO)
-
-
-func _make_batch(sources: Array, chunk: Vector2i, domain: StringName, key: Array = [], regions: Array = [], existing: MultiMeshInstance3D = null) -> void:
-	var first := sources[0] as MeshInstance3D
-	var mesh := existing.multimesh.mesh if existing != null else _effective_mesh(first)
-	if mesh == null:
-		return
-	var batch: MultiMesh
-	if existing != null:
-		# Same key, same mesh and format: only the instance storage is resized.
-		batch = existing.multimesh
-		batch.instance_count = sources.size()
-	else:
-		batch = MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.mesh = mesh
-		batch.instance_count = sources.size()
-	var relative := global_transform.affine_inverse()
-	var bounds := AABB()
-	var ids := PackedInt64Array()
-	var uploaded_transforms: Array[Transform3D] = []
-	var source_regions: Array[Rect2i] = []
-	var seen_regions: Dictionary = {}
-	var source_refs: Array[WeakRef] = []
-	var mesh_bounds := mesh.get_aabb()
-	for i: int in sources.size():
-		var source := sources[i] as MeshInstance3D
-		var transform := relative * source.global_transform
-		batch.set_instance_transform(i, _suppressed_transform() if source.get_meta("batch_suppressed",false) else transform)
-		uploaded_transforms.append(transform)
-		var instance_bounds: AABB = transform * mesh_bounds
-		bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
-		ids.append(source.get_instance_id())
-		source_refs.append(weakref(source))
-		var region: Rect2i = regions[i] if i < regions.size() else _source_region(source)
-		if not seen_regions.has(region):
-			seen_regions[region] = true
-			source_regions.append(region)
-	batch.custom_aabb = bounds
-	var replacement := existing if existing != null else MultiMeshInstance3D.new()
-	if existing == null:
-		replacement.name = "MeshBatch"
-		replacement.multimesh = batch
-		replacement.material_override = first.material_override
-		replacement.material_overlay = first.material_overlay
-		for property: StringName in COPY_PROPERTIES:
-			replacement.set(property, first.get(property))
-		replacement.set_meta("chunk", chunk)
-		replacement.set_meta("domain", domain)
-		replacement.visible = bool(_domain_visibility.get(domain, true))
-		if _spatial_chunk_size > 0: replacement.visibility_range_end = _spatial_visibility_end
-	replacement.set_meta("source_ids", ids)
-	replacement.set_meta("source_refs", source_refs)
-	replacement.set_meta("source_regions", source_regions)
-	replacement.set_meta("uploaded_transforms", uploaded_transforms)
-	if existing == null: add_child(replacement)
-	if not key.is_empty(): _batches[key] = replacement
-	# Only hide visuals once their complete replacement is attached. Source
-	# transforms, materials, children and all physics RIDs are left untouched.
-	for source: MeshInstance3D in sources:
-		_hidden[source.get_instance_id()] = weakref(source)
-		source.visible = false
-	statistics.batched_instances += sources.size()
-	statistics.batches += 1
 
 
 static func _effective_mesh(source: MeshInstance3D) -> Mesh:

@@ -272,6 +272,7 @@ func _ready() -> void:
 	exploration.set_pedestrian_character(preferences["explore_character"])
 	add_child(exploration)
 	exploration.bind(city_view_3d,explore_hud,sim)
+	add_child(preload("res://scripts/platform/low_memory_guard.gd").new(self))
 	explore_hud.navigation.bind(exploration,mini_map)
 	explore_hud.navigation.map_visible = bool(preferences.get("minimap",true))
 	exploration.set_touch_controls_enabled(Platform.uses_touch())

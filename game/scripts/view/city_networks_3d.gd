@@ -67,6 +67,9 @@ const PhysicsIncremental := preload("res://scripts/view/city_network_physics_inc
 static var incremental_physics := true
 var _physics_incremental: RefCounted = null
 var _physical_dirty: Dictionary = {}
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
+## Trees of the region being emitted; one grove node holds them once finished.
+var _planting: Grove.Planting = null
 ## Shared profile revision these decks/approaches were copied from.
 var _deck_revision := -1
 ## Per-cell emission records of a region layer, in row-major visiting order:
@@ -490,6 +493,9 @@ func _finish_region() -> void:
 		_faces.append_array(_tunnel_shell_faces)
 		_colors.append_array(_tunnel_shell_colors)
 		_cells.append_array(_tunnel_shell_cells)
+	if _planting != null:
+		add_child(Grove.new(_planting))
+		_planting = null
 
 
 func _update_tunnel_light() -> void:
@@ -1372,8 +1378,9 @@ func _structure_material(color: Color) -> Material:
 ## groves above it (see VegetationZones).
 func _trees(city: City, cell: Vector2i, code: int, zone: int) -> void:
 	_node_specs.append([&"trees", cell, code, zone])
+	if _planting == null: _planting = Grove.Planting.new()
 	if zone != VegetationZones.Zone.PALM:
-		preload("res://scripts/view/city_conifer_3d.gd").add_grove(self, city, cell, code, zone)
+		preload("res://scripts/view/city_conifer_3d.gd").add_grove(_planting, city, cell, code, zone)
 		return
 	const Palm := preload("res://scripts/view/city_palm_3d.gd")
 	var index := clampi(code - Buildings.TREES_1, 0, Palm.GROVE_TRUNKS.size() - 1)
@@ -1382,10 +1389,7 @@ func _trees(city: City, cell: Vector2i, code: int, zone: int) -> void:
 		var offset: Vector2 = Palm.GROVE_ROOTS[i]
 		var variant: int = Palm.GROVE_VARIANTS[i]
 		var height: float = clampf(Palm.VARIANT_HEIGHTS[variant] * 0.075, 0.5, 0.75)
-		var palm := Palm.create(height, 0.18, variant)
-		var root := CityGeometry3D.point_on_ground(city, cell, offset)
-		palm.position = root
-		add_child(palm)
+		_planting.plant(Palm.tree(height, 0.18, variant), Transform3D(Basis.IDENTITY, CityGeometry3D.point_on_ground(city, cell, offset)))
 
 
 ## Rubble and contaminated ground: the kit's low heaps and stains are laid on
@@ -2606,6 +2610,13 @@ func physical_data() -> Dictionary:
 func physical_data_during_loading(budget: LoadBudget) -> Dictionary:
 	if _physical_cache.is_empty(): await _resolve_physical_during_loading(budget)
 	return _copy_physical_data()
+
+
+## Free the resolved Explore surfaces. The next request resolves them in full,
+## with the same result.
+func release_physical_data() -> void:
+	_physical_cache = {}
+	_physics_incremental = null
 
 
 func _copy_physical_data() -> Dictionary:

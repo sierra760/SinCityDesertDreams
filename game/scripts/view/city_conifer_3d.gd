@@ -8,6 +8,8 @@
 ## its density code, like the palm groves below them.
 extends RefCounted
 
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
+
 enum Species { JUNIPER, PINYON, PINE, FIR }
 
 ## Per species and variant: [height, crown radius] in tile units (16 m).
@@ -49,10 +51,9 @@ const FOREST := [
 		[0.84, 0.52, PINE, 0], [0.20, 0.84, PINE, 2], [0.52, 0.82, FIR, 2], [0.84, 0.84, PINE, 1]],
 ]
 
-## Identical species/variant pairs share immutable rendering resources; each
-## placement keeps its own transform, nodes and physical body.
-static var _crowns: Dictionary = {}
-static var _trunks: Dictionary = {}
+## Identical species/variant pairs share one tree: its meshes, material and
+## trunk shape (see Palm.tree).
+static var _trees: Dictionary = {}
 static var _bark: Dictionary = {}
 static var _crown_material_contracts: Dictionary = {}
 
@@ -60,12 +61,10 @@ static var _crown_material_contracts: Dictionary = {}
 ## Plant the grove for a tree tile of `code` in the woodland or forest zone.
 ## The layout turns and mirrors per tile, and each tree faces its own way, so
 ## neighboring tiles of one density do not repeat.
-static func add_grove(parent: Node3D, city: City, cell: Vector2i, code: int, zone: int) -> void:
+static func add_grove(planting: Grove.Planting, city: City, cell: Vector2i, code: int, zone: int) -> void:
 	for placement: Array in grove(cell, code, zone):
-		var tree := create(placement[1], placement[2])
-		tree.position = CityGeometry3D.point_on_ground(city, cell, placement[0])
-		tree.rotation.y = placement[3]
-		parent.add_child(tree)
+		planting.plant(tree(placement[1], placement[2]), Transform3D(Basis.from_euler(Vector3(0, placement[3], 0)),
+			CityGeometry3D.point_on_ground(city, cell, placement[0])))
 
 
 ## [root offset, species, variant, yaw] per tree of a tile's grove.
@@ -92,54 +91,35 @@ static func _hash(cell: Vector2i) -> int:
 	return (h ^ (h >> 16)) & 0x7fffffff
 
 
-## One tree with its root at local ground level.
-static func create(species: int, variant: int) -> Node3D:
+## One tree with its root at local ground level, as Palm.tree describes it.
+static func tree(species: int, variant: int) -> Dictionary:
+	var key := [species, variant]
+	if _trees.has(key): return _trees[key]
 	var size: Array = SIZES[species][variant]
 	var height: float = size[0]
 	var crown: float = size[1]
-	var tree := Node3D.new()
-	tree.name = "Tree"
 	var upland := species >= Species.PINE
 	var trunk_height := height * (0.92 if upland else 0.42)
 	var trunk_radius := clampf(height * 0.022, 0.011, 0.026) if upland else crown * 0.13
-	var key := [species, variant]
-	var trunk := MeshInstance3D.new()
-	if not _trunks.has(key):
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = trunk_radius * (0.35 if upland else 0.7)
-		cylinder.bottom_radius = trunk_radius
-		cylinder.height = trunk_height
-		cylinder.radial_segments = 6
-		cylinder.rings = 1
-		_trunks[key] = cylinder
-	trunk.mesh = _trunks[key]
-	trunk.position.y = trunk_height * 0.5
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = trunk_radius * (0.35 if upland else 0.7)
+	cylinder.bottom_radius = trunk_radius
+	cylinder.height = trunk_height
+	cylinder.radial_segments = 6
+	cylinder.rings = 1
 	if not _bark.has(species):
 		_bark[species] = CityGeometry3D.material(BARK_COLORS[species])
-	trunk.material_override = _bark[species]
-	tree.add_child(trunk)
 	# Walkers meet the trunk of a tall tree and the low bulk of a shrubby one.
-	var body := StaticBody3D.new()
-	body.name = "TreeTrunk"
-	body.collision_layer = 4
-	body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var volume := CylinderShape3D.new()
-	volume.height = trunk_height if upland else height * 0.7
-	volume.radius = trunk_radius if upland else crown * 0.45
-	shape.shape = volume
-	shape.position.y = volume.height * 0.5
-	body.add_child(shape)
-	tree.add_child(body)
-	var crown_node := MeshInstance3D.new()
-	if not _crowns.has(key):
-		var mesh := _make_crown(species, variant, height, crown)
-		_crowns[key] = mesh
-		var material := mesh.surface_get_material(0) as ShaderMaterial
-		_crown_material_contracts[material] = {"shader": material.shader, "code": material.shader.code}
-	crown_node.mesh = _crowns[key]
-	tree.add_child(crown_node)
-	return tree
+	var shape := CylinderShape3D.new()
+	shape.height = trunk_height if upland else height * 0.7
+	shape.radius = trunk_radius if upland else crown * 0.45
+	var mesh := _make_crown(species, variant, height, crown)
+	var material := mesh.surface_get_material(0) as ShaderMaterial
+	_crown_material_contracts[material] = {"shader": material.shader, "code": material.shader.code}
+	_trees[key] = {"kind": &"upland", "trunk": shape, "trunk_at": Transform3D(Basis.IDENTITY, Vector3(0, shape.height * 0.5, 0)), "parts": [
+		{"mesh": cylinder, "material": _bark[species], "offset": Transform3D(Basis.IDENTITY, Vector3(0, trunk_height * 0.5, 0))},
+		{"mesh": mesh, "material": null, "offset": Transform3D.IDENTITY}]}
+	return _trees[key]
 
 
 ## Only our own cached crown materials qualify for static batching, under the

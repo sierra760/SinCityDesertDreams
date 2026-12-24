@@ -7,6 +7,7 @@ class_name CityTraversalWorld3D
 extends Node3D
 
 const LoadBudget := preload("res://scripts/view/loading_frame_budget.gd")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 
 var revision: int = -1
 var rebuild_count: int = 0
@@ -270,6 +271,11 @@ func _shell_top(node: Node) -> float:
 		var body := collision.get_parent() as CollisionObject3D
 		if body != null and body.collision_layer & 4:
 			highest = maxf(highest,_shape_top(collision.shape,collision.global_transform))
+	# A grove's trunks are shapes on one body, without a node each.
+	for trunks: StaticBody3D in node.find_children(Grove.TRUNK_BODY,"StaticBody3D",true,false):
+		if trunks.collision_layer & 4 == 0: continue
+		for owner_id: int in trunks.get_shape_owners():
+			highest = maxf(highest,_shape_top(trunks.shape_owner_get_shape(owner_id,0),trunks.global_transform*trunks.shape_owner_get_transform(owner_id)))
 	return highest
 
 func max_flight_y() -> float:

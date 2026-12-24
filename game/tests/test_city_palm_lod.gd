@@ -18,8 +18,8 @@ const PLATFORM_HASHES := {"Windows": {0: "75d3d6083f5b57e56d16ac2a00e230636f589a
 func test_close_and_far_palm_geometry() -> void:
 	var base_hashes: Array = Hashes.for_platform(BASE_HASHES, PLATFORM_HASHES)
 	for variant: int in 4:
-		var palm := Palm.create(0.7,0.18,variant)
-		var mesh: ArrayMesh = palm.get_child(2).mesh
+		var palm := Palm.tree(0.7,0.18,variant)
+		var mesh: ArrayMesh = palm.parts[1].mesh
 		var hash := HashingContext.new()
 		hash.start(HashingContext.HASH_SHA256)
 		var arrays := mesh.surface_get_arrays(0)
@@ -48,6 +48,5 @@ func test_close_and_far_palm_geometry() -> void:
 						var current := first+segment*6
 						check(indices[current] == indices[current-6+2] and indices[current+1] == indices[current-6+4], "adjacent coarse ribbon quads share full edges without holes")
 				for index: int in indices: check(index >= 0 and index < 480, "LOD index references existing crown vertices")
-		var trunk: CollisionShape3D = palm.get_node("PalmTrunk").get_child(0)
-		check(is_equal_approx(trunk.shape.height,0.7) and is_equal_approx(trunk.shape.radius,0.0175), "physical trunk dimensions unchanged")
-		palm.free()
+		var trunk: CylinderShape3D = palm.trunk
+		check(is_equal_approx(trunk.height,0.7) and is_equal_approx(trunk.radius,0.0175), "physical trunk dimensions unchanged")

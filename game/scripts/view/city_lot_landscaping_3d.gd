@@ -8,12 +8,13 @@
 ## for natural groves: the shared grove palm in the desert, junipers and piñons
 ## in the woodland, pines and firs in the forest.
 ##
-## Each model's planting for a zone is built once and packed; every lot
-## instantiates it, sharing meshes, materials and collision shapes.
+## Each model's planting for a zone is laid out once; every lot of the model
+## stands it as one grove node, sharing meshes, materials and collision shapes.
 extends RefCounted
 
 const Palm := preload("res://scripts/view/city_palm_3d.gd")
 const Conifer := preload("res://scripts/view/city_conifer_3d.gd")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 const PATH := "res://assets/desert-dreams-3d/landscaping.json"
 ## An upland tree stands at this share of the palm's height, scaled from its
 ## natural size within MIN_SCALE..MAX_SCALE and never wider than the palm's
@@ -69,43 +70,35 @@ static func add_to(model: Node3D, code: int, entry: Dictionary, zone: int = Vege
 		return
 	var key := Vector2i(code, zone)
 	if not _plantings.has(key):
-		_plantings[key] = _pack(profile, zone)
-	var planting: PackedScene = _plantings[key]
+		_plantings[key] = _plant(profile, zone)
+	var planting: Grove.Planting = _plantings[key]
 	if planting != null:
-		model.add_child(planting.instantiate())
+		var trees := Grove.new(planting)
+		trees.name = "LotTrees"
+		model.add_child(trees)
 
 
-static func _pack(profile: Dictionary, zone: int) -> PackedScene:
-	var planted := Node3D.new()
-	planted.name = "LotTrees"
+static func _plant(profile: Dictionary, zone: int) -> Grove.Planting:
+	var planting := Grove.Planting.new()
 	var index := 0
 	for row: Array in profile.get("palms", []):
 		if row.size() != 5:
 			continue
-		var tree := tree_for(zone, float(row[3]), float(row[4]), index)
-		tree.position = Vector3(float(row[0]), float(row[1]), float(row[2]))
-		planted.add_child(tree)
+		var spot := tree_for(zone, float(row[3]), float(row[4]), index)
+		planting.plant(spot[0], Transform3D(spot[1], Vector3(float(row[0]), float(row[1]), float(row[2]))))
 		index += 1
-	if planted.get_child_count() == 0:
-		planted.free()
-		return null
-	_own(planted, planted)
-	var packed := PackedScene.new()
-	packed.pack(planted)
-	planted.free()
-	return packed
+	return planting if index > 0 else null
 
 
 ## The tree a palm spot of `height` and `crown_radius` (tile units) carries in
-## `zone`; `index` alternates the upland species and their variants.
-static func tree_for(zone: int, height: float, crown_radius: float, index: int) -> Node3D:
+## `zone`, and its basis there; `index` alternates the upland species and their
+## variants.
+static func tree_for(zone: int, height: float, crown_radius: float, index: int) -> Array:
 	if zone == VegetationZones.Zone.PALM:
 		var proportion: float = PALM_PROPORTIONS[0]
 		for candidate: float in PALM_PROPORTIONS:
 			if candidate <= crown_radius / height: proportion = candidate
-		var palm := Palm.create(PALM_HEIGHT, PALM_HEIGHT * proportion)
-		palm.scale = Vector3.ONE * (height / PALM_HEIGHT)
-		return palm
+		return [Palm.tree(PALM_HEIGHT, PALM_HEIGHT * proportion), Basis.from_scale(Vector3.ONE * (height / PALM_HEIGHT))]
 	var forest := zone == VegetationZones.Zone.PINE
 	var species: int = (FOREST_SPECIES if forest else WOODLAND_SPECIES)[index % 2]
 	var variant := (index / 2) % 3
@@ -113,14 +106,6 @@ static func tree_for(zone: int, height: float, crown_radius: float, index: int) 
 	var target := height * (FOREST_HEIGHT if forest else WOODLAND_HEIGHT)
 	var scale := clampf(target / float(size[0]), MIN_SCALE, MAX_SCALE)
 	scale = minf(scale, crown_radius / float(size[1]))
-	var tree := Conifer.create(species, variant)
-	tree.scale = Vector3.ONE * scale
 	# Neighboring spots face different ways, like the groves.
-	tree.rotation.y = fmod(float(index) * 2.39996, TAU)
-	return tree
-
-
-static func _own(node: Node, owner: Node) -> void:
-	for child: Node in node.get_children():
-		child.owner = owner
-		_own(child, owner)
+	var yaw := fmod(float(index) * 2.39996, TAU)
+	return [Conifer.tree(species, variant), Basis.from_euler(Vector3(0, yaw, 0)) * Basis.from_scale(Vector3.ONE * scale)]

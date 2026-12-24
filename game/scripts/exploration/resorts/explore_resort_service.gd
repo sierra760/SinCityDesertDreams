@@ -283,6 +283,17 @@ func _refresh_cached(anchors: Array) -> void:
 		_sync_presence()
 		if was_inside: ejected.emit(CLOSED_MESSAGE % closed_name)
 
+## Free the halls the player is not in; a door builds its hall on first use.
+func release_unoccupied() -> void:
+	if _transitioning: return
+	for anchor: Vector2i in _worlds.keys():
+		var world: ResortInteriorWorld3D = _worlds[anchor]
+		if is_instance_valid(world) and world == _inside: continue
+		if world == _last: _last = null
+		_worlds.erase(anchor)
+		if is_instance_valid(world): world.free()
+
+
 func ejection_pending() -> bool:
 	return _pending_ejection != Vector2i(-1,-1)
 

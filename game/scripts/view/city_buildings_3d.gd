@@ -696,6 +696,7 @@ static func _marina_geometry(node: Node, transform: Transform3D, source: Diction
 				if not source.seen.has(placed):
 					source.seen[placed] = true
 					source.points.append(placed)
+	if node is Landscaping.Grove and source.has_bounds: source.bounds = node.merge_bounds(source.bounds, transform)
 	for child: Node in node.get_children():
 		_marina_geometry(child, transform, source)
 

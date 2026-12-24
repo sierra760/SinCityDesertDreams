@@ -34,10 +34,9 @@ static func _rows(code: int) -> int:
 	return 0
 
 
-static func _count(node: Node, name: String) -> int:
-	var total := 1 if node.name == name else 0
-	for child: Node in node.get_children(): total += _count(child, name)
-	return total
+static func _count(lot: Node, kind: StringName) -> int:
+	var trees := lot.get_node_or_null("LotTrees")
+	return trees.planting.count(kind) if trees != null else 0
 
 
 static func _lot(buildings: Node3D, anchor: Vector2i) -> Node3D:
@@ -67,26 +66,23 @@ func test_upland_trees_fit_the_palm_spot() -> void:
 		for index: int in 6:
 			for spot: Array in [[0.35, 0.10], [0.6, 0.16], [1.1, 0.21]]:
 				var tree := Landscaping.tree_for(zone, spot[0], spot[1], index)
-				check(tree.has_node("TreeTrunk") and not tree.has_node("PalmTrunk"), "an upland tree replaces the palm")
+				var scale: float = (tree[1] as Basis).get_scale().x
+				check_eq(tree[0].kind, &"upland", "an upland tree replaces the palm")
 				var species := [Conifer.Species.JUNIPER, Conifer.Species.PINYON] if zone == Z.PINYON_JUNIPER else [Conifer.Species.PINE, Conifer.Species.FIR]
 				var size: Array = Conifer.SIZES[species[index % 2]][(index / 2) % 3]
-				check(tree.scale.x * float(size[1]) <= float(spot[1]) + 0.000001, "the crown stays inside the palm's crown")
-				check(tree.scale.x * float(size[0]) <= float(spot[0]) * Landscaping.FOREST_HEIGHT * 1.6, "the tree keeps a palm-like scale")
-				tree.free()
+				check(scale * float(size[1]) <= float(spot[1]) + 0.000001, "the crown stays inside the palm's crown")
+				check(scale * float(size[0]) <= float(spot[0]) * Landscaping.FOREST_HEIGHT * 1.6, "the tree keeps a palm-like scale")
 	# Desert spots share a few palm meshes, scaled to each spot's height.
 	var meshes := {}
 	for spot: Array in [[0.27, 0.06], [0.4, 0.12], [0.425, 0.103], [0.6, 0.16], [0.9, 0.2], [1.5, 0.22]]:
 		var palm := Landscaping.tree_for(Z.PALM, spot[0], spot[1], 0)
-		check(palm.has_node("PalmTrunk"), "the desert keeps the shared grove palm")
-		var trunk: CollisionShape3D = palm.get_node("PalmTrunk").get_child(0)
-		check(is_equal_approx((trunk.shape as CylinderShape3D).height * palm.scale.x, spot[0]), "the palm stands at the spot's height")
-		var fronds: MeshInstance3D = palm.get_child(palm.get_child_count() - 1)
-		var exact := Palm.create(spot[0], spot[1])
-		var reach: float = (exact.get_child(exact.get_child_count() - 1) as MeshInstance3D).mesh.get_aabb().size.x
-		check(fronds.mesh.get_aabb().size.x * palm.scale.x <= reach * 1.001, "the crown is no wider than an exact palm for the spot")
-		exact.free()
-		meshes[fronds.mesh] = true
-		palm.free()
+		var scale: float = (palm[1] as Basis).get_scale().x
+		check_eq(palm[0].kind, &"palm", "the desert keeps the shared grove palm")
+		check(is_equal_approx((palm[0].trunk as CylinderShape3D).height * scale, spot[0]), "the palm stands at the spot's height")
+		var fronds: Mesh = palm[0].parts[1].mesh
+		var reach: float = Palm.tree(spot[0], spot[1]).parts[1].mesh.get_aabb().size.x
+		check(fronds.get_aabb().size.x * scale <= reach * 1.001, "the crown is no wider than an exact palm for the spot")
+		meshes[fronds] = true
 	check(meshes.size() <= Landscaping.PALM_PROPORTIONS.size(), "palms share a handful of meshes")
 
 
@@ -106,8 +102,8 @@ func test_lots_follow_zones_and_replant_on_change() -> void:
 		check(lot != null, "lot %d drawn" % i)
 		if lot == null: continue
 		ids.append(lot.get_instance_id())
-		var palms := _count(lot, "PalmTrunk")
-		var trees := _count(lot, "TreeTrunk")
+		var palms := _count(lot, &"palm")
+		var trees := _count(lot, &"upland")
 		check_eq(palms, rows if expected[i] == Z.PALM else 0, "lot %d palms" % i)
 		check_eq(trees, 0 if expected[i] == Z.PALM else rows, "lot %d upland trees" % i)
 	if ids.size() != LOTS.size():
@@ -122,16 +118,16 @@ func test_lots_follow_zones_and_replant_on_change() -> void:
 	check_eq(_lot(view.buildings, LOTS[2][0]).get_instance_id(), ids[2], "the forest lot keeps its model")
 	var moved := _lot(view.buildings, LOTS[1][0])
 	check(moved.get_instance_id() != ids[1], "the woodland lot is re-planted")
-	check_eq(_count(moved, "TreeTrunk"), rows, "the re-planted lot carries pines")
+	check_eq(_count(moved, &"upland"), rows, "the re-planted lot carries pines")
 	# Switching the upland zones off brings every lot back to palms.
 	city.vegetation = VegetationZones.make([true, false, false], [8, 9])
 	view.refresh()
 	for lot: Array in LOTS:
-		check_eq(_count(_lot(view.buildings, lot[0]), "PalmTrunk"), rows, "palms return at level %d" % lot[1])
+		check_eq(_count(_lot(view.buildings, lot[0]), &"palm"), rows, "palms return at level %d" % lot[1])
 	# A fresh projection agrees with the regional updates.
 	var fresh := CityBuildings3D.new()
 	fresh.rebuild(city, view.catalog)
 	for lot: Array in LOTS:
-		check_eq(_count(_lot(fresh, lot[0]), "PalmTrunk"), rows, "fresh projection plants palms")
+		check_eq(_count(_lot(fresh, lot[0]), &"palm"), rows, "fresh projection plants palms")
 	fresh.free()
 	view.free()

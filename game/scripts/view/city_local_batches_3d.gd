@@ -114,6 +114,15 @@ func is_complete() -> bool:
 	return true
 
 
+## Free the parts of regions not asked for; they are built again when they are.
+func release_unwanted() -> void:
+	for id: int in _parts.keys():
+		if _wanted.has(_parts[id].region): continue
+		_free_part(id)
+		var batch: Object = instance_from_id(id)
+		if batch != null and not (batch as Node).is_queued_for_deletion(): _add_pending(batch)
+
+
 ## Complete the wanted regions now (entering Explore, tests).
 func ensure_built() -> void:
 	if not _usable(): return

@@ -133,6 +133,8 @@ static func _lighting_geometry(lot: Node3D) -> Array:
 			if material != null: overrides.append([surface,material.get_instance_id()])
 		var material_id := source.material_override.get_instance_id() if source.material_override != null else 0
 		out.append([source.mesh.get_instance_id(),source.global_transform,source.cast_shadow,material_id,overrides])
+	var trees := lot.get_node_or_null("LotTrees")
+	if trees != null: out.append(trees.planting.get_instance_id())
 	return out
 
 ## The Spheroid show also tracks the identity of its source nodes.
@@ -634,6 +636,8 @@ static func _bounds(lot: Node) -> AABB:
 		var box: AABB = mesh.global_transform*mesh.get_aabb()
 		bounds = box if first else bounds.merge(box)
 		first = false
+	var trees := lot.get_node_or_null("LotTrees")
+	if trees != null and not first: bounds = trees.merge_bounds(bounds,trees.global_transform)
 	return bounds
 
 ## Neon along the casino's own rooflines (and, for the fins and grid

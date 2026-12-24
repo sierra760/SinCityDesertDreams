@@ -175,6 +175,8 @@ func instantiate_model(code: int) -> Node3D:
 				if compiled != null:
 					compiled_cache_misses += 1
 					_store_compiled(code, true, compiled)
+					# The compiled scene stands in for the source from here on.
+					scenes.erase(code)
 			runtime_scenes[cache_key] = compiled
 		if runtime_scenes[cache_key] is PackedScene:
 			scene = runtime_scenes[cache_key]
@@ -200,6 +202,18 @@ func instantiate_model(code: int) -> Node3D:
 	# A pivot is expressed in model space, so its offset follows model yaw.
 	model.position = -(model.basis * Vector3(float(pivot[0]), float(pivot[1]), float(pivot[2])))
 	return wrapper
+
+
+## Forget models whose codes are not in `used`. Compiled scenes go only when the
+## next use can read them back from disk; farm models never can.
+func release_unused(used: Dictionary) -> void:
+	for key: Array in runtime_scenes.keys():
+		var code: int = key[0]
+		if used.has(code) or not runtime_scenes[key] is PackedScene: continue
+		if compiled_cache_enabled and not Buildings.is_agricultural(code) and FileAccess.file_exists(compiled_cache_path(code, key[1])):
+			runtime_scenes.erase(key)
+	for code: int in scenes.keys():
+		if not used.has(code): scenes.erase(code)
 
 
 ## The imported source model, loaded once per catalog; null when unusable.

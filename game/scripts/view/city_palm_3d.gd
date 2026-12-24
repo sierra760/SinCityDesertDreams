@@ -14,56 +14,43 @@ const GROVE_ROOTS := [Vector2(0.25, 0.25), Vector2(0.72, 0.24), Vector2(0.25, 0.
 const GROVE_VARIANTS := [3, 1, 0, 2, 0, 3, 1, 2, 3]
 const VARIANT_HEIGHTS := [6.5, 10.0, 8.0, 5.0]
 
-## Identical authored parameter tuples share immutable rendering resources. Every
-## placement still receives its own transform, nodes and physical trunk body.
+## Identical authored parameters share one tree: its meshes, material and trunk
+## shape. A grove (city_grove_3d.gd) stands it wherever one grows.
+static var _trees: Dictionary = {}
 static var _trunk_meshes: Dictionary = {}
-static var _frond_meshes: Dictionary = {}
+static var _trunk_shapes: Dictionary = {}
 static var _trunk_material: StandardMaterial3D
 static var _crown_material_contracts: Dictionary = {}
 
-## Shared palm generator for street planting and authored lot landscaping.
-## Height and crown radius are in tile units; the root is at local ground level.
-static func create(height: float = 0.65, crown_radius: float = 0.18, variant: int = 0) -> Node3D:
-	var palm := Node3D.new()
-	palm.name = "Palm"
-	var trunk := MeshInstance3D.new()
+## Shared palm generator for street planting and authored lot landscaping:
+## {kind, parts: [{mesh, material, offset}] for trunk and crown, trunk: the
+## physical shape, trunk_at: its transform}. Height and crown radius are in
+## tile units; the root is at local ground level.
+static func tree(height: float = 0.65, crown_radius: float = 0.18, variant: int = 0) -> Dictionary:
+	var key: Array = [height, crown_radius, variant]
+	if _trees.has(key): return _trees[key]
+	var middle := Transform3D(Basis.IDENTITY, Vector3(0, height * 0.5, 0))
 	var trunk_radius := clampf(height * 0.025, 0.009, 0.018)
-	var cylinder: CylinderMesh = _trunk_meshes.get(height)
-	if cylinder == null:
-		cylinder = CylinderMesh.new()
+	if not _trunk_meshes.has(height):
+		var cylinder := CylinderMesh.new()
 		cylinder.top_radius = trunk_radius * 0.65
 		cylinder.bottom_radius = trunk_radius
 		cylinder.height = height
 		cylinder.radial_segments = 8
 		_trunk_meshes[height] = cylinder
-	trunk.mesh = cylinder
-	trunk.position.y = height * 0.5
+		var shape := CylinderShape3D.new()
+		shape.height = height
+		shape.radius = trunk_radius
+		_trunk_shapes[height] = shape
 	if _trunk_material == null:
 		_trunk_material = CityGeometry3D.material(Color(0.50, 0.37, 0.23))
-	trunk.material_override = _trunk_material
-	palm.add_child(trunk)
-	var body := StaticBody3D.new()
-	body.name = "PalmTrunk"
-	body.collision_layer = 4
-	body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var volume := CylinderShape3D.new()
-	volume.height = height
-	volume.radius = trunk_radius
-	shape.shape = volume
-	shape.position.y = height * 0.5
-	body.add_child(shape)
-	palm.add_child(body)
-	var fronds := MeshInstance3D.new()
-	var key: Array = [height, crown_radius, variant]
-	if not _frond_meshes.has(key):
-		var mesh := _make_fronds(height, crown_radius, variant)
-		_frond_meshes[key] = mesh
-		var material := mesh.surface_get_material(0) as ShaderMaterial
-		_crown_material_contracts[material] = {"shader": material.shader, "code": material.shader.code}
-	fronds.mesh = _frond_meshes[key]
-	palm.add_child(fronds)
-	return palm
+	var fronds := _make_fronds(height, crown_radius, variant)
+	var material := fronds.surface_get_material(0) as ShaderMaterial
+	_crown_material_contracts[material] = {"shader": material.shader, "code": material.shader.code}
+	_trees[key] = {"kind": &"palm", "trunk": _trunk_shapes[height], "trunk_at": middle, "parts": [
+		{"mesh": _trunk_meshes[height], "material": _trunk_material, "offset": middle},
+		{"mesh": fronds, "material": null, "offset": Transform3D.IDENTITY}]}
+	return _trees[key]
 
 
 ## Only our own cached crown materials qualify. DETAIL with zero grain uses

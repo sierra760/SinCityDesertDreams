@@ -9,6 +9,7 @@
 ## changes and the city's simulation staying untouched.
 extends "res://tests/exploration/async_test_case.gd"
 const MAIN := preload("res://scenes/main.tscn")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 var host: GameHost
 
 
@@ -37,11 +38,10 @@ func after_each() -> void:
 	await process_frame
 
 
-static func _count(node: Node, trunk: String) -> int:
+static func _count(node: Node, kind: StringName) -> int:
 	var total := 0
-	for child: Node in node.get_children():
-		if child.has_node(trunk): total += 1
-		elif not child is MeshInstance3D: total += _count(child, trunk)
+	for grove: Node in node.find_children("*", "Node3D", true, false):
+		if grove is Grove: total += grove.planting.count(kind)
 	return total
 
 
@@ -61,8 +61,8 @@ func test_window_sets_zones_and_replants() -> void:
 	var relief := VegetationZones.relief_range(VegetationZones.histogram(host.sim.city)[0])
 	var span := relief.y - relief.x
 	check(automatic.automatic and automatic.cutoffs == [relief.x + ceili(span * 0.5), relief.x + ceili(span * 0.78)], "automatic zones follow the slope: %s" % str(automatic.cutoffs))
-	check_gt(_count(networks, "TreeTrunk"), 0, "upland trees planted on the high ground")
-	check_gt(_count(networks, "PalmTrunk"), 0, "palms remain low down")
+	check_gt(_count(networks, &"upland"), 0, "upland trees planted on the high ground")
+	check_gt(_count(networks, &"palm"), 0, "palms remain low down")
 	host.menu_bar.press(&"vegetation")
 	var window := host.window_manager.window("vegetation") as VegetationWindow
 	check(window != null and window.visible, "the menu opens the window")
@@ -96,7 +96,7 @@ func test_window_sets_zones_and_replants() -> void:
 	check(host.files.has_unsaved_changes(), "the choice is an unsaved change")
 	check(not window.automatic_button.disabled, "Automatic can be restored")
 	host.city_view_3d.refresh()
-	check_eq(_count(networks, "PalmTrunk"), 0, "every palm became woodland or forest")
+	check_eq(_count(networks, &"palm"), 0, "every palm became woodland or forest")
 	var low_tree := Vector2i(6, 60)
 	check_eq(QueryPanel.describe(host.sim.city, host.sim, low_tree)["Building"],
 		VegetationZones.NAMES[VegetationZones.Zone.PINYON_JUNIPER][host.sim.city.building_at(6, 60) - Buildings.TREES_1], "Inspect names the woodland tree")
@@ -128,8 +128,8 @@ func test_window_sets_zones_and_replants() -> void:
 	check_eq(chart.boundaries(), [], "a single zone has no boundary")
 	check_eq((window.zone_rows[1][1] as Label).text, "All heights", "the woodland covers every height")
 	host.city_view_3d.refresh()
-	check_eq(_count(networks, "PalmTrunk"), 0, "no palms")
-	var woodland := _count(networks, "TreeTrunk")
+	check_eq(_count(networks, &"palm"), 0, "no palms")
+	var woodland := _count(networks, &"upland")
 	var expected := 0
 	for x: int in range(6, 122, 6):
 		for y: int in range(60, 66, 2):
@@ -141,7 +141,7 @@ func test_window_sets_zones_and_replants() -> void:
 	window.automatic_button.pressed.emit()
 	check_eq(host.sim.city.vegetation, {}, "Automatic clears the choice")
 	host.city_view_3d.refresh()
-	check_gt(_count(networks, "PalmTrunk"), 0, "palms return")
+	check_gt(_count(networks, &"palm"), 0, "palms return")
 	check_eq(_preserved(), before, "map, simulation, randomness and funds untouched")
 	check(not host.files.has_unsaved_changes(), "back to the saved state")
 	window.close()

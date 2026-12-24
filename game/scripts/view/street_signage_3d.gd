@@ -147,12 +147,16 @@ func set_labels_visible(on: bool) -> void:
 	_labels=on
 	visible=_explore and _labels
 
-func clear() -> void:
+func _free_signs() -> void:
 	if _batches!=null: _batches.clear()
 	if _sources!=null:
 		for node: Node in _sources.get_children():
 			_sources.remove_child(node)
 			node.free()
+
+
+func clear() -> void:
+	_free_signs()
 	diagnostics.clear()
 	_signature=[]
 	_plan_signature=[]
@@ -161,6 +165,30 @@ func clear() -> void:
 	_deferred=false
 	_junction_inputs=[]
 	_junction_list=[]
+
+## Free the built signs outside Explore; the next entry places them again from
+## the kept plan.
+func release() -> void:
+	if _explore: return
+	_free_signs()
+	_signature=[]
+	_queue=[]
+	_deferred=true
+
+
+## Free signs passed earlier in this visit, beyond the ones kept around the
+## explorer. They come back when the explorer does.
+func release_visited() -> void:
+	if not _explore or not _spawn_centered or focus_radius > 0.0 or _sources==null: return
+	var near := _near(_plan)
+	var regions: Array[Rect2i]=[]
+	for node: Node in _sources.get_children():
+		if near.has(node.get_meta("sign_key")): continue
+		regions.append(node.get_meta("batch_region"))
+		_sources.remove_child(node)
+		node.free()
+	_update_batches(regions)
+
 
 func refresh(_affected: Dictionary = {}) -> void:
 	var rebuild := _refresh

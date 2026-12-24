@@ -6,6 +6,7 @@
 ## Rigid architecture keeps its authored transform; floating marine structures stay open.
 ## Prepared Explore stations hide this complete shell, including its support.
 extends RefCounted
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 static var _bases: Dictionary = {}
 static var _material: Material
 
@@ -77,15 +78,22 @@ static func _collect(node: Node, parent: Transform3D, faces: PackedVector3Array)
 	var transform := parent
 	if node is Node3D: transform*=node.transform
 	if node is MeshInstance3D and node.mesh!=null and node.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-		var vertices: PackedVector3Array=node.mesh.get_faces()
-		for i: int in range(0,vertices.size(),3):
-			var a := transform*vertices[i];var b := transform*vertices[i+1];var c := transform*vertices[i+2]
-			# Only real horizontal undersides touching the author's zero plane.
-			# No rectangular bounding-box fill across pools, courtyards or doors.
-			if maxf(absf(a.y),maxf(absf(b.y),absf(c.y)))>.00005: continue
-			if (c-a).cross(b-a).y>=-.00000001: continue
-			faces.append_array(PackedVector3Array([a,b,c]))
+		_collect_undersides(node.mesh,transform,faces)
+	if node is Grove:
+		for tree: int in node.planting.trees.size():
+			for part: Dictionary in node.planting.trees[tree].parts:
+				_collect_undersides(part.mesh,transform*node.planting.places[tree]*part.offset,faces)
 	for child: Node in node.get_children(): _collect(child,transform,faces)
+
+static func _collect_undersides(mesh: Mesh, transform: Transform3D, faces: PackedVector3Array) -> void:
+	var vertices: PackedVector3Array=mesh.get_faces()
+	for i: int in range(0,vertices.size(),3):
+		var a := transform*vertices[i];var b := transform*vertices[i+1];var c := transform*vertices[i+2]
+		# Only real horizontal undersides touching the author's zero plane.
+		# No rectangular bounding-box fill across pools, courtyards or doors.
+		if maxf(absf(a.y),maxf(absf(b.y),absf(c.y)))>.00005: continue
+		if (c-a).cross(b-a).y>=-.00000001: continue
+		faces.append_array(PackedVector3Array([a,b,c]))
 
 static func _below_base(polygon: Array[Vector2], city: City, cell: Vector2i, height: float) -> Array[Vector2]:
 	var result: Array[Vector2] = []

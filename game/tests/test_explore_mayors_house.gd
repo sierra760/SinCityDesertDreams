@@ -203,17 +203,16 @@ func test_six_side_garden_anchors_use_the_global_elevation_vegetation() -> void:
 		var trees := lot.get_node_or_null("LotTrees")
 		check(trees!=null,"house uses the existing shared planting projection")
 		if trees==null:return
-		check_eq(trees.get_child_count(),6,"exactly two side rows of three")
+		check_eq(trees.planting.trees.size(),6,"exactly two side rows of three")
 		var index := 0
 		for x: float in [-12.2,12.2]:
 			for z: float in [-11.5,-8.3,-5.1]:
-				var tree := trees.get_child(index) as Node3D
-				check(tree.position.is_equal_approx(Vector3(x,.21,z)/16.0),"approved garden anchor stays fixed")
-				check(tree.has_node("PalmTrunk") if level==4 else tree.has_node("TreeTrunk"),"elevation replaces the global tree species")
+				var tree: Dictionary = trees.planting.trees[index]
+				check(trees.planting.places[index].origin.is_equal_approx(Vector3(x,.21,z)/16.0),"approved garden anchor stays fixed")
+				check(tree.kind==(&"palm" if level==4 else &"upland"),"elevation replaces the global tree species")
 				if level>4:
 					var species: int = index%2 if level==10 else 2+index%2
-					var expected := preload("res://scripts/view/city_conifer_3d.gd").create(species,(index/2)%3)
-					check_eq((tree.get_child(0) as MeshInstance3D).mesh,(expected.get_child(0) as MeshInstance3D).mesh,"same shared global species mesh at this elevation")
-					expected.free()
+					var expected := preload("res://scripts/view/city_conifer_3d.gd").tree(species,(index/2)%3)
+					check_eq(tree.parts[0].mesh,expected.parts[0].mesh,"same shared global species mesh at this elevation")
 				index += 1
 		await after_each()

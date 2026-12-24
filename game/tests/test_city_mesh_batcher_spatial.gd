@@ -8,12 +8,23 @@
 ## batches exactly.
 extends "res://tests/exploration/async_test_case.gd"
 
+## The mesh a batch's rows stand for; trees are rows of a grove, not nodes.
+static func _source_mesh(batch: MultiMeshInstance3D, index: int = 0) -> Mesh:
+	var source: Node3D = batch.get_meta("source_refs")[index].get_ref()
+	return source.mesh if source is MeshInstance3D else batch.multimesh.mesh
+
+
+static func _source_bias(batch: MultiMeshInstance3D) -> float:
+	var source: Node3D = batch.get_meta("source_refs")[0].get_ref()
+	return source.lod_bias if source is MeshInstance3D else 1.0
+
+
 func _signature(batcher: Node3D) -> Array:
 	var result: Array = []
 	for batch: MultiMeshInstance3D in batcher.get_children():
 		result.append([str(batch.get_meta("chunk")), String(batch.get_meta("domain")), batch.get_meta("source_ids"),
 			batch.get_meta("uploaded_transforms"), batch.get_meta("source_regions"),
-			(batch.get_meta("source_refs")[0].get_ref() as MeshInstance3D).mesh.get_instance_id(), batch.multimesh.custom_aabb, batch.visibility_range_end,
+			_source_mesh(batch).get_instance_id(), batch.multimesh.custom_aabb, batch.visibility_range_end,
 			batch.cast_shadow, batch.layers, batch.visible, batch.multimesh.instance_count])
 	result.sort_custom(func(a: Array, b: Array) -> bool: return str(a) < str(b))
 	return result
@@ -39,12 +50,10 @@ func _drawn(view: CityView3D) -> Dictionary:
 				drawn[key] = int(drawn.get(key, 0)) + 1
 	var batcher := view.mesh_batches
 	for batch: MultiMeshInstance3D in batcher.get_children():
-		var references: Array = batch.get_meta("source_refs")
 		var rows: Array = batch.get_meta("uploaded_transforms")
 		check_eq(rows.size(), batch.multimesh.instance_count, "one uploaded row per instance")
 		for i: int in batch.multimesh.instance_count:
-			var source: MeshInstance3D = references[i].get_ref()
-			var key := [source.mesh.get_instance_id(), batcher.global_transform * (rows[i] as Transform3D)]
+			var key := [_source_mesh(batch, i).get_instance_id(), batcher.global_transform * (rows[i] as Transform3D)]
 			drawn[key] = int(drawn.get(key, 0)) + 1
 	return drawn
 
@@ -128,20 +137,18 @@ func test_small_models_end_sooner_and_lods_follow_the_row_scale() -> void:
 		for row: Transform3D in batch.get_meta("uploaded_transforms"):
 			var axes := row.basis.get_scale().abs()
 			largest_scale = maxf(largest_scale, maxf(axes.x, maxf(axes.y, axes.z)))
-		var source: MeshInstance3D = batch.get_meta("source_refs")[0].get_ref()
-		scaled = scaled and is_equal_approx(batch.lod_bias, maxf(0.001, source.lod_bias * largest_scale))
+		scaled = scaled and is_equal_approx(batch.lod_bias, maxf(0.001, _source_bias(batch) * largest_scale))
 	check(shorter > 0, "small models have shorter ranges")
 	check(bounded, "ranges stay between a chunk and a half and the full range")
 	check(scaled, "each batch's LOD bias carries its largest row scale")
 	view.mesh_batches.set_spatial_mode(0)
 	var ordinary_bias := true
 	for batch: MultiMeshInstance3D in view.mesh_batches.get_children():
-		var source: MeshInstance3D = batch.get_meta("source_refs")[0].get_ref()
 		var largest_scale := 0.0
 		for row: Transform3D in batch.get_meta("uploaded_transforms"):
 			var axes := row.basis.get_scale().abs()
 			largest_scale = maxf(largest_scale, maxf(axes.x, maxf(axes.y, axes.z)))
-		ordinary_bias = ordinary_bias and is_equal_approx(batch.lod_bias, maxf(0.001, source.lod_bias * minf(1.0, largest_scale * 4.0)))
+		ordinary_bias = ordinary_bias and is_equal_approx(batch.lod_bias, maxf(0.001, _source_bias(batch) * minf(1.0, largest_scale * 4.0)))
 	check(ordinary_bias, "ordinary batches carry their largest row scale too, held four times finer")
 	view.queue_free()
 	await process_frame

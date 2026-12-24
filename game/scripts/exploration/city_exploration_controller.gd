@@ -278,9 +278,12 @@ func _free_retained_world() -> void:
 	_retained_world_city = 0
 
 ## The idle projection is a cache; a low-memory warning outside a session
-## releases it, and the next entry simply rebuilds it from the city.
+## releases it, and the next entry simply rebuilds it from the city. During a
+## session the casino halls the player is not in go; they too are built on use.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_OS_MEMORY_WARNING and not _active: _free_retained_world()
+	if what != NOTIFICATION_OS_MEMORY_WARNING: return
+	if not _active: _free_retained_world()
+	elif is_instance_valid(resort_service): resort_service.release_unoccupied()
 
 func _entry_road_cells(origin: Vector3) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
@@ -614,6 +617,7 @@ func _clear_actors() -> void:
 	if is_instance_valid(traversal):
 		if is_instance_valid(_retained_world) and _retained_world != traversal: _retained_world.free()
 		_retained_world = traversal
+		if is_instance_valid(view) and not view.keeps_explore_caches(): _free_retained_world()
 	traversal = null
 	camera_rig = null
 	pedestrian = null

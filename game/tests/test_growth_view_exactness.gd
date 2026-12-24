@@ -10,6 +10,7 @@
 extends SceneTree
 
 const Hashes := preload("res://tests/fixtures/output_hashes.gd")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 const Batcher := preload("res://scripts/view/city_mesh_batcher_3d.gd")
 const CITIES: Array[String] = ["La Presa", "Foothills Ranch", "Valle del Mar", "Oro Canyon",
 	"Aliso Niguel", "Grant Pass - Soledad", "Lawndale", "Salton Shores"]
@@ -142,6 +143,13 @@ static func _subtree(top: Node) -> Array:
 				row.append(vertices if String(node.name) == "TerrainSupport" else vertices.size())
 		if node is CollisionObject3D: row.append_array([node.collision_layer, node.collision_mask])
 		if node is CollisionShape3D: row.append(_shape(node.shape))
+		# A grove keeps its trees as rows and its trunks as shapes on one body.
+		if node is Grove:
+			for part: Dictionary in node.planting.parts: row.append([part.rows, part.offset, (part.mesh as Mesh).get_aabb()])
+			row.append([node.planting.places, node.planting.trees.map(func(tree: Dictionary) -> StringName: return tree.kind)])
+			var body: StaticBody3D = node.get_child(0)
+			for owner_id: int in body.get_shape_owners():
+				row.append([body.shape_owner_get_transform(owner_id), _shape(body.shape_owner_get_shape(owner_id, 0))])
 		for meta: StringName in node.get_meta_list():
 			row.append([meta, _meta_value(top, node.get_meta(meta))])
 		out.append(row)

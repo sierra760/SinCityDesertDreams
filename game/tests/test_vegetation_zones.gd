@@ -9,6 +9,7 @@
 extends "res://tests/test_case.gd"
 
 const Conifer := preload("res://scripts/view/city_conifer_3d.gd")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 const Batcher := preload("res://scripts/view/city_mesh_batcher_3d.gd")
 const Z := VegetationZones.Zone
 
@@ -154,9 +155,8 @@ func test_upland_tree_models() -> void:
 	check_ne(Conifer.grove(Vector2i(3, 9), Buildings.TREES_1 + 3, Z.PINE), Conifer.grove(Vector2i(4, 9), Buildings.TREES_1 + 3, Z.PINE), "neighbors vary")
 	for species: int in 4:
 		for variant: int in 3:
-			var tree := Conifer.create(species, variant)
-			var crown: MeshInstance3D = tree.get_child(2)
-			var mesh: ArrayMesh = crown.mesh
+			var tree := Conifer.tree(species, variant)
+			var mesh: ArrayMesh = tree.parts[1].mesh
 			check(Conifer.is_static_crown_material(mesh.surface_get_material(0)), "crown joins the static batches")
 			check(Batcher._material_supported(mesh.surface_get_material(0)), "batcher admits the crown")
 			var arrays := mesh.surface_get_arrays(0)
@@ -171,24 +171,16 @@ func test_upland_tree_models() -> void:
 				var bytes: PackedByteArray = lods[level * 2 + 1]
 				check(bytes.size() / 2 < count and bytes.size() > 0 and bytes.size() % 6 == 0, "LOD keeps fewer whole triangles")
 				for i: int in range(0, bytes.size(), 2): check(bytes.decode_u16(i) < count, "LOD index in range")
-			var body: StaticBody3D = tree.get_node("TreeTrunk")
-			check(body.collision_layer == 4 and body.collision_mask == 0, "walkers meet the tree")
-			var twin := Conifer.create(species, variant)
-			check(twin.get_child(2).mesh == mesh, "identical trees share their crown")
-			twin.free()
-			tree.free()
+			var trunk: CylinderShape3D = tree.trunk
+			check(trunk.height > 0.0 and is_equal_approx((tree.trunk_at as Transform3D).origin.y, trunk.height * 0.5), "walkers meet the tree from its root up")
+			check(Conifer.tree(species, variant).parts[1].mesh == mesh, "identical trees share their crown")
 
 
 static func _tree_cells(root: Node) -> Dictionary:
 	var out := {}
-	for child: Node in root.get_children():
-		if child is CityNetworks3D:
-			var inner := _tree_cells(child)
-			for key: Variant in inner: out[key] = out.get(key, 0) + inner[key]
-		elif child.has_node("PalmTrunk"):
-			out["palm"] = out.get("palm", 0) + 1
-		elif child.has_node("TreeTrunk"):
-			out["tree"] = out.get("tree", 0) + 1
+	for grove: Node in root.find_children("*", "Node3D", true, false):
+		if not grove is Grove: continue
+		for kind: StringName in [&"palm", &"upland"]: out[kind] = int(out.get(kind, 0)) + grove.planting.count(kind)
 	return out
 
 
@@ -205,8 +197,8 @@ func test_network_layer_follows_zones() -> void:
 	layer.update_regions(city, regions, 16)
 	CityGeometry3D.end_ground_sampling(sampling)
 	var counts := _tree_cells(layer)
-	check_eq(int(counts.get("tree", 0)), 0, "palms only")
-	check_gt(int(counts.get("palm", 0)), 0, "palms drawn")
+	check_eq(int(counts.get(&"upland", 0)), 0, "palms only")
+	check_gt(int(counts.get(&"palm", 0)), 0, "palms drawn")
 	city.vegetation = _settings([true, true, true], [12, 20])
 	sampling = CityGeometry3D.begin_ground_sampling(city)
 	var changed := layer.update_regions(city, regions, 16)
@@ -222,7 +214,7 @@ func test_network_layer_follows_zones() -> void:
 	var upland := 0
 	for x: int in range(4, 124, 8):
 		if city.ground_height(x, 64) >= 12: upland += Conifer.grove(Vector2i(x, 64), Buildings.TREES_1, VegetationZones.zone_at(city, Vector2i(x, 64))).size()
-	check_eq(int(_tree_cells(layer).get("tree", 0)), upland, "regional update plants the upland trees")
-	check_eq(int(_tree_cells(fresh).get("tree", 0)), upland, "a fresh projection agrees")
+	check_eq(int(_tree_cells(layer).get(&"upland", 0)), upland, "regional update plants the upland trees")
+	check_eq(int(_tree_cells(fresh).get(&"upland", 0)), upland, "a fresh projection agrees")
 	layer.free()
 	fresh.free()

@@ -6,6 +6,7 @@
 extends "res://tests/exploration/async_test_case.gd"
 
 const Batcher := preload("res://scripts/view/city_mesh_batcher_3d.gd")
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 
 
 func test_batches_preserve_world_state_and_cleanup() -> void:
@@ -187,24 +188,24 @@ func _unsupported_sources_stay_visible() -> void:
 
 
 func _exact_palm_resource_cache() -> void:
-	var palm_script := preload("res://scripts/view/city_palm_3d.gd")
-	var a := palm_script.create(0.7, 0.18, 2)
-	var b := palm_script.create(0.7, 0.18, 2)
-	var c := palm_script.create(0.7, 0.19, 2)
-	var d := palm_script.create(0.7, 0.18, 3)
-	check(a.get_child(0).mesh == b.get_child(0).mesh and a.get_child(2).mesh == b.get_child(2).mesh,
-		"identical palm parameters reuse exact trunk and crown geometry")
-	check(a.get_child(0).material_override == b.get_child(0).material_override,
-		"palm trunk material is shared without recoloring")
-	check(a.get_child(2).mesh != c.get_child(2).mesh and a.get_child(2).mesh != d.get_child(2).mesh,
+	const Palm := preload("res://scripts/view/city_palm_3d.gd")
+	var a := Palm.tree(0.7, 0.18, 2)
+	var b := Palm.tree(0.7, 0.18, 2)
+	var c := Palm.tree(0.7, 0.19, 2)
+	var d := Palm.tree(0.7, 0.18, 3)
+	check(is_same(a, b), "identical palm parameters reuse exact trunk and crown geometry")
+	check(a.parts[0].material == c.parts[0].material, "palm trunk material is shared without recoloring")
+	check(a.parts[1].mesh != c.parts[1].mesh and a.parts[1].mesh != d.parts[1].mesh,
 		"different crown size or variant does not share approximated geometry")
-	check(a.get_node("PalmTrunk") != b.get_node("PalmTrunk"), "every palm retains an independent physical trunk body")
-	var first := a.get_node("PalmTrunk").get_child(0) as CollisionShape3D
-	var second := b.get_node("PalmTrunk").get_child(0) as CollisionShape3D
-	check(first.shape != second.shape and is_equal_approx(first.shape.height, second.shape.height),
-		"geometry caching leaves the physical trunk shapes and dimensions intact")
-	for palm: Node3D in [a, b, c, d]:
-		palm.free()
+	var planting := Grove.Planting.new()
+	for i: int in 3: planting.plant(a, Transform3D(Basis.IDENTITY, Vector3(i, 0, 0)))
+	var grove := Grove.new(planting)
+	var body: StaticBody3D = grove.get_node(Grove.TRUNK_BODY)
+	check(body.get_shape_owners().size() == 3, "every palm retains its own physical trunk")
+	var places := {}
+	for owner_id: int in body.get_shape_owners(): places[body.shape_owner_get_transform(owner_id).origin] = true
+	check(places.size() == 3, "each trunk stands at its palm")
+	grove.free()
 	await process_frame
 
 
@@ -221,21 +222,20 @@ func _network_palm_crowns_batch_without_material_changes() -> void:
 	networks.rebuild(city)
 	var batcher := Batcher.new()
 	world.add_child(batcher)
-	var crowns: Array[MeshInstance3D] = []
+	var grove: Grove = networks.get_child(0)
 	var materials: Dictionary = {}
 	var arrays: Dictionary = {}
-	for palm: Node3D in networks.get_children():
-		var crown := palm.get_child(2) as MeshInstance3D
-		crowns.append(crown)
-		materials[crown.mesh] = crown.mesh.surface_get_material(0)
-		arrays[crown.mesh] = crown.mesh.surface_get_arrays(0)
+	var material: ShaderMaterial = null
+	for part: Dictionary in grove.planting.parts:
+		if part.material != null: continue
+		materials[part.mesh] = part.mesh.surface_get_material(0)
+		arrays[part.mesh] = part.mesh.surface_get_arrays(0)
+		if material == null: material = materials[part.mesh]
 	var stats := batcher.rebuild([networks])
-	check(crowns.size() == 8 and stats.batched_instances == 16,
+	check(networks.get_child_count() == 1 and grove.planting.trees.size() == 8 and stats.batched_instances == 16,
 		"two actual grove cells batch every trunk and crown, not just the trunks")
-	var all_hidden := true
-	for crown: MeshInstance3D in crowns:
-		all_hidden = all_hidden and not crown.visible
-	check(all_hidden, "every original grove crown has an attached batch replacement")
+	await process_frame
+	check(_own_rows(grove) == 0, "every original grove crown has an attached batch replacement")
 	var crown_batches := 0
 	for replacement: MultiMeshInstance3D in batcher.get_children():
 		var mesh := replacement.multimesh.mesh
@@ -246,31 +246,42 @@ func _network_palm_crowns_batch_without_material_changes() -> void:
 			"crown batching preserves the exact shader material, colors, normals and vertices")
 	check(crown_batches == 4, "four distinct authored palm variants retain separate exact batches")
 	batcher.clear()
-	var material := crowns[0].mesh.surface_get_material(0) as ShaderMaterial
 	var untrusted := material.duplicate() as ShaderMaterial
 	check(not Batcher._material_supported(untrusted), "an identical-looking unregistered shader material is not admitted")
 	material.set_shader_parameter("grain_strength", 0.01)
 	batcher.rebuild([networks])
-	check(crowns[0].visible, "world-grain palm material stays outside the static detail allowance")
+	await process_frame
+	check(batcher.statistics.batched_instances == 14 and _own_rows(grove) == 2, "world-grain palm material stays outside the static detail allowance")
 	material.set_shader_parameter("grain_strength", 0.0)
 	material.set_shader_parameter("surface_kind", CityGeometry3D.SurfaceKind.NETWORK)
 	batcher.rebuild([networks])
-	check(crowns[0].visible, "network-mode material stays outside the static palm allowance")
+	await process_frame
+	check(batcher.statistics.batched_instances == 14 and _own_rows(grove) == 2, "network-mode material stays outside the static palm allowance")
 	material.set_shader_parameter("surface_kind", CityGeometry3D.SurfaceKind.DETAIL)
 	var original_shader := material.shader
 	var changed_shader := Shader.new()
 	changed_shader.code = "shader_type spatial; void vertex() { VERTEX.x += TIME; }"
 	material.shader = changed_shader
 	batcher.rebuild([networks])
-	check(crowns[0].visible, "a replaced animated shader is rejected even on a registered material")
+	await process_frame
+	check(batcher.statistics.batched_instances == 14 and _own_rows(grove) == 2, "a replaced animated shader is rejected even on a registered material")
 	material.shader = original_shader
 	batcher.rebuild([networks])
-	check(not crowns[0].visible and batcher.statistics.batched_instances == 16,
+	await process_frame
+	check(_own_rows(grove) == 0 and batcher.statistics.batched_instances == 16,
 		"restoring the exact static palm material restores complete batching")
 	check(SaveFormat.encode_city(city) == before, "grove batching and rejection checks never mutate city bytes")
 	world.queue_free()
 	await process_frame
 	await process_frame
+
+
+## Trees a grove draws itself because no batch does.
+static func _own_rows(grove: Node) -> int:
+	var total := 0
+	for node: Node in grove.get_children():
+		if node is MultiMeshInstance3D and not node.is_queued_for_deletion(): total += node.multimesh.instance_count
+	return total
 
 
 func _view_refresh_preserves_geometry_for_service_flags() -> void:

@@ -10,6 +10,7 @@
 ## flood edits on real bundled cities.
 extends "res://tests/test_case.gd"
 
+const Grove := preload("res://scripts/view/city_grove_3d.gd")
 var _reused := 0
 var _emitted := 0
 
@@ -51,10 +52,15 @@ static func _resource(value: Resource) -> Variant:
 
 
 static func _node(node: Node) -> Array:
-	var result: Array = [node.get_class(), "" if String(node.name).begins_with("@") or String(node.name).begins_with("Palm") else String(node.name)]
+	var result: Array = [node.get_class(), "" if String(node.name).begins_with("@") else String(node.name)]
 	if node is Node3D: result.append_array([node.transform, node.visible])
 	if node is VisualInstance3D: result.append(node.layers)
 	if node is MeshInstance3D: result.append_array([_resource(node.mesh), _resource(node.material_override)])
+	if node is Grove:
+		result.append(node.planting.places)
+		for tree: Dictionary in node.planting.trees:
+			for part: Dictionary in tree.parts: result.append_array([_resource(part.mesh), _resource(part.material), part.offset])
+			result.append_array([_resource(tree.trunk), tree.trunk_at])
 	if node is CollisionShape3D: result.append_array([_resource(node.shape), node.disabled])
 	if node is CollisionObject3D: result.append_array([node.collision_layer, node.collision_mask])
 	var children: Array = []

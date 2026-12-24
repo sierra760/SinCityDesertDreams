@@ -31,13 +31,13 @@ func test_ordinary_batches_pick_detail_like_a_lone_model() -> void:
 	var matching := true
 	for batch: MultiMeshInstance3D in view.mesh_batches.get_children():
 		batches += 1
-		var references: Array = batch.get_meta("source_refs")
 		var largest := 0.0
 		var source_bias := 1.0
-		for reference: WeakRef in references:
-			var source: MeshInstance3D = reference.get_ref()
-			largest = maxf(largest, _largest(source.global_basis))
-			source_bias = source.lod_bias
+		for index: int in batch.multimesh.instance_count:
+			var source: Node3D = batch.get_meta("source_refs")[index].get_ref()
+			# Trees are rows of a grove rather than nodes of their own.
+			largest = maxf(largest, _largest(source.global_basis if source is MeshInstance3D else batch.get_meta("uploaded_transforms")[index].basis))
+			source_bias = source.lod_bias if source is MeshInstance3D else 1.0
 		if largest < 0.99: scaled += 1
 		# What the engine multiplies a surface's detail error by.
 		var batch_factor := _largest(batch.global_basis) * batch.lod_bias
@@ -57,10 +57,11 @@ func test_ordinary_batches_pick_detail_like_a_lone_model() -> void:
 	for batch: MultiMeshInstance3D in view.mesh_batches.get_children():
 		var largest := 0.0
 		var source_bias := 1.0
-		for reference: WeakRef in batch.get_meta("source_refs"):
-			var source: MeshInstance3D = reference.get_ref()
-			largest = maxf(largest, _largest(source.global_basis))
-			source_bias = source.lod_bias
+		for index: int in batch.multimesh.instance_count:
+			var source: Node3D = batch.get_meta("source_refs")[index].get_ref()
+			# Trees are rows of a grove rather than nodes of their own.
+			largest = maxf(largest, _largest(source.global_basis if source is MeshInstance3D else batch.get_meta("uploaded_transforms")[index].basis))
+			source_bias = source.lod_bias if source is MeshInstance3D else 1.0
 		after_edit = after_edit and is_equal_approx(batch.lod_bias, maxf(0.001, source_bias * minf(1.0, largest * Batcher.ORDINARY_DETAIL)))
 	check(after_edit, "edited batches keep the correct detail scale")
 	view.queue_free()
