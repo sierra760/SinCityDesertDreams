@@ -381,11 +381,12 @@ func test_failed_replace_keeps_the_copies_with_their_city() -> void:
 	await _pump()
 	await _crash_and_launch()
 	_new_city(phone, 5000, "Continue Other")
-	var folder := ProjectSettings.globalize_path(named.get_base_dir())
-	var allowed := FileAccess.get_unix_permissions(folder)
-	FileAccess.set_unix_permissions(folder, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_EXECUTE_OWNER)
+	# The save is refused for its data: making the file or its folder unwritable
+	# works differently on Windows.
+	var naming: Dictionary = phone.host.sim.city.street_naming
+	phone.host.sim.city.street_naming = {"damaged": true}
 	var written: String = phone.host.files.save_city_as("Continue Town")
-	FileAccess.set_unix_permissions(folder, allowed)
+	phone.host.sim.city.street_naming = naming
 	check(written.is_empty(), "fixture: the save fails")
 	check_eq((SaveFormat.load(named).city as City).funds, 100)
 	await _crash_and_launch()
