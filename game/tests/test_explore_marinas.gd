@@ -239,3 +239,15 @@ func test_marina_boat_accelerates_at_sixty_physics_ticks_per_second() -> void:
 	for tick: int in 120: session.occupied.step(drive,0,1.0/60.0)
 	check_gt(session.occupied.global_position.distance_to(before),.1,"small valid motion must accumulate into normal boat speed")
 	check_gt(session.occupied.speed(),.1,"acceleration survives small physics steps")
+
+
+# Guards against: stepping ashore onto the floor inside a house, where no way
+# leads out.
+func test_landings_beside_a_house_come_after_open_ground() -> void:
+	var city := _marina_city()
+	var all := MarinaFixtureAccess.landings(city,Rect2i(20,20,3,3)).size()
+	var first := MarinaFixtureAccess.landings(city,Rect2i(20,20,3,3))[0]
+	city.stamp_building(floori(first.x),floori(first.z),Buildings.RES_1X1_FIRST)
+	var points := MarinaFixtureAccess.landings(city,Rect2i(20,20,3,3))
+	check_eq(points.size(),all,"the house is still a last resort")
+	check_eq(points[-1],first,"open ground is offered first")

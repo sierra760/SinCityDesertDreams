@@ -15,6 +15,8 @@ const Landscaping := preload("res://scripts/view/city_lot_landscaping_3d.gd")
 static var _pier_join_mesh: BoxMesh
 static var _marina_sources: Dictionary = {}
 static var _lot_scan_margin := 0
+## Cars leave a drive-in by its front, so it faces a street like a resort does.
+static var _drive_in := Buildings.id_of(&"com_drive_in")
 var missing: Dictionary = {}
 ## Each lot gets a box on QUERY_LAYER for aerial picking unless this is off
 ## (see CityView3D.pick_bodies).
@@ -325,7 +327,7 @@ static func lot_vegetation_zone(city: City, rect: Rect2i, levels: PackedByteArra
 static func _reads_neighbors(code: int) -> bool:
 	return code in [Buildings.MARINA, Buildings.PIER, Buildings.RUNWAY, Buildings.RUNWAY_CROSS,
 		Buildings.RAIL_STATION, Buildings.SUBWAY_STATION, Buildings.MAYORS_RESIDENCE,
-		Buildings.HOSPITAL, Buildings.POLICE_STATION, Buildings.FIRE_STATION] or Buildings.is_arcology(code)
+		Buildings.HOSPITAL, Buildings.POLICE_STATION, Buildings.FIRE_STATION] or code == _drive_in or Buildings.is_arcology(code)
 
 
 ## Whether every byte an ordinary lot's model placement, base height, support
@@ -431,7 +433,7 @@ func _add_record(city: City, catalog: CityModelCatalog, record: Dictionary) -> v
 		_fit_marina(city, rect, model, str(catalog.entries[code].get("glb_sha256", "")) if catalog != null and catalog.entries.has(code) else "")
 	elif code in [Buildings.RAIL_STATION, Buildings.SUBWAY_STATION]:
 		model.rotation.y = _station_yaw(city, rect, code)
-	elif Buildings.is_arcology(code) or code in [Buildings.MAYORS_RESIDENCE,Buildings.ZOO] or CityServiceParking.LAYOUTS.has(code):
+	elif Buildings.is_arcology(code) or code == _drive_in or code in [Buildings.MAYORS_RESIDENCE,Buildings.ZOO] or CityServiceParking.LAYOUTS.has(code):
 		model.rotation.y = resort_yaw(city, rect)
 	if not missing_model: CityServiceParking.add_to(model,city,rect,code)
 	if code in [Buildings.SUBWAY_STATION,Buildings.RAIL_STATION] and not missing_model:

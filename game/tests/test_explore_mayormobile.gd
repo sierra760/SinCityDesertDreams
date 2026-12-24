@@ -157,6 +157,70 @@ func test_mayormobile_keeps_solid_obstacle_collisions() -> void:
 	check_between(suv.global_position.z,24.7,25.1,"SUV stops against an actual solid wall")
 	check(suv.on_drivable_ground() and suv.has_support())
 
+func test_wall_takes_the_speed_it_stops_and_reverse_answers_at_once() -> void:
+	if not _setup(): return
+	await physics_frame
+	check(session.enter(city,Vector3(22.5,GROUND,20.5)))
+	session.set_physics_process(false)
+	Fixture.box(view.world,Vector3(25.5,GROUND+.3,24.0),Vector3(4,.6,.15),ExploreActorProfile.OBSTACLE)
+	var forward := ExploreInputFrame.idle()
+	forward.move = Vector2(0,-1)
+	var reverse := ExploreInputFrame.idle()
+	reverse.move = Vector2(0,1)
+	for kind: StringName in [&"mayormobile",&"car"]:
+		var road := _vehicle(kind,Vector3(24.5,GROUND+.002,27.0))
+		road.route_graph = null
+		await physics_frame
+		await _drive(road,240)
+		check_lt(absf(road.speed())*16.0,.5,str(kind)+": no speed is stored while a wall holds the car still")
+		var stopped := road.global_position
+		var ticks := 0
+		while ticks < 90 and road.global_position.z-stopped.z < .01:
+			road.step(reverse,0,1.0/60.0)
+			await physics_frame
+			ticks += 1
+		check_lt(ticks,25,str(kind)+": reverse backs away at once")
+		# At a shallow angle the car still slides along, at the speed it shows.
+		road.apply_safe_pose(Transform3D(Basis(Vector3.UP,PI*.5-deg_to_rad(9)),Vector3(26.5,GROUND+.002,24.24)))
+		await physics_frame
+		await _drive(road,60)
+		var from := road.global_position
+		await _drive(road,30)
+		check_gt(from.x-road.global_position.x,.1,str(kind)+": a glancing wall does not hold the car")
+		from = road.global_position
+		await _drive(road,1)
+		check_lt(road.speed(),from.distance_to(road.global_position)*60.0+.01,str(kind)+": the speed is the speed travelled")
+		road.apply_safe_pose(Transform3D(Basis.IDENTITY,Vector3(28.5,GROUND+.002,29.5)))
+		session.owned_vehicles.erase(road)
+		road.free()
+	check(reports.is_empty(),"walls never ask for recovery")
+
+# Guards against: a low curb being treated as a wall, so a car that meets it
+# slowly never gathers the speed to climb it.
+func test_a_curb_met_slowly_does_not_pin_the_car() -> void:
+	if not _setup(): return
+	await physics_frame
+	check(session.enter(city,Vector3(22.5,GROUND,20.5)))
+	session.set_physics_process(false)
+	for gap: float in [.001,.004,.03]:
+		# A low lip whose top keeps rising, like the verge inside a bend.
+		var curb := Fixture.box(view.world,Vector3.ZERO,Vector3(3,.1,1),ExploreActorProfile.FLOOR)
+		curb.basis = Basis(Vector3.UP,PI*.25)*Basis(Vector3.RIGHT,deg_to_rad(13))
+		curb.position = Vector3(24.5,GROUND+.012,26)-curb.basis*Vector3(0,.05,.5)
+		await physics_frame
+		var road := _vehicle(&"car",Vector3(24.5,GROUND+.002,28))
+		road.route_graph = null
+		var pose := Transform3D(Basis.IDENTITY,Vector3(24.5,GROUND+.006,28))
+		while not road.test_move(pose,Vector3(0,0,-.005)) and pose.origin.z>25: pose.origin.z -= .005
+		pose.origin += Vector3(0,-.004,gap)
+		road.apply_safe_pose(pose)
+		await physics_frame
+		await _drive(road,90)
+		check_gt(pose.origin.z-road.global_position.z,.2,"starting %.3f from the curb, the car drives on" % gap)
+		session.owned_vehicles.erase(road)
+		road.free()
+		curb.free()
+
 func test_mayormobile_climbs_and_descends_the_actual_dry_terrain_mesh() -> void:
 	var value := flat_city()
 	value.building.put(22,20,30)

@@ -115,6 +115,16 @@ func test_safe_pose_exhaustion_nonfinite_and_city_bounds() -> void:
 	await physics_frame
 	for mode: int in 3: check(world.safe_pose(Vector3(22.5,GROUND,20.5),mode,no_exclusions).is_empty(),"exhausted search with no support cannot return unchecked fallback")
 
+func test_far_fallback_takes_the_nearest_ground() -> void:
+	if not setup(flat_city()): return
+	var no_chunks: Array[Dictionary] = []
+	world.rebuild(flat_city(),no_chunks,{},2)
+	for at: Vector3 in [Vector3(2.5,GROUND,2.5),Vector3(60.5,GROUND,40.5)]: Fixture.box(fixture,at,Vector3(1,.1,1),ExploreActorProfile.FLOOR)
+	await physics_frame
+	var result: Dictionary = world.safe_pose(Vector3(64.5,GROUND,61.5),0,no_exclusions)
+	check(not result.is_empty(),"ground anywhere is still found")
+	if not result.is_empty(): check_lt((result.transform as Transform3D).origin.distance_to(Vector3(60.5,GROUND,40.5)),.5,"the nearer of two places, not the first in map order")
+
 func test_revision_removes_old_bridge_synchronously_and_clear_releases() -> void:
 	if not setup(Fixture.bridge_city()): return
 	await physics_frame

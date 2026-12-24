@@ -229,6 +229,28 @@ func test_controls_reach_the_weapons() -> void:
 	check(not touch._mode_actions().has(&"attack"),"not while driving")
 	touch.free()
 
+func test_touch_messages_name_the_buttons_on_screen() -> void:
+	if not await _session_ready(): return
+	session.set_physics_process(false)
+	session.set_touch_controls_enabled(true)
+	var touch: ExploreTouchControls = hud.touch_controls
+	for phone: bool in [true,false]:
+		touch.set_phone_layout(phone)
+		if phone: touch._toggle_weapons()
+		var shown: Array[String] = []
+		for action: StringName in touch._mode_actions(): shown.append((touch._buttons[action] as Button).text)
+		session.mayhem.set_weapon(ExploreWeapons.Kind.NONE)
+		var swing := ExploreInputFrame.idle()
+		swing.attack = true
+		session._handle_mayhem_input(swing)
+		var cycle: String = "Switch" if phone else "Next weapon"
+		check(cycle in shown and "Attack" in shown,"both buttons are on screen")
+		check_eq(session._message,"Empty hands. Tap %s to pick a weapon." % cycle)
+		var next := ExploreInputFrame.idle()
+		next.next_weapon = true
+		session._handle_mayhem_input(next)
+		check(session._message.ends_with("tap Attack to swing, %s for another." % cycle),session._message)
+
 func test_sounds_are_synthesized() -> void:
 	for cue: StringName in ExploreMayhemSounds.CUES:
 		var sound := ExploreMayhemSounds.stream(cue)

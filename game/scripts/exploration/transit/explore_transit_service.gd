@@ -9,6 +9,10 @@ extends Node3D
 ## Tile units: boarding guidance starts within 16 m, on the same level.
 const GUIDANCE_RANGE := 1.0
 const GUIDANCE_HEIGHT := .25
+## Standing on a subway platform: this near its height and centre line. The
+## lift and its lobby are further off.
+const PLATFORM_HEIGHT := .06
+const PLATFORM_HALF_WIDTH := .12
 const RECOVER_MARGIN := .1
 const RECOVER_DROP := .5
 ## A train stopped at the station the walker is heading for keeps its doors
@@ -209,13 +213,21 @@ func _awaiting_walker(dt: float) -> bool:
 	if _met or _hold>=HOLD_LIMIT: return false
 	var feet := walker.global_position
 	var here := int(route_data.stops[stop_index].station)
-	var platform: Vector3 = network.station_for_route(route_data,here).platform
-	if train.contains(feet) or _near_guidance_point(feet,platform):
+	if train.contains(feet) or _on_platform(feet,network.station_for_route(route_data,here)):
 		_met = true
 		return false
 	if _nearest_station(feet)!=here: return false
 	_hold += dt
 	return true
+
+## A surface platform is reached with its hall; a subway one only after the lift
+## and the walk from it.
+func _on_platform(feet: Vector3, stop: Dictionary) -> bool:
+	if not bool(stop.get("subway",false)): return _near_guidance_point(feet,stop.platform)
+	var gap: Vector3 = feet-stop.platform
+	if absf(gap.y)>PLATFORM_HEIGHT or absf(gap.dot(stop.normal))>PLATFORM_HALF_WIDTH: return false
+	if absf(gap.dot(stop.forward))>GUIDANCE_RANGE: return false
+	return not (is_instance_valid(world) and world.in_elevator(feet))
 
 ## The route stop whose platform (or subway entrance) the walker is at, or -1.
 func _waiting_stop() -> int:

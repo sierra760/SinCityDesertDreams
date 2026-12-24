@@ -9,6 +9,11 @@ extends CharacterBody3D
 signal recovery_requested(reason: String)
 const VISUAL := preload("res://assets/desert-dreams-exploration/car.tscn")
 const STEP := .045
+## Tiles a second squared under throttle.
+const ACCELERATION := .55
+## How fast a wall takes the speed it stops. A short scrape along a barrier's
+## end costs little; a car held against a wall is at rest within half a second.
+const WALL_BRAKING := 3.0
 ## Onramps are one-tile quarter turns about 8 m in radius; at full speed the
 ## car's turning circle is about 1.6 tiles and cannot follow them. On a ramp,
 ## or with one just ahead, the car eases to a speed whose circle fits the turn.
@@ -275,6 +280,20 @@ func _absorb_actor_contacts() -> void:
 		var into := -flat.dot(normal.normalized())
 		if into > 0: _speed *= 1.0-into
 
+## A wall gives no way, so speed that carried the car nowhere is lost, down to
+## what it really travelled plus one tick of throttle. Without this it would hold
+## full speed while standing still, refuse to reverse and shoot off a corner.
+func _lose_speed_to_walls(before: Vector3, dt: float) -> void:
+	for index: int in get_slide_collision_count():
+		var normal := get_slide_collision(index).get_normal()
+		if absf(normal.y) >= _minimum_normal_y: continue
+		# A curb is not a wall: the car needs its speed to climb it.
+		var lifted := global_transform.translated(Vector3.UP*STEP)
+		if not test_move(lifted,-global_basis.z*signf(_speed)*maxf(.03,absf(_speed)*dt)): return
+		var kept := global_position.distance_to(before)/dt+ACCELERATION*dt
+		_speed = move_toward(_speed,clampf(_speed,-kept,kept),WALL_BRAKING*dt)
+		return
+
 func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	if not is_instance_valid(_world) or not is_inside_tree(): return
 	if not global_transform.is_finite() or not velocity.is_finite() or not frame.move.is_finite() or not is_finite(delta) or not is_finite(camera_yaw):
@@ -304,7 +323,7 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	var target := 0.0 if opposing else forward_speed*maxf(throttle,0)-.3*maxf(-throttle,0)
 	var cap := _ramp_speed_cap()
 	target = clampf(target,-cap,cap)
-	_speed = move_toward(_speed,target,(1.1 if opposing else .55)*dt)
+	_speed = move_toward(_speed,target,(1.1 if opposing else ACCELERATION)*dt)
 	if absf(_speed)>cap: _speed = move_toward(_speed,signf(_speed)*cap,RAMP_BRAKING*dt)
 	if frame.brake: _speed = move_toward(_speed,0,1.5*dt)
 	# Right input is +X, which turns the -Z heading toward negative yaw.
@@ -322,6 +341,7 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 		normal = get_floor_normal()
 	velocity = direction.slide(normal).normalized()*_speed
 	velocity.y -= .613*dt
+	var moved_from := global_position
 	_curb(Vector3(velocity.x,0,velocity.z)*dt)
 	var physical_dt := get_physics_process_delta_time()
 	var factor := dt/physical_dt if physical_dt>0 else 1.0
@@ -333,6 +353,8 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	apply_floor_snap()
 	velocity /= factor
 	_absorb_actor_contacts()
+	# An onramp has its own low speed, and its barriers are often brushed.
+	if cap==INF: _lose_speed_to_walls(moved_from,dt)
 	if not on_drivable_ground():
 		if kind == &"mayormobile":
 			# A shoreline is a barrier, not a recovery/teleport. Restore the last

@@ -210,7 +210,7 @@ func test_water_contact_reports_once_and_preserves_city() -> void:
 	check(actor.position.is_finite())
 	check_eq(SaveFormat.encode_city(city),before,"actor never changes city")
 
-func test_supported_dry_walk_into_water_latches_and_stops() -> void:
+func test_dry_walk_stops_at_the_water_and_can_turn_away() -> void:
 	var city := flat_city()
 	city.terrain.put(22,22,Terrain.SUBMERGED)
 	# Equal bed heights give an actual flat walking route across the boundary;
@@ -220,41 +220,107 @@ func test_supported_dry_walk_into_water_latches_and_stops() -> void:
 	if not setup(city,Vector3(22.5,GROUND,23.10)): return
 	await physics_frame
 	var world := fixture.get_node("traversal") as CityTraversalWorld3D
-	var exclude: Array[RID] = [actor.get_rid()]
-	var initial_support := world.support_near(actor.position,.004,.048,exclude)
-	check(not initial_support.is_empty(),"dry approach starts on actual collision support")
 	check(not world.touches_water(actor.position),"approach spawn is explicitly dry")
 	await drive(5)
 	check(actor.call("landed"),"idle native steps establish supported dry feet")
-	check(reports.is_empty(),"dry support does not request recovery")
 	var start := actor.position
-	# The driver calls native step with movement input; no test transform changes
-	# occur after setup. Keep supplying input after contact to verify the latch.
 	var run := await drive(180,Vector2(0,-1))
-	var first_wet := -1
 	var previous := start
-	for index: int in run.samples.size():
-		var feet := run.samples[index]
-		check(feet.is_finite(),"approach and latched feet stay finite")
-		check(feet.distance_to(previous)<=.003,"every native step is bounded without teleporting")
+	for feet: Vector3 in run.samples:
+		check(feet.distance_to(previous)<=.003,"every step is bounded without teleporting")
+		check(not world.touches_water(feet),"feet stay dry")
 		check_between(feet.x,start.x-.002,start.x+.002,"walk stays on the approach axis")
-		check_between(feet.y,GROUND-.003,GROUND+.003,"equal-height transition keeps physical floor support")
-		if first_wet<0 and world.touches_water(feet): first_wet = index
+		check_between(feet.y,GROUND-.003,GROUND+.003,"the bank keeps physical floor support")
 		previous = feet
-	check(first_wet>0,"actual movement reaches water after dry samples")
-	check(first_wet<run.samples.size()-30,"contact leaves many later input steps to exercise the latch")
-	check(actor.position.z<23.0,"feet cross from dry tile into submerged tile")
-	check(start.z-actor.position.z>.09,"input advances a meaningful distance before water contact")
-	check_eq(reports,["water"],"dry-to-water contact emits exactly one water recovery")
-	if first_wet>=0:
-		check_eq(run.recovery_counts[first_wet],1,"native step reports on the same tick that walking enters water")
-		if first_wet>0:
-			check_eq(run.recovery_counts[first_wet-1],0,"dry movement has no early recovery report")
-		var contact := run.samples[first_wet]
-		for index: int in range(first_wet,run.samples.size()):
-			check(run.samples[index].is_equal_approx(contact),"latched water recovery stops subsequent movement input")
-			check_eq(run.velocities[index],Vector3.ZERO,"latched water recovery clears velocity")
+	check_between(actor.position.z,23.0,23.004,"the walk ends right at the water")
+	check_eq(actor.barrier,&"water","the session can say why")
+	check(reports.is_empty(),"water is a barrier, not a place to recover from")
+	# Pressing at an angle follows the bank; turning round walks away.
+	start = actor.position
+	await drive(60,Vector2(.7,-.7))
+	check_gt(actor.position.x,start.x+.03,"an angled walk follows the bank")
+	check(not world.touches_water(actor.position))
+	await drive(60,Vector2(0,1))
+	check_gt(actor.position.z,23.06,"walking away is free")
+	check_eq(actor.barrier,&"")
+	check(reports.is_empty())
 	check_eq(SaveFormat.encode_city(city),before,"dry-to-water movement preserves all encoded city bytes")
+
+func test_steep_bank_above_water_stops_the_walk() -> void:
+	var city := flat_city()
+	city.terrain.put(22,22,Terrain.SUBMERGED)
+	city.set_heights(22,22,2,2)
+	if not setup(city,Vector3(22.5,GROUND+.002,23.30)): return
+	await physics_frame
+	await drive(5)
+	var run := await drive(300,Vector2(.3,-.95),true)
+	var previous := run.samples[0]
+	for feet: Vector3 in run.samples:
+		check(feet.distance_to(previous)<=.006,"no drop and no jump back")
+		previous = feet
+	check(reports.is_empty(),"a bank with water below is a barrier too")
+	check_eq(actor.barrier,&"water")
+
+# Guards against: a walker held for good above a bed that lies just under the
+# water, turned back every tick to a pose in the air.
+func test_running_off_a_bank_into_shallow_water_never_traps_the_walker() -> void:
+	for bank: float in [.02,.026,.028,.03,.035,.04,.06,.1]:
+		for jumps: Array[int] in [[] as Array[int],[24] as Array[int]]:
+			var place := "bank %.2f%s" % [bank," with a jump" if not jumps.is_empty() else ""]
+			var city := flat_city()
+			city.terrain.put(22,22,Terrain.SUBMERGED)
+			city.set_heights(22,22,4,4)
+			if not setup(city,Vector3(22.5,GROUND+bank+.001,23.05)): return
+			Fixture.box(fixture,Vector3(22.5,GROUND+bank*.5,23.5),Vector3(1,bank,1),ExploreActorProfile.FLOOR)
+			await physics_frame
+			await drive(5)
+			reports.clear()
+			await drive(150,Vector2(0,-1),true,0.0,jumps)
+			if reports.is_empty():
+				var held := actor.position
+				await drive(60,Vector2(0,1))
+				check_gt(actor.position.z-held.z,.03,place+": the walker can walk back")
+			actor.free()
+			fixture.free()
+
+# Guards against: a landing or a recovery that leaves the capsule resting on the
+# rim, its middle already over the bed, counting as a place to go back to.
+func test_a_walker_set_down_on_the_rim_of_a_bank_can_walk_ashore() -> void:
+	for bank: float in [.03,.035,.04]:
+		var city := flat_city()
+		city.terrain.put(22,22,Terrain.SUBMERGED)
+		city.set_heights(22,22,4,4)
+		if not setup(city,Vector3(22.5,GROUND+bank+.001,22.9835)): return
+		Fixture.box(fixture,Vector3(22.5,GROUND+bank*.5,23.5),Vector3(1,bank,1),ExploreActorProfile.FLOOR)
+		await physics_frame
+		reports.clear()
+		await drive(65,Vector2(0,1))
+		# The lowest rim leaves the feet in the water, which asks for a recovery.
+		check(actor.position.z>23.0 or reports==["water"],"bank %.3f: the walker leaves the rim, or is fetched from the water: %s %s" % [bank,actor.position,reports])
+		if bank>.03: check(reports.is_empty(),"bank %.3f is dry" % bank)
+		actor.free()
+		fixture.free()
+
+func test_city_limits_stop_the_walk_and_let_it_slide() -> void:
+	for side: Array in [[Vector3(.2,GROUND,22.5),Vector2(-1,0)],[Vector3(127.8,GROUND,22.5),Vector2(1,0)],[Vector3(22.5,GROUND,.2),Vector2(0,-1)],[Vector3(22.5,GROUND,127.8),Vector2(0,1)]]:
+		if not setup(flat_city(),side[0]): return
+		var outward: Vector2 = side[1]
+		Fixture.box(fixture,side[0]+Vector3(0,-.05,0),Vector3(1.4,.1,1.4),ExploreActorProfile.FLOOR)
+		await physics_frame
+		await drive(120,outward,true)
+		var along := Vector2(outward.y,outward.x).abs()
+		var start := actor.position
+		check(actor._inside(start),"the walker rests inside the limits")
+		check_lt(minf(minf(start.x,start.z),minf(128.0-start.x,128.0-start.z)),.02,"right at the edge")
+		check_eq(actor.barrier,&"edge")
+		await drive(60,(outward+along).normalized())
+		var moved := actor.position-start
+		check_gt(moved.x*along.x+moved.z*along.y,.03,"an angled walk follows the edge")
+		await drive(60,-outward)
+		check_eq(actor.barrier,&"","walking back inside is free")
+		check(reports.is_empty(),"the edge never asks for a recovery")
+		fixture.free()
+		reports.clear()
 
 func test_render_caps_do_not_change_fixed_physics_distance() -> void:
 	if not setup(): return

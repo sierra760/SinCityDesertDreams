@@ -156,6 +156,37 @@ func test_stopped_train_waits_for_a_walker_still_on_the_way() -> void:
 	for i: int in 3: service.step(.1,walker)
 	check_eq(service.state,"closing","the train then leaves on time")
 
+func test_subway_train_gives_its_full_dwell_after_the_lift_and_the_walk() -> void:
+	await _setup(true)
+	walker.transit_support = service
+	var station := service.network.station_for_route(service.route_data,0)
+	var points := service.world.access_waypoints(station)
+	walker.global_position = points[0]
+	check(_wait_boarding(),"the train stands at the walker's station")
+	var arrived := -1
+	var timer_on_arrival := 0.0
+	var timer_in_lift := 0.0
+	for destination: Vector3 in points:
+		if absf(destination.y-walker.global_position.y)>.10 and service.world.in_elevator(walker.global_position):
+			check(service.interact_elevator(),"the lift goes down")
+		for i: int in 1200:
+			var delta := Vector2(destination.x-walker.global_position.x,destination.z-walker.global_position.z)
+			if delta.length()<.008 and absf(destination.y-walker.global_position.y)<.025: break
+			if service.world.elevator_prompt(walker.global_position)=="F to call elevator": service.interact_elevator()
+			service.step(1.0/60.0,walker)
+			if service.world.in_elevator(walker.global_position): timer_in_lift = maxf(timer_in_lift,service._timer)
+			if arrived<0 and service._on_platform(walker.global_position,station):
+				arrived = i
+				timer_on_arrival = service._timer
+			var frame := ExploreInputFrame.idle()
+			frame.move = delta.normalized()*clampf(delta.length()/.03,0,1.0) if delta.length()>.008 else Vector2.ZERO
+			walker.step(frame,0,1.0/60.0)
+			await physics_frame
+	check_eq(timer_in_lift,0.0,"no countdown inside the lift")
+	check(arrived>=0,"the walk ends on the platform")
+	check_lt(timer_on_arrival,.05,"the eight seconds start on the platform")
+	check_eq(service.state,"boarding","an ordinary walk catches the waiting train")
+
 func test_waiting_train_leaves_after_a_bounded_hold_or_when_the_walker_goes() -> void:
 	await _setup()
 	var station := service.network.station_for_route(service.route_data,int(service.route_data.stops[0].station))

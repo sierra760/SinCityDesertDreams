@@ -12,6 +12,9 @@ var character := "woman"
 const STEP := .045
 const GRAVITY := .613
 const SKIN := .001
+## The city limits stop the walk this far inside the map, just clear of the
+## .018 within which a pose no longer counts as inside.
+const EDGE_STOP := .0185
 var transit_support: Node3D
 var _support_frame: Node3D
 var _support_transform := Transform3D.IDENTITY
@@ -23,6 +26,11 @@ var _jump_time := 0.0
 var _reported := false
 var _reported_pose := Vector3.ZERO
 var _grounded := false
+## True after a step that ended standing: only then is there a place to go back to.
+var _footing := false
+## &"edge" or &"water" while the walk pushes against the city limits or open
+## water. Like a wall, both only stop it; neither needs a recovery.
+var barrier := &""
 
 func _init() -> void:
 	collision_layer = ExploreActorProfile.ACTOR
@@ -65,6 +73,7 @@ func bind(traversal: CityTraversalWorld3D) -> void:
 
 func stop_input() -> void:
 	velocity = Vector3.ZERO
+	_footing = false
 	_jump_time = 0.0
 	_reported = false
 	if is_instance_valid(_visual): _visual.set_motion(0.0,0.0,not _grounded)
@@ -148,6 +157,49 @@ func _request(reason: String) -> void:
 func _inside(feet: Vector3) -> bool:
 	return feet.x>=.018 and feet.z>=.018 and feet.x<=City.WIDTH-.018 and feet.z<=City.HEIGHT-.018
 
+func _wet(feet: Vector3) -> bool:
+	return _world.touches_water(feet) and not _transit_contains(feet)
+
+func _stop_at_edge(dt: float) -> void:
+	for axis: int in [Vector3.AXIS_X,Vector3.AXIS_Z]:
+		var at := global_position[axis]
+		var to := at+velocity[axis]*dt
+		var limit := float(City.WIDTH if axis==Vector3.AXIS_X else City.HEIGHT)-EDGE_STOP
+		if velocity[axis]<0.0 and to<EDGE_STOP: velocity[axis] = minf(0.0,(EDGE_STOP-at)/dt)
+		elif velocity[axis]>0.0 and to>limit: velocity[axis] = maxf(0.0,(limit-at)/dt)
+		else: continue
+		barrier = &"edge"
+
+func _move(scale: float) -> void:
+	velocity *= scale
+	move_and_slide()
+	velocity /= scale
+
+## Past a steep bank, with only water below and no ground within a step.
+func _over_water(feet: Vector3) -> bool:
+	var top := _world.water_top(feet)
+	if top==-INF or _transit_contains(feet) or _world.inside_road_tunnel(feet): return false
+	var support := _support_near(feet,.004,.048)
+	# The rim of a bank can still hold the capsule while its middle is out over
+	# the bed; that is no place to go back to either.
+	return support.is_empty() or float(support.position.y)<=top+(0.0 if is_on_floor() else SKIN)
+
+func _dry_inside(feet: Vector3) -> bool:
+	return _inside(feet) and not _wet(feet) and not _over_water(feet)
+
+## Undo a walk into water or off the map: keep whichever single direction stays
+## clear, so the walker follows the bank, or stand still where the step began.
+func _turn_back(from: Transform3D, wanted: Vector3, scale: float) -> void:
+	var ways: Array[Vector3] = [Vector3(1,1,0),Vector3(0,1,1)]
+	if absf(wanted.z)>absf(wanted.x): ways.reverse()
+	for way: Vector3 in ways:
+		global_transform = from
+		velocity = wanted*way
+		_move(scale)
+		if is_on_floor() and _dry_inside(global_position): return
+	global_transform = from
+	velocity = Vector3.ZERO
+
 func _exclude() -> Array[RID]:
 	return [get_rid()]
 
@@ -201,6 +253,7 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	if not is_finite(delta) or not is_finite(camera_yaw) or not frame.move.is_finite():
 		_request("nonfinite")
 		return
+	barrier = &""
 	_apply_support_motion()
 	if _reported:
 		if global_position.is_equal_approx(_reported_pose): return
@@ -208,7 +261,7 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	if not _inside(global_position):
 		_request("bounds")
 		return
-	if _world.touches_water(global_position) and not _transit_contains(global_position):
+	if _wet(global_position):
 		_request("water")
 		return
 	var dt := clampf(delta,0.0,.1)
@@ -228,6 +281,7 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 		_jump_time = .85
 		_grounded = false
 	if _jump_time>0.0: _jump_time = maxf(0.0,_jump_time-dt)
+	_stop_at_edge(dt)
 	var before := global_position
 	var horizontal := Vector3(velocity.x,0,velocity.z)*dt
 	if _grounded and not frame.jump: _step_up(horizontal)
@@ -236,10 +290,19 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	# stall delta; ordinary session calls use the unmodified physical velocity.
 	var physics_dt := get_physics_process_delta_time()
 	var scale := dt/physics_dt if physics_dt>0.0 else 1.0
-	velocity *= scale
-	move_and_slide()
-	velocity /= scale
+	# On steep ground the capsule rests too high to count as grounded above,
+	# yet any supported walker can go back to where this step began.
+	var walking := _footing and not support.is_empty() and _jump_time<=0.0
+	var from := global_transform
+	var wanted := velocity
+	_move(scale)
 	_grounded = is_on_floor()
+	_footing = _grounded and _dry_inside(global_position)
+	if walking and global_position.is_finite() and not _dry_inside(global_position):
+		barrier = &"water" if _inside(global_position) else &"edge"
+		_turn_back(from,wanted,scale)
+		_grounded = true
+		_footing = true
 	if _grounded: _jump_time = 0.0
 	if not global_position.is_finite():
 		_request("nonfinite")
@@ -247,7 +310,7 @@ func step(frame: ExploreInputFrame, camera_yaw: float, delta: float) -> void:
 	if not _inside(global_position):
 		_request("bounds")
 		return
-	if _world.touches_water(global_position) and not _transit_contains(global_position):
+	if _wet(global_position):
 		_request("water")
 		return
 	_update_support_frame()

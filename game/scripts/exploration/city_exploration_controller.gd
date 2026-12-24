@@ -87,12 +87,19 @@ var _gamepad_hint_device := -1
 var _held: Dictionary = {}
 var _edges: Dictionary = {}
 var _last_safe: Dictionary = {}
+## Where the walker recently stood, oldest first, for the times when the last
+## safe pose no longer holds: a short way back beats a search that starts a
+## whole tile out.
+var _walked: Array[Transform3D] = []
+const WALKED_STEP := .05
+const WALKED_POSES := 10
 var _revision_pending := false
 var _pending_recovery := false
 var _helicopter_in_flight := false
 var _message := ""
 ## Transient feedback clears after this much active (unpaused) play.
 const MESSAGE_SECONDS := 4.0
+const EDGE_MESSAGE := "This is the edge of the city."
 ## How long a zoo plaque's text stays on screen.
 const PLAQUE_SECONDS := 9.0
 var _aged_message := ""
@@ -373,12 +380,19 @@ func _make_actor(actor_mode: int, pose: Transform3D) -> CharacterBody3D:
 	actor.bind(traversal)
 	if actor.has_signal("recovery_requested"):
 		actor.connect("recovery_requested",func(reason: String) -> void:
-			_message = reason
-			_pending_recovery = true)
+			_recovery_needed(reason))
 	if actor is ExplorePedestrian: actor.place(pose)
 	else: actor.global_transform = pose
 	_last_safe[actor.get_instance_id()] = pose
 	return actor
+
+## `reason` is either a sentence for the player or a short code. The recovery
+## itself says what happened next, so of the codes only the city limits need
+## words: an actor can rest there without being moved.
+func _recovery_needed(reason: String) -> void:
+	if reason == "bounds": _message = EDGE_MESSAGE
+	elif reason.ends_with("."): _message = reason
+	_pending_recovery = true
 
 func is_active() -> bool: return _active
 func is_suspended() -> bool: return _suspended
@@ -610,6 +624,7 @@ func _clear_actors() -> void:
 	resort_service = null
 	occupied = null
 	_last_safe.clear()
+	_walked.clear()
 	_marina_dock.clear()
 	_revision_pending = false
 	_pending_recovery = false
@@ -794,10 +809,15 @@ func _physics_process(delta: float) -> void:
 			# Held above water it is flying, even when it taxied off a shore.
 			if not occupied.landed(): _helicopter_in_flight = true
 			_message = "The helicopter cannot land on water."
-		elif occupied.barrier == &"edge": _message = "This is the edge of the city."
+		elif occupied.barrier == &"edge": _message = EDGE_MESSAGE
+	elif occupied == pedestrian:
+		if pedestrian.barrier == &"edge": _message = EDGE_MESSAGE
+		elif pedestrian.barrier == &"water": _message = "The water is too deep to walk into."
 	if not _valid_actor(occupied):
 		if not _recover_nearby(): return
-	elif occupied.landed(): _last_safe[occupied.get_instance_id()] = occupied.global_transform
+	elif occupied.landed():
+		_last_safe[occupied.get_instance_id()] = occupied.global_transform
+		if occupied == pedestrian: _remember_walk(occupied.global_transform)
 	var transit_status: Dictionary=transit_service.status() if is_instance_valid(transit_service) else {}
 	_update_camera_space(transit_status)
 	camera_rig.update_follow(delta)
@@ -813,12 +833,16 @@ func _handle_mayhem_input(frame: ExploreInputFrame) -> void:
 		var weapon_name := mayhem.cycle_weapon()
 		if mayhem.weapon == ExploreWeapons.Kind.NONE: _message = "Weapon put away."
 		elif _gamepad_hint_device != -1: _message = "%s: %s to swing, %s to switch." % [weapon_name,InputDevice.pad_label(&"attack").to_lower(),InputDevice.pad_label(&"next_weapon").to_lower()]
-		elif _touch_enabled: _message = "%s: tap Attack to swing, Weapon to switch." % weapon_name
+		elif _touch_enabled: _message = "%s: tap %s to swing, %s for another." % [weapon_name,_touch_caption(&"attack"),_touch_caption(&"weapon")]
 		else: _message = "%s: %s or click to swing, %s or the wheel to switch." % [weapon_name,_key_name(&"attack"),_key_name(&"next_weapon")]
 	if frame.attack and not mayhem.attack(camera_rig.yaw) and mayhem.weapon == ExploreWeapons.Kind.NONE:
 		if _gamepad_hint_device != -1: _message = "Empty hands. Press the %s to pick a weapon." % InputDevice.pad_label(&"next_weapon").to_lower()
-		elif _touch_enabled: _message = "Empty hands. Tap Weapon to pick one."
+		elif _touch_enabled: _message = "Empty hands. Tap %s to pick a weapon." % _touch_caption(&"weapon")
 		else: _message = "Empty hands. Press %s or turn the wheel to pick a weapon." % _key_name(&"next_weapon")
+
+## What the on-screen button says now; phones and tablets word some differently.
+func _touch_caption(action: StringName) -> String:
+	return (hud.touch_controls.get_node("Touch"+String(action).capitalize()) as Button).text
 
 func _key_name(action: StringName) -> String:
 	return controls.caption(action,0)
@@ -993,23 +1017,20 @@ func _recover_actor(actor: CharacterBody3D) -> bool:
 	var actor_mode := _actor_mode(actor)
 	var origin: Vector3 = actor.global_position
 	var minimum_normal_y := cos(actor.floor_max_angle) if actor is ExploreCar else CityTraversalWorld3D.MIN_NORMAL_Y
+	var returns: Array[Transform3D] = []
 	var saved: Variant = _last_safe.get(actor.get_instance_id())
-	if saved is Transform3D:
-		var point: Vector3 = saved.origin
-		var support: Dictionary = traversal.support_near(point,.045,.08,[actor.get_rid()],minimum_normal_y)
-		if not support.is_empty():
-			# Revalidate the current floor height, including a lowered support.
-			var supported_pose: Transform3D = saved
-			if actor is ExploreCar: supported_pose.basis = Basis(Vector3.UP,supported_pose.basis.get_euler().y)
-			supported_pose.origin.y = support.position.y+.002
-			var dry := not traversal.touches_water(supported_pose.origin)
-			if actor is ExploreCar and actor.kind == &"mayormobile":
-				dry = dry and not traversal.touches_water_footprint(_actor_shape_pose(actor,supported_pose),actor.vehicle_size())
-			if dry and traversal.has_clearance(_actor_shape_pose(actor,supported_pose),_actor_shape(actor),[actor.get_rid()]):
-				_apply_safe_actor_pose(actor,supported_pose)
-				if actor is ExploreHelicopter: _helicopter_in_flight = false
-				_last_safe[actor.get_instance_id()] = supported_pose
-				return true
+	if saved is Transform3D: returns.append(saved)
+	if actor == pedestrian:
+		for index: int in range(_walked.size()-1,-1,-1):
+			var gap := _walked[index].origin-origin
+			if Vector2(gap.x,gap.z).length() < 1.0: returns.append(_walked[index])
+	for candidate: Transform3D in returns:
+		var checked := _safe_return(actor,candidate,minimum_normal_y)
+		if checked.is_empty(): continue
+		_apply_safe_actor_pose(actor,checked.transform)
+		if actor is ExploreHelicopter: _helicopter_in_flight = false
+		_last_safe[actor.get_instance_id()] = checked.transform
+		return true
 	var pose: Dictionary = traversal.safe_pose(origin,actor_mode,[actor.get_rid()],_actor_shape(actor),minimum_normal_y)
 	if pose.is_empty(): return false
 	if not traversal.has_clearance(_actor_shape_pose(actor,pose.transform),_actor_shape(actor),[actor.get_rid()]): return false
@@ -1017,6 +1038,33 @@ func _recover_actor(actor: CharacterBody3D) -> bool:
 	if actor is ExploreHelicopter: _helicopter_in_flight = false
 	_last_safe[actor.get_instance_id()] = actor.global_transform
 	return true
+
+## `pose` settled on the floor as it is now, or {} when it is no longer dry,
+## supported and clear.
+func _safe_return(actor: CharacterBody3D, pose: Transform3D, minimum_normal_y: float) -> Dictionary:
+	var support: Dictionary = traversal.support_near(pose.origin,.045,.08,[actor.get_rid()],minimum_normal_y)
+	if support.is_empty(): return {}
+	if actor is ExploreCar: pose.basis = Basis(Vector3.UP,pose.basis.get_euler().y)
+	var heights: Array[float] = [support.position.y+.002]
+	# On a slope a round-bottomed walker rests above the floor under its centre,
+	# where the settled height may be under water and is inside the hill. The
+	# lift keeps the clearance query off the ground it stands on.
+	if actor == pedestrian and pose.origin.y > heights[0] and pose.origin.y+.002-support.position.y <= .048: heights.append(pose.origin.y+.002)
+	for height: float in heights:
+		pose.origin.y = height
+		if traversal.touches_water(pose.origin-(Vector3.UP*.002 if actor == pedestrian else Vector3.ZERO)): continue
+		if actor is ExploreCar and actor.kind == &"mayormobile" and traversal.touches_water_footprint(_actor_shape_pose(actor,pose),actor.vehicle_size()): continue
+		if traversal.has_clearance(_actor_shape_pose(actor,pose),_actor_shape(actor),[actor.get_rid()]): return {"transform":pose}
+	return {}
+
+func _remember_walk(pose: Transform3D) -> void:
+	if not _walked.is_empty():
+		var gap := pose.origin.distance_to(_walked[-1].origin)
+		if gap < WALKED_STEP: return
+		# A lift, a train ride or a boarding, not a walk.
+		if gap > WALKED_STEP*4.0: _walked.clear()
+	_walked.append(pose)
+	if _walked.size() > WALKED_POSES: _walked.pop_front()
 
 func _actor_shape_pose(actor: CharacterBody3D, pose: Transform3D) -> Transform3D:
 	var shape := _actor_shape(actor)
@@ -1394,7 +1442,7 @@ func _publish_status(transit_status: Dictionary = {}) -> void:
 			if not exhibit.is_empty(): prompt = "F to read about the "+String(exhibit.name)
 	if transit_status.is_empty() and is_instance_valid(transit_service): transit_status=transit_service.status()
 	if mode==0 and not inside_resort and stadium.is_empty() and vehicle.is_empty() and not String(transit_status.get("elevator_prompt","")).is_empty(): prompt=String(transit_status.elevator_prompt)
-	var status := {"vehicle":str(occupied.get("kind")) if occupied == selected_vehicle or occupied is ExploreCar else "","mode":mode,"speed":occupied.velocity.length(),"altitude":float(occupied.altitude()) if mode == 2 else 0.0,"prompt":prompt,"message":_message}
+	var status := {"vehicle":"helicopter" if occupied is ExploreHelicopter else str(occupied.get("kind")) if occupied == selected_vehicle or occupied is ExploreCar else "","mode":mode,"speed":occupied.velocity.length(),"altitude":float(occupied.altitude()) if mode == 2 else 0.0,"prompt":prompt,"message":_message}
 	if is_instance_valid(resort_service):
 		status["resort"] = resort_service.status()
 		if not _casino_table.is_empty(): status["table_camera"] = casino_table_pose(_casino_table)
@@ -1542,8 +1590,7 @@ func _select_vehicle(kind: StringName, claim: Dictionary, marina_route: Dictiona
 	_marina_dock.clear()
 	selected_vehicle.name = "ExploreSelectedVehicle"
 	selected_vehicle.recovery_requested.connect(func(reason: String) -> void:
-		_message = reason
-		_pending_recovery = true)
+		_recovery_needed(reason))
 	_traffic_claim = claim
 	_claimed_vehicle = selected_vehicle if not claim.is_empty() else null
 	_occupy(selected_vehicle)

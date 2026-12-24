@@ -330,3 +330,122 @@ func test_recovery_revalidates_last_safe_floor_height() -> void:
 	check(session._recover_nearby(),"automatic recovery keeps the nearest supported floor")
 	check(absf(actor.global_position.y-(GROUND+.042))<.003,"recovery uses current pavement support rather than hovering at stale height")
 
+func test_walking_and_jumping_into_water_never_moves_the_player_far() -> void:
+	var value := flat_city()
+	value.building.put(22,20,30)
+	value.terrain.put(24,22,Terrain.SUBMERGED)
+	value.set_heights(24,22,4,4)
+	if not _setup(value) or not await _enter(): return
+	# A sloping bank: a round-bottomed walker stands above the floor under its
+	# centre, so that floor is already under water where the feet are still dry.
+	var bank := Fixture.box(view.world,Vector3(24.5,GROUND-.01,23.0),Vector3(1.0,.02,1.2),ExploreActorProfile.FLOOR)
+	bank.rotation.x = -.6
+	await physics_frame
+	await physics_frame
+	var walker: ExplorePedestrian = session.pedestrian
+	var world: CityTraversalWorld3D = session.traversal
+	var start := world.support_near(Vector3(24.5,GROUND+.6,23.25),.1,.7,[walker.get_rid()] as Array[RID])
+	check(not start.is_empty(),"the bank supports the walker")
+	if start.is_empty(): return
+	walker.place(Transform3D(Basis.IDENTITY,start.position+Vector3.UP*.01))
+	session.camera_rig.yaw = 0.0
+	session.handle_event(_key(KEY_W,true))
+	var before := walker.global_position
+	for tick: int in 420:
+		# Jump several times once the walk has reached the water.
+		if tick > 240 and tick%60 == 0: session.handle_event(_key(KEY_SPACE,true))
+		if tick > 240 and tick%60 == 2: session.handle_event(_key(KEY_SPACE,false))
+		await physics_frame
+		check_lt(walker.global_position.distance_to(before),.35,"tick %d: a short way at most" % tick)
+		before = walker.global_position
+	session.handle_event(_key(KEY_W,false))
+	check_lt(walker.global_position.distance_to(start.position),.5,"the player is still on the bank they walked down")
+	check(not world.touches_water(walker.global_position),"with dry feet")
+	check(session._message in ["The water is too deep to walk into.","Moved you back to safe ground."],"and is told why")
+
+func test_short_way_back_when_the_last_pose_is_gone() -> void:
+	if not _setup() or not await _enter(): return
+	session.set_physics_process(false)
+	var walker: ExplorePedestrian = session.pedestrian
+	var trail: Array[Transform3D] = []
+	for i: int in 6: trail.append(walker.global_transform.translated(Vector3(0,0,.05*i)))
+	for pose: Transform3D in trail: session._remember_walk(pose)
+	session._last_safe[walker.get_instance_id()] = trail[-1]
+	# Something now stands on the last two places.
+	Fixture.box(view.world,trail[-1].origin+Vector3.UP*.1,Vector3(.4,.3,.1),ExploreActorProfile.OBSTACLE)
+	walker.global_position = trail[-1].origin
+	await physics_frame
+	check(session._recover_nearby())
+	check_lt(walker.global_position.distance_to(trail[-1].origin),.26,"back along the path just walked")
+	check(session._valid_actor(walker,true))
+
+func test_messages_are_sentences_and_the_city_limits_have_their_own() -> void:
+	if not _setup() or not await _enter(): return
+	session.set_physics_process(false)
+	for actor: CharacterBody3D in [session.pedestrian,session.car,session.helicopter]:
+		for reason: String in ["bounds","water","unsupported","nonfinite"]:
+			session._message = ""
+			actor.recovery_requested.emit(reason)
+			check(session._message.is_empty() or session._message.ends_with("."),"'%s' is not shown to the player" % reason)
+			check(session._pending_recovery,"the actor is still put right")
+			session._pending_recovery = false
+	session.pedestrian.recovery_requested.emit("This vehicle's route is no longer available.")
+	check_eq(session._message,"This vehicle's route is no longer available.","a sentence is passed on")
+	session._message = ""
+	session._pending_recovery = false
+	Fixture.box(view.world,Vector3(.5,GROUND-.05,21.5),Vector3(1.0,.1,1.0),ExploreActorProfile.FLOOR)
+	await physics_frame
+	session.pedestrian.place(Transform3D(Basis.IDENTITY,Vector3(.15,GROUND+.002,21.5)))
+	session.set_physics_process(true)
+	session.camera_rig.yaw = PI*.5
+	session.handle_event(_key(KEY_W,true))
+	var seen: Dictionary = {}
+	for tick: int in 180:
+		await physics_frame
+		seen[session._message] = true
+	session.handle_event(_key(KEY_W,false))
+	seen.erase("")
+	check_eq(seen.keys(),["This is the edge of the city."],"walking against the edge says only that")
+
+func test_car_driven_at_the_city_limits_stays_put() -> void:
+	var value := flat_city()
+	value.building.put(22,20,30)
+	for x: int in 4: value.building.put(x,21,NetworkShapes.shape_id(NetworkShapes.Family.ROAD,10))
+	if not _setup(value) or not await _enter(): return
+	var car: ExploreCar = session.car
+	car.apply_safe_pose(Transform3D(Basis(Vector3.UP,PI*.5),Vector3(2.5,GROUND+.06,21.5)))
+	session._last_safe[car.get_instance_id()] = car.global_transform
+	session._occupy(car)
+	await physics_frame
+	session.handle_event(_key(KEY_W,true))
+	var before := car.global_position
+	var furthest := 0.0
+	for tick: int in 240:
+		await physics_frame
+		furthest = maxf(furthest,car.global_position.distance_to(before))
+		before = car.global_position
+	session.handle_event(_key(KEY_W,false))
+	check_lt(furthest,.12,"no jump at the edge")
+	check_between(car.global_position.x,.05,.45,"the car waits at the edge")
+	check_eq(session.occupied,car,"with the player still in it")
+	check_eq(session._message,"This is the edge of the city.")
+
+func test_every_helicopter_is_named_and_heard() -> void:
+	if not _setup() or not await _enter(): return
+	var published: Array[Dictionary] = []
+	session.status_changed.connect(func(status: Dictionary) -> void: published.append(status))
+	var helicopter: ExploreHelicopter = session.helicopter
+	session.pedestrian.global_position = helicopter.global_position+Vector3(.30,0,0)
+	check(session.request_interaction())
+	session.handle_event(_key(KEY_Q,true))
+	for tick in 20: await physics_frame
+	session.handle_event(_key(KEY_Q,false))
+	check_eq(published[-1].vehicle,"helicopter","the player's own helicopter")
+	check_eq(CityTrafficCatalog.domain(StringName(published[-1].vehicle)),&"air","sounds like an aircraft")
+	check_eq(hud._actor_label.text,"Helicopter")
+	# A borrowed airport helicopter is the selected vehicle.
+	session.selected_vehicle = helicopter
+	await physics_frame
+	check_eq(published[-1].vehicle,"helicopter","a borrowed helicopter")
+	check_eq(hud._actor_label.text,"Helicopter")
+	session.selected_vehicle = null

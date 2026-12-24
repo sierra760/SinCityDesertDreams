@@ -369,12 +369,16 @@ func safe_pose(origin: Vector3, mode: int, exclude: Array[RID], vehicle_shape: S
 			var point := origin+Vector3(cos(angle),0,sin(angle))*float(radius)
 			result = _candidate(point,mode,exclude,false,vehicle_shape,minimum_normal_y)
 			if not result.is_empty(): return result
-	# Finite city-centre grid fallback; every result still has physical support,
-	# dry feet and clearance. No unchecked origin/height-map fallback exists.
-	for z: int in City.HEIGHT:
-		for x: int in City.WIDTH:
-			result = _candidate(Vector3(x+.5,0,z+.5),mode,exclude,true,vehicle_shape,minimum_normal_y)
-			if not result.is_empty(): return result
+	# Finite tile-centre grid fallback, nearest square ring first; every result
+	# still has physical support, dry feet and clearance. No unchecked
+	# origin/height-map fallback exists.
+	var cell := Vector2i(floori(origin.x),floori(origin.z))
+	for ring: int in maxi(City.WIDTH,City.HEIGHT):
+		for z: int in range(cell.y-ring,cell.y+ring+1):
+			var stride := 1 if absi(z-cell.y)==ring else maxi(1,ring*2)
+			for x: int in range(cell.x-ring,cell.x+ring+1,stride):
+				result = _candidate(Vector3(x+.5,0,z+.5),mode,exclude,true,vehicle_shape,minimum_normal_y)
+				if not result.is_empty(): return result
 	return {}
 
 func inside_road_tunnel(point: Vector3) -> bool:

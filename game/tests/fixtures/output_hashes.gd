@@ -51,10 +51,11 @@ const HASHES := {
 	"growth_lots/Lawndale": "efddd3755d6c27ec6199a5f940985d0703f5b1ed984cf04623fa4a9cf990aba1",
 	"growth_lots/Salton Shores": "19c0580a659d90193b5e2e60fdc27d2dd1925698b621b1a17d12b5258fc0258e",
 	# The paired views include the concrete fire station and solar plant models
-	# and the authored stadium transform used by the stadium show.
+	# and the authored stadium transform used by the stadium show. Valle del Mar
+	# also has drive-ins that face their street.
 	"growth_view/La Presa": "3a12f3c554d033a15389906034850a0fec4bdf1079e5c6f863788f1ff3d932c8",
 	"growth_view/Foothills Ranch": "bf67e687871ff81ce396bb0e6863354eedefb7744c33fb1b4635a0aa9d7ba09e",
-	"growth_view/Valle del Mar": "22c5bcbdf8c3e644ffab37e193d03c76cf7ee05fb92a72867070b30d7f52d391",
+	"growth_view/Valle del Mar": "a226acecdd424ff788fb26bb27f11eae74f36e99aec2bdb866dd73aa64ecea07",
 	"growth_batcher/synthetic": "8dcae3a61c329ba42deaede987e93462214ae1def30a8021b45d84d5a1d2e365",
 }
 

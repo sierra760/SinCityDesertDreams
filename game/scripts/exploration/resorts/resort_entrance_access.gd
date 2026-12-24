@@ -14,9 +14,10 @@ const REACH := .40
 ## Vertical tolerance: the apron of a sloped lot, never a hall far below.
 const HEIGHT_REACH := 1.2
 ## Distance of the threshold from the lot's back edge, toward the front. Desert
-## Orbit's entrance pods reach further toward the street than the others.
+## Orbit's entrance pods and Silver Junction's glass hall reach further toward
+## the street than the others; any closer and the camera ends up in the glass.
 const FRONT := 3.75
-const FRONT_BY_CODE := {254: 3.87, 256: 3.82, 257: 3.82, 258: 3.82, 259: 3.82, 260: 3.82, 261: 3.82, 262: 1.82, 263: 1.82, 264: 2.82, 265: 2.82}
+const FRONT_BY_CODE := {252: 3.87, 254: 3.87, 256: 3.82, 257: 3.82, 258: 3.82, 259: 3.82, 260: 3.82, 261: 3.82, 262: 1.82, 263: 1.82, 264: 2.82, 265: 2.82}
 ## Authored porch tops above the rigid model base, converted from metres.
 const PORCH_TOP_BY_CODE := {263: .6/16.0, 264: .6/16.0}
 

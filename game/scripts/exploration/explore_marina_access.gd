@@ -59,10 +59,13 @@ static func launch_routes(city: City, graph: CityTrafficGraph, rect: Rect2i, nea
 
 static func landings(city: City, rect: Rect2i) -> Array[Vector3]:
 	var points: Array[Vector3] = []
+	# A house is an empty shell inside, so its floor looks clear: it comes last.
+	var built: Array[Vector3] = []
 	if not exists(city,rect): return points
 	for i: int in rect.size.x:
 		for point: Vector2 in [Vector2(rect.position.x+i+.5,rect.position.y-.18),Vector2(rect.position.x+i+.5,rect.end.y+.18),Vector2(rect.position.x-.18,rect.position.y+i+.5),Vector2(rect.end.x+.18,rect.position.y+i+.5)]:
 			var cell := Vector2i(floori(point.x),floori(point.y))
 			if not city.in_bounds(cell.x,cell.y) or city.is_water(cell.x,cell.y): continue
-			points.append(Vector3(point.x,CityGeometry3D.visible_ground_height(city,cell,point-Vector2(cell)),point.y))
-	return points
+			var spots := built if city.building_at(cell.x,cell.y) >= Buildings.RES_1X1_FIRST else points
+			spots.append(Vector3(point.x,CityGeometry3D.visible_ground_height(city,cell,point-Vector2(cell)),point.y))
+	return points+built

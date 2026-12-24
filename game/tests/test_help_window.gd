@@ -182,7 +182,6 @@ func test_first_city_rows_match_a_paused_start() -> void:
 	check(save.contains("autosaves") and save.contains("Continue") and not save.contains("yearly automatic backups"),save)
 	check(pad.contains("Start pauses the city"),pad)
 
-
 # Guards against: a guide that never says how to fight a disaster, or that
 # promises what the crews do not do.
 func test_emergency_section_matches_the_simulation() -> void:
@@ -204,3 +203,16 @@ func test_emergency_section_matches_the_simulation() -> void:
 		check(hint.contains("within three tiles") and hint.contains("Crowds move"),hint)
 		check(not Toolbar.tooltip_for(tool,Builder.REASON_NO_CREWS).contains("three tiles"),"a locked tool gives its reason instead")
 	check(Toolbar.tooltip_for(Tools.Kind.DISPATCH_FIRE,"").contains("beside a fire"))
+
+func test_touch_weapon_row_names_the_buttons_on_each_device() -> void:
+	var touch := ExploreTouchControls.new()
+	root.add_child(touch)
+	for entry: Array in HelpWindow.ROWS:
+		if entry[0] != "Slapstick weapons" or entry.size() < 3 or entry[2] != "touch": continue
+		for phone: bool in [false,true]:
+			touch.set_phone_layout(phone)
+			for action: StringName in [&"attack",&"weapon"]:
+				var caption := (touch._buttons[action] as Button).text
+				check(String(entry[1]).contains(caption),"the guide names '%s'" % caption)
+		check(String(entry[1]).contains("tap Weapons first"),"and says what opens them on a phone")
+	touch.free()

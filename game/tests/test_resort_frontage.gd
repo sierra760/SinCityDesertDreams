@@ -76,10 +76,11 @@ func test_explore_door_follows_the_turned_front() -> void:
 		check(Access.nearby(city,Vector3(ANCHOR.x+2.0,pose.origin.y,ANCHOR.y+3.75)).is_empty(),label+": the unused south side has no door")
 	var west: Array[Vector2i] = [Vector2i(19,20)]
 	var north: Array[Vector2i] = [Vector2i(22,17)]
+	# Silver Junction's glass hall keeps its door nearer the street than most.
 	var west_pose := Access.threshold(_city(west),ANCHOR)
-	check(is_equal_approx(west_pose.origin.x,ANCHOR.x+.25),"west threshold inside the west edge")
+	check(is_equal_approx(west_pose.origin.x,ANCHOR.x+.13),"west threshold inside the west edge")
 	check((west_pose.basis*Vector3.FORWARD).is_equal_approx(Vector3(1,0,0)),"west threshold faces east")
 	var north_pose := Access.threshold(_city(north),ANCHOR)
-	check(is_equal_approx(north_pose.origin.z,ANCHOR.y+.25),"north threshold inside the north edge")
+	check(is_equal_approx(north_pose.origin.z,ANCHOR.y+.13),"north threshold inside the north edge")
 	check((north_pose.basis*Vector3.FORWARD).is_equal_approx(Vector3(0,0,1)),"north threshold faces south")
 	check_eq(Access.nearby(_city(north),north_pose.origin+Vector3(0,.002,-.3)).get("anchor",Vector2i(-1,-1)),ANCHOR,"north door reachable from the street side")

@@ -177,6 +177,56 @@ func test_explore_steals_a_parked_car_and_drives_it_off_the_lot() -> void:
 		check(not candidate.get_meta("claimed",false) and show.car_drawn(candidate),"leaving Explore parks the car again")
 	await after_each()
 
+func test_parked_cars_can_leave_by_the_street_on_any_side() -> void:
+	for side: Vector2i in [Vector2i.DOWN,Vector2i.RIGHT,Vector2i.UP,Vector2i.LEFT]:
+		var value := flat_city()
+		value.stamp_building(20,20,DriveInNightShow.code())
+		var along_x := side.y != 0
+		for i: int in range(17,27):
+			var cell := Vector2i(i,23 if side.y > 0 else 19) if along_x else Vector2i(23 if side.x > 0 else 19,i)
+			value.building.putv(cell,NetworkShapes.shape_id(NetworkShapes.Family.ROAD,10 if along_x else 5))
+		var saved := SaveFormat.encode_city(value)
+		if not _setup(value): return
+		view.buildings.rebuild(city,view.catalog)
+		view.set_night_mode(true,true)
+		var lot := _lot()
+		var label := "street on side %s" % side
+		check_gt(lot.global_basis.z.dot(Vector3(side.x,0,side.y)),.99,label+": the lot opens onto it")
+		var show := _show()
+		await physics_frame
+		check(session.enter(city,Vector3(21.5,GROUND,21.5)+Vector3(side.x,0,side.y)*2.0),label)
+		session.set_physics_process(false)
+		var inverse := lot.global_transform.affine_inverse()
+		var screen := show.find_child("Screen",true,false) as MeshInstance3D
+		check_lt((inverse*screen.global_position).z,-.9,label+": the picture stays on the screen at the far end")
+		var tried := 0
+		var left := 0
+		for slot: Node3D in show.parked_slots():
+			if int(slot.get_meta("index")) < DriveInNightShow.COLUMNS.size()*(DriveInNightShow.ROWS.size()-1): continue
+			tried += 1
+			var car := ExploreCar.new()
+			view.world.add_child(car)
+			car.bind(session.traversal)
+			car.configure_kind(slot.get_meta("kind"))
+			car.route_graph = view.traffic.graph
+			car.service_driveway = show.driveway(slot)
+			show.set_claimed(slot,true)
+			car.apply_safe_pose(slot.global_transform)
+			await physics_frame
+			var back := ExploreInputFrame.idle()
+			back.move = Vector2(0,1)
+			for tick: int in 420:
+				car.step(back,0,1.0/60.0)
+				await physics_frame
+				if (inverse*car.global_position).z > 1.55: break
+			if (inverse*car.global_position).z > 1.55 and car.on_drivable_ground(): left += 1
+			show.set_claimed(slot,false)
+			car.free()
+		check_gt(tried,0,label+": the back row has cars")
+		check_gt(left,0,label+": a back-row car backs out onto the street")
+		check_eq(SaveFormat.encode_city(city),saved,label+": facing is never stored")
+		await after_each()
+
 func test_the_film_decodes_only_while_a_screen_is_on_camera() -> void:
 	if not _setup(_drive_in_city()): return
 	view.buildings.rebuild(city,view.catalog)

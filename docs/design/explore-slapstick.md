@@ -22,8 +22,9 @@ the walker to face it.
 Controls: **X** swings and **Z** switches (both rebindable under Options →
 Controls; older saved key layouts get free keys instead of being reset). With
 the mouse captured, a left click swings and the wheel switches. Touch walking
-adds **Attack** (right above Interact) and **Weapon** buttons. Weapons are put
-away while driving or flying.
+adds **Attack** (right above Interact) and **Next weapon** buttons; on a phone
+**Weapons** opens and closes the pair, and the second reads **Switch**. Weapons
+are put away while driving or flying.
 
 ## Holding and swinging
 
