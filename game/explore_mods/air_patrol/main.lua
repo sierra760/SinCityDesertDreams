@@ -218,8 +218,9 @@ local function offer_dialogue(api)
     or ("Welcome back, " .. title .. ". " .. stats.calls .. " calls flown so far.")
   local parked = not flying() and parked_helicopter() or nil
   say(api, "offer", CAPTAIN,
-    "Sky Ranger 7 is fueled and ready" .. (parked and (", parked " .. guide.describe(player, parked)) or "") ..
-    ". Take a whole patrol shift and I'll radio calls as they come in, " ..
+    "Sky Ranger 7 is fueled and ready" .. (parked and (", parked " .. guide.describe(player, parked)) or "") .. "." ..
+    (parked and guide.distance(player, parked) > 10 and " It's a long walk, so take a car." or "") ..
+    " Take a whole patrol shift and I'll radio calls as they come in, " ..
     "or pick one job yourself. Medevacs need a gentle landing beside the patient, pursuits need your spotlight on " ..
     "the suspect, traffic reports need a steady hover and charter passengers need, well, patience.\n\n" .. record ..
     " Patrol points are bragging rights only; city funds never change.",
@@ -325,7 +326,8 @@ local function radio_intro(api)
   elseif call.kind == "traffic" then
     say(api, "brief", "Rita Ruiz, KDSD Traffic Desk", "We're on the air in a minute! I need eyes on " .. #call.spots ..
       (#call.spots == 1 and " jam" or " jams") .. " around town. Hover over each one, not too high, until I've got the " ..
-      "picture. You have " .. guide.clock(call.limit) .. " of air time.", brief_choices("Rolling"))
+      "picture. You have " .. guide.clock(call.limit) .. " of air time" ..
+      (flying() and "." or ", starting when you're aboard the helicopter."), brief_choices("Rolling"))
   else
     local rule = c.rule == "hurry" and " They're in a hurry, so the clock is running." or
       (c.rule == "nervous" and " They're a nervous flyer: take it easy on the throttle." or "")
@@ -560,8 +562,8 @@ end
 
 -- Objective ------------------------------------------------------------------
 
--- The HUD shows the first ~35 characters, so each line leads with what to do
--- and where; details follow for the journal.
+-- The HUD shows about the first 100 characters, so each line leads with what to
+-- do and where; details follow for the journal.
 local function progress_text()
   local c = call.case
   local parts = {}
@@ -619,7 +621,8 @@ local function progress_text()
       parts[#parts + 1] = "land there with " .. c.who
     end
   end
-  if hint then parts[#parts + 1] = hint end
+  -- Until the pilot is aboard, that is the next thing to do.
+  if hint then table.insert(parts, math.min(2, #parts + 1), hint) end
   return table.concat(parts, " · ")
 end
 
@@ -647,8 +650,11 @@ local function on_player(api, data)
   mark_helicopter(api)
   if offer_mode and not shift and offer_mode ~= (can_fly() and "ready" or "grounded") then show_offer(api) end
   if not call then return end
+  -- A call's clock and its patient wait for the pilot to reach the helicopter:
+  -- the way there can take longer than the whole flight. Once started they run.
+  if flying() then call.airborne = true end
   if call.kind == "medevac" then
-    if call.phase == "inbound" or call.phase == "aboard" then
+    if call.airborne and (call.phase == "inbound" or call.phase == "aboard") then
       -- Patients hold steadier once aboard; nobody's condition drops below 5%.
       local rate = call.phase == "aboard" and 0.22 or (call.sar and 0.25 or 0.35)
       call.condition = math.max(5, call.condition - rate * dt)
@@ -676,7 +682,7 @@ local function on_player(api, data)
       end
     end
   elseif call.kind == "traffic" and call.phase == "report" then
-    call.clock = call.clock + dt
+    if call.airborne then call.clock = call.clock + dt end
     local spot = call.spots[call.index]
     local h = guide.height(data, spot)
     if flying() and guide.distance(data, spot) < 3 and h > 0.75 and h < 7 and (data.speed or 0) < 0.5 then

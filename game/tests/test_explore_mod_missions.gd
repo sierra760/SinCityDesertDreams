@@ -379,6 +379,38 @@ func test_air_patrol_reports_where_the_helicopter_is_parked() -> void:
 	check(service.runtime.diagnostics.is_empty(),str(service.runtime.diagnostics))
 	service.leave("test")
 
+## The clock or condition the tracked line shows, as text.
+func _reading(service: ExploreModService, pattern: String) -> String:
+	var found := RegEx.create_from_string(pattern).search(String(_objective(service,"air_patrol","patrol").get("text","")))
+	return found.get_string(1) if found != null else ""
+
+func test_air_time_and_patient_wait_until_the_pilot_is_aboard() -> void:
+	if not _setup(_loop_city()) or not await _enter(START): return
+	session.set_physics_process(false)
+	for case: Array in [["traffic","(\\d+:\\d\\d) of air time"],["medevac","condition (\\d+)%"]]:
+		var kind: String = case[0]
+		var service := _air_call(kind)
+		_run(service,10)
+		var before := _reading(service,case[1])
+		check(not before.is_empty(),kind+": the line shows the reading")
+		# Longer than any broadcast lasts, spent walking to the helicopter.
+		_run(service,1500)
+		check_eq(_reading(service,case[1]),before,kind+": nothing runs down on the way to the helicopter")
+		var text := String(_objective(service,"air_patrol","patrol").get("text",""))
+		check_between(text.find("board the helicopter"),1,45,kind+": boarding comes right after the destination: "+text)
+		_fly(Vector3(2.5,GROUND+3,2.5))
+		_run(service,100)
+		var flown := _reading(service,case[1])
+		check(not flown.is_empty() and flown != before,kind+": it runs once the pilot is aboard: "+flown)
+		# Stepping out again does not stop it.
+		session.occupied.global_position = START
+		session._occupy(session.pedestrian)
+		_run(service,100)
+		check_ne(_reading(service,case[1]),flown,kind+": leaving the helicopter does not stop it")
+		check(service.runtime.diagnostics.is_empty(),str(service.runtime.diagnostics))
+		service.leave("test")
+		session.mod_service = null
+
 func test_briefed_call_can_be_called_off() -> void:
 	if not _setup(_loop_city()) or not await _enter(START): return
 	session.set_physics_process(false)

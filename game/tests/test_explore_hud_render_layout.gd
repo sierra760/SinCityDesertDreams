@@ -60,6 +60,31 @@ func test_short_message_is_drawn_whole_on_desktop_and_tablet() -> void:
 	root.content_scale_factor = 1.0
 	await process_frame
 
+func test_long_objective_shows_two_full_lines() -> void:
+	for case: Array in [[Vector2i(1280,800),1.0,false],[Vector2i(2560,1600),2.0,false],[Vector2i(1194,834),1.0,true]]:
+		root.size = case[0]
+		var layout := DisplayLayout.new()
+		root.add_child(layout)
+		layout.bind(root)
+		layout.refresh_with_metrics(root.size,case[1])
+		var hud := ExploreHUD.new()
+		root.add_child(hud)
+		hud.bind_layout(layout)
+		hud.set_chrome_insets(44.0,44.0)
+		hud.set_touch_controls_enabled(case[2])
+		hud.show_session(true)
+		hud.set_status({"mode":0,"speed":0.5,"objectives":[{"status":"active","text":"Talk to Hank at the Silver State Express counter, beside the station, to pick up a long-haul job across town in the borrowed pickup."}]})
+		await process_frame
+		await process_frame
+		var line := hud._objective_label
+		check_gt(line.get_line_count(),2,"%s: the fixture text needs more than two lines" % case[0])
+		check_eq(line.get_visible_line_count(),2,"%s: the instruction uses both of its lines" % case[0])
+		check(hud._status_panel.get_global_rect().encloses(line.get_global_rect()),"%s: both lines are inside the card" % case[0])
+		hud.free()
+		layout.free()
+	root.content_scale_factor = 1.0
+	await process_frame
+
 func test_compact_passenger_platform_and_door_guidance_stay_visible() -> void:
 	root.size=Vector2i(640,400)
 	var layout := DisplayLayout.new()

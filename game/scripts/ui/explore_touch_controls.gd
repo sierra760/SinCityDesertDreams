@@ -88,19 +88,19 @@ func set_phone_layout(on: bool) -> void:
 
 func set_enabled(on: bool) -> void:
 	if _enabled == on: return
-	clear_input()
+	_forget_contacts()
 	_enabled=on
 	_refresh()
 
 func set_session_active(on: bool) -> void:
 	if _active == on: return
-	clear_input()
+	_forget_contacts()
 	_active=on
 	_refresh()
 
 func set_suspended(on: bool) -> void:
 	if _suspended == on: return
-	clear_input()
+	_forget_contacts()
 	_suspended=on
 	_refresh()
 
@@ -142,6 +142,15 @@ func clear_input() -> void:
 	_sync_action_feedback()
 	queue_redraw()
 
+## Entering, pausing and resuming start with no fingers. A lift that went to a
+## popup or arrived in the background never reaches these controls, so waiting
+## for it would leave them dead. A finger still down stays unknown until it
+## presses again, and drives nothing.
+func _forget_contacts() -> void:
+	_release_joystick()
+	_contacts.clear()
+	clear_input()
+
 func is_waiting_for_release() -> bool:
 	return _quarantined
 
@@ -182,6 +191,9 @@ func handle_event(event: InputEvent, ui_blocked: bool = false) -> bool:
 		var role: StringName = &"blocked"
 		if _enabled and _active and not _suspended and not _quarantined and not ui_blocked:
 			role=_role_at(contact.position)
+		# A finger that owns nothing here is not tracked: its lift may belong to
+		# a menu or panel and never arrive.
+		if role==&"blocked": return false
 		_contacts[contact.index]={"role":role,"position":contact.position,"engaged":true}
 		if role in [&"jump",&"interact",&"attack",&"weapon"]: _edges[role]=true
 		if role==&"move":
@@ -190,7 +202,7 @@ func handle_event(event: InputEvent, ui_blocked: bool = false) -> bool:
 			_route_joystick(contact)
 		_sync_action_feedback()
 		queue_redraw()
-		return _active and role!=&"blocked"
+		return true
 	if event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
 		if not _contacts.has(drag.index): return false

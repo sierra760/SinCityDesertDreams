@@ -81,6 +81,26 @@ func test_touch_menu_suspend_resume_waits_for_all_old_contacts() -> void:
 	for tick in 12: await physics_frame
 	check(actor.global_position.distance_to(stopped.origin)>.01,"fresh input after release moves")
 
+func test_touch_works_at_once_after_entering_and_after_a_lost_lift() -> void:
+	if not _setup() or not _enable_touch(): return
+	session.handle_event(_touch(0,Vector2(400,200),true))
+	if not await _enter(): return
+	var controls: ExploreTouchControls = hud.touch_controls
+	var center := controls.control_rect(&"move").get_center()
+	var actor: CharacterBody3D = session.occupied
+	for case: String in ["entering Explore","Resume"]:
+		var from := actor.global_position
+		session.handle_event(_touch(0,center,true))
+		session.handle_event(_touch_drag(0,center+Vector2(0,-48),Vector2(0,-48)))
+		for tick in 12: await physics_frame
+		check(actor.global_position.distance_to(from)>.01,"the first push after "+case+" moves the player")
+		session.handle_event(_touch(0,center,false))
+		if case=="Resume": break
+		session.pause()
+		# Its lift goes to the city Menu's popup, so Explore never hears of it.
+		session.handle_event(_touch(1,Vector2(400,200),true))
+		session.resume()
+
 func test_touch_hud_portrait_resume_and_menu_stay_inside_usable_area() -> void:
 	if not _setup() or not _enable_touch(): return
 	var layout := DisplayLayout.new()

@@ -143,7 +143,37 @@ func test_phone_objectives_refresh_and_transit_doors_have_priority() -> void:
 	hud.set_status({"mode":0,"prompt":"F to exit nearby train"})
 	hud.set_transit_status({"passenger":true,"transit_kind":"subway","current_stop":"Northwest Desert Terminal","next_stop":"Southern Valley Transit Center","destination":"Faraway Creek Station","door_state":"boarding","departure_seconds":4})
 	await Fixture.settle(self,8)
-	check(hud._phone_summary.text.find("Doors:")<hud._phone_summary.text.find("Next:"),"doors and departure stay ahead of long route labels")
+	var text := hud._phone_summary.text
+	check(text.contains("At: Northwest Desert Terminal"),"open doors name the station: "+text)
+	check(not text.contains("Next:"),"the next stop waits until the doors close: "+text)
+	check(text.find("Doors:")>=0 and text.find("Doors:")<text.find("At:"),"doors and departure stay ahead of long station names")
+
+func test_phone_ride_card_keeps_messages_prompts_and_the_objective() -> void:
+	var riding := {"passenger":true,"transit_kind":"subway","current_stop":"Comstock Grand","next_stop":"Silver Jct - Afterglow","destination":"Boulder Crown","door_state":"boarding","departure_seconds":8}
+	for profile: Array in [[Vector2i(375,667),Rect2i(0,20,375,647)],[Vector2i(667,375),Rect2i(0,0,667,375)],[Vector2i(390,844),Rect2i(0,47,390,763)]]:
+		root.size=profile[0]
+		host.display_layout.refresh_with_mobile_metrics(root.size,1,profile[1])
+		var hud := host.explore_hud
+		hud.show_session(true)
+		hud.set_status({"mode":0,"prompt":"F to talk to Hank","message":"Not here.","objectives":[{"status":"active","text":"Deliver the cake"}]})
+		hud.set_transit_status(riding)
+		await Fixture.settle(self,8)
+		var summary := hud._phone_summary
+		for part: String in ["At: Comstock Grand","Doors: open","Interact: talk to Hank","Not here.","Deliver the cake"]:
+			check(summary.text.contains(part),"%s: the ride card has '%s': %s" % [profile[0],part,summary.text])
+		check_eq(summary.get_visible_line_count(),summary.get_line_count(),"%s: every line of it is drawn" % profile[0])
+		check(hud._status_panel.get_global_rect().grow(.5).encloses(summary.get_global_rect()))
+		for action: StringName in [&"menu",&"move"]+hud.touch_controls._mode_actions():
+			check(not hud._status_panel.get_global_rect().intersects(hud.touch_controls.control_rect(action)),"%s: the card clears %s" % [profile[0],action])
+		var moving := riding.duplicate()
+		moving.merge({"current_stop":"","door_state":"driving","departure_seconds":-1,"speed_mps":12.0},true)
+		hud.set_status({"mode":0,"objectives":[{"status":"active","text":"Deliver the cake"}]})
+		hud.set_transit_status(moving)
+		await Fixture.settle(self,4)
+		check(summary.text.contains("Next: Silver Jct - Afterglow") and not summary.text.contains("At:"),"between stations the card names the next one: "+summary.text)
+		check(summary.text.contains("Deliver the cake"),"the objective stays on the card: "+summary.text)
+		hud.show_session(false)
+		hud.set_transit_status({})
 
 func _check_current_counts() -> void:
 	var pop := host.status_bar.population_label

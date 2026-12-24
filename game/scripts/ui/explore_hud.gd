@@ -59,6 +59,9 @@ var _transit_passenger := false
 const HINT_MSEC := 8000
 ## Tallest view of the status card's message; a longer one scrolls.
 const MESSAGE_VIEW_HEIGHT := 120.0
+## Lines on the phone card. A ride has its stop to show besides the objective.
+const PHONE_LINES := 4
+const PHONE_RIDE_LINES := 5
 var _hint_panel: PanelContainer
 var _hint_label: Label
 var _panel_hint_label: Label
@@ -350,16 +353,17 @@ func _build() -> void:
 	_objective_label.max_lines_visible = 2
 	_objective_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_objective_label.clip_text = true
-	_objective_label.custom_minimum_size.y = UITheme.FONT_SMALL*2.0+8.0
 	_critical_scroll.get_child(0).add_child(_objective_label)
+	# Trimmed text asks for one line only; hold room for both from its own font.
+	_objective_label.custom_minimum_size.y = _label_lines_height(_objective_label,_objective_label.max_lines_visible)
 	_message_label = UIFactory.make_label("")
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_scroll.add_child(_message_label)
 	_phone_summary = UIFactory.make_label("",UITheme.FONT_SMALL)
 	_phone_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_phone_summary.max_lines_visible = 4
-	_phone_summary.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_phone_summary.max_lines_visible = PHONE_LINES
+	_phone_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_phone_summary.clip_text = false
 	_phone_summary.hide()
 	_status_panel.add_child(_phone_summary)
@@ -501,23 +505,33 @@ func _usable_rect() -> Rect2:
 	return available
 
 func _phone_status_text(full: bool = false) -> String:
+	var riding := not full and _transit_passenger and _transit_label.visible
+	# Standing at a platform with the doors open (or opening), its name decides
+	# whether to get off. It takes the place of the ride's speed and next stop.
+	var at_platform := riding and _transit_label.text.begins_with("At:") and _transit_label.text.contains("Doors: open")
 	var lines := PackedStringArray()
-	if full or _mode != ExploreActorProfile.Mode.WALK or _transit_passenger:
+	if full or _mode != ExploreActorProfile.Mode.WALK or (_transit_passenger and not at_platform):
 		lines.append(_actor_label.text + " · " + _speed_label.text.trim_prefix("Speed: "))
 	if _mode == ExploreActorProfile.Mode.FLY: lines.append(_altitude_label.text)
-	if not full and _transit_passenger and _transit_label.visible:
+	var labels: Array[Label] = [_prompt_label,_transit_label,_message_label,_objective_label]
+	if riding:
+		labels.erase(_transit_label)
 		var transit_lines := _transit_label.text.split("\n")
-		for line: String in transit_lines:
-			if line.begins_with("Doors:"): lines.append(line)
-		for line: String in transit_lines:
-			if line.begins_with("Next:"): lines.append(line)
-	else:
-		for label: Label in [_prompt_label,_transit_label,_message_label,_objective_label]:
-			if label.visible and not label.text.is_empty():
-				var text := label.text
-				if not full: text = text.replace("Interact to ","Interact: ").replace("nearby vehicle","vehicle")
-				lines.append(text)
+		for wanted: String in ["Doors:","At:" if at_platform else "Next:"]:
+			for line: String in transit_lines:
+				# Closed doors go without saying on a moving train.
+				if line.begins_with(wanted) and line != "Doors: closed": lines.append(line)
+	for label: Label in labels:
+		if label.visible and not label.text.is_empty():
+			var text := label.text
+			if not full: text = text.replace("Interact to ","Interact: ").replace("nearby vehicle","vehicle")
+			lines.append(text)
 	return "\n".join(lines)
+
+## Height of `count` lines of the label's own font, with the spacing between.
+static func _label_lines_height(label: Label, count: int) -> float:
+	var line_height := label.get_theme_font("font").get_height(label.get_theme_font_size("font_size"))
+	return ceilf(line_height*count + label.get_theme_constant("line_spacing")*maxi(0,count-1))
 
 func mods_available() -> bool:
 	var platform := String(_layout.metrics.get("platform_name","")) if is_instance_valid(_layout) else ""
@@ -592,10 +606,9 @@ func _reflow() -> void:
 		if available.size.x>=600: status_width=minf(360,status_width)
 		_phone_summary.size.x = status_width-12
 		_phone_summary.get_minimum_size()
-		var font := _phone_summary.get_theme_font("font")
-		var line_height := font.get_height(_phone_summary.get_theme_font_size("font_size"))
-		var line_count := mini(4,maxi(1,_phone_summary.get_line_count()))
-		status_height = ceilf(line_height*line_count + _phone_summary.get_theme_constant("line_spacing")*maxi(0,line_count-1))+12
+		_phone_summary.max_lines_visible = PHONE_RIDE_LINES if _transit_passenger else PHONE_LINES
+		var line_count := clampi(_phone_summary.get_line_count(),1,_phone_summary.max_lines_visible)
+		status_height = _label_lines_height(_phone_summary,line_count)+12
 		_phone_summary.custom_minimum_size.y = status_height-12
 	else:
 		_status_panel.add_theme_stylebox_override("panel",UITheme.window_stylebox())

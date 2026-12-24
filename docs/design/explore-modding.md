@@ -237,7 +237,8 @@ the hiker's own pin hidden beyond four tiles. Land within three tiles of them,
 or hover under 1.2 tiles up right over them for three seconds to lower the ladder,
 then fly them to the road beside the nearest reachable hospital
 (`world.find_landmark("hospital")`), or back to the Air Patrol post when the
-city has none. The patient's condition eases down while you fly. A pursuit
+city has none. The patient's condition eases down from the moment you are
+aboard the helicopter, not on the way to it. A pursuit
 puts a suspect car on the street; once you fly within seven tiles he runs along
 two or three chained escape legs, and you must keep him within five tiles
 (80 m) below eight tiles of height. Fifteen seconds out of range (beyond nine
@@ -246,7 +247,8 @@ a dead end or stalling for twenty seconds gets him boxed in, scored by
 the share of the chase he spent in your spotlight. A KDSD traffic report chains
 up to three jams; hover over each (within three tiles, 0.75–7 tiles up, slow)
 for four seconds, and the radio reads out the real number of vehicles nearby
-from `world.nearby`, all within an air-time clock. A charter picks up a
+from `world.nearby`, all within an air-time clock that also starts once you are
+aboard. A charter picks up a
 passenger beside a park, station or street and lands them two chained hops
 away; some are in a hurry (timed) and some are nervous flyers (penalised for
 flat-out speed). Patrol points, pilot ranks (Student Pilot to Ace of the

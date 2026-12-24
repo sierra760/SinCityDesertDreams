@@ -51,22 +51,54 @@ func test_action_and_ui_origin_fingers_never_become_camera_or_move() -> void:
 	check(not frame.sprint,"sliding away releases held action")
 	check_eq(touch.take_look_delta(),Vector2.ZERO,"button and UI drags do not orbit")
 
-func test_suspend_resume_quarantines_every_old_contact_until_release() -> void:
+func test_old_contacts_never_act_after_resume_and_do_not_block_fresh_ones() -> void:
 	if not _setup_touch(): return
 	var center: Vector2 = touch.control_rect(&"move").get_center()
 	touch.handle_event(_finger(0,center,true))
 	touch.handle_event(_drag(0,center+Vector2(0,-48),Vector2(0,-48)))
 	touch.handle_event(_finger(1,touch.control_rect(&"sprint").get_center(),true))
 	touch.set_suspended(true)
+	check_eq(touch.sample_frame().move,Vector2.ZERO)
 	touch.set_suspended(false)
+	touch.handle_event(_drag(0,center+Vector2(48,0),Vector2(48,48)))
+	touch.handle_event(_drag(1,Vector2(620,340),Vector2(30,30)))
+	var frame: ExploreInputFrame = touch.sample_frame()
+	check(frame.move==Vector2.ZERO and not frame.sprint,"fingers held through a pause stay released")
+	check_eq(touch.take_look_delta(),Vector2.ZERO)
 	touch.handle_event(_finger(2,center,true))
-	touch.handle_event(_drag(2,center+Vector2(48,0),Vector2(48,0)))
-	check_eq(touch.sample_frame().move,Vector2.ZERO,"new contact cannot bypass old held contacts")
-	check(not touch.sample_frame().sprint,"suspension releases every action")
-	for id in 3: touch.handle_event(_finger(id,center,false))
+	touch.handle_event(_drag(2,center+Vector2(24,0),Vector2(24,0)))
+	check_eq(touch.sample_frame().move,Vector2(.5,0),"a fresh finger works at once, whatever still rests on the glass")
+	for id in [0,1]: touch.handle_event(_finger(id,center,false))
+	check_eq(touch.sample_frame().move,Vector2(.5,0),"late lifts of old fingers leave the fresh one alone")
+	touch.handle_event(_finger(2,center,false))
 	touch.handle_event(_finger(0,center,true))
 	touch.handle_event(_drag(0,center+Vector2(0,-24),Vector2(0,-24)))
 	check_eq(touch.sample_frame().move,Vector2(0,-.5),"fresh press after all releases moves")
+
+func test_a_lift_lost_to_a_menu_never_leaves_the_controls_dead() -> void:
+	if not _setup_touch(): return
+	var center: Vector2 = touch.control_rect(&"move").get_center()
+	# The finger that chose Explore went down before the session, and its lift
+	# went to the menu it was on.
+	touch.set_session_active(false)
+	touch.handle_event(_finger(0,Vector2(620,340),true))
+	touch.set_session_active(true)
+	check(touch.handle_event(_finger(0,center,true)),"the first press after entering is taken")
+	touch.handle_event(_drag(0,center+Vector2(0,-24),Vector2(0,-24)))
+	check_eq(touch.sample_frame().move,Vector2(0,-.5),"the first push after entering moves")
+	# Paused, a second finger picks something from the city Menu.
+	touch.set_suspended(true)
+	touch.handle_event(_finger(1,Vector2(620,340),true))
+	check(not touch.handle_event(_finger(1,Vector2(500,400),true),true),"the next tap still reaches the Resume button")
+	touch.set_suspended(false)
+	touch.handle_event(_finger(0,center,true))
+	touch.handle_event(_drag(0,center+Vector2(0,-24),Vector2(0,-24)))
+	check_eq(touch.sample_frame().move,Vector2(0,-.5),"the first push after Resume moves")
+	touch.handle_event(_finger(0,center,false))
+	# A press that belongs to a panel over live controls leaves nothing behind.
+	touch.handle_event(_finger(1,Vector2(620,340),true),true)
+	touch.set_mode(ExploreActorProfile.Mode.DRIVE)
+	check(not touch.is_waiting_for_release())
 
 func test_vehicle_modes_clear_old_roles_and_expose_their_actions() -> void:
 	if not _setup_touch(): return
