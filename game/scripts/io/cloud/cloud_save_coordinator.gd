@@ -760,6 +760,8 @@ func library_entries(local_saves: Array[Dictionary]) -> Array[Dictionary]:
 		# Disk validation precedes exposing a readable path. Corrupt payloads stay
 		# absent rather than becoming loadable library rows.
 		if not row.path.is_empty() and not _store.payload_intact(row.continuation): continue
+		# A city opened but never checkpointed or saved has nothing to load yet.
+		if row.path.is_empty() and row.manual.is_empty(): continue
 		var named: String = row.get("manual_path", "")
 		# A successful local Save may outlive a failed optional cloud journal.
 		# Only exact retained manual bytes can hide the ordinary named file.

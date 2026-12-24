@@ -88,8 +88,47 @@ binding the exact path and hash to its captured owner, conditional generation
 and manual baseline. Recovery continues that identity only with pending-commit
 or acknowledgement proof. A later local or remote head is preserved and older
 work becomes a separate branch. Foreign-owner recovery waits for that account;
-missing or invalid receipts retain personal recovery behavior. Annual backups
-start personal sessions.
+missing or invalid receipts retain personal recovery behavior. When sync has
+already moved exactly the captured work to a branch, recovery goes on in that
+branch instead of making another.
+
+Rotating autosaves stay on the device. The autosave ledger
+(`user://autosaves/saved.json`) ties each one, by the hash of its bytes, to the
+owner and slot it was written for, that slot's local generation, and how many
+versions from other devices had arrived. Opening an autosave goes on in that
+slot, or in the branch its work moved to, when no other device has changed the
+slot since and this device has not gone on there. Both are counted, not read
+from clocks: a branch belongs to a copy only when no version arrived between
+the two, and content put back by Don't Save or by going back to the last save
+counts as made when it was first written. Otherwise the
+autosave starts a slot of its own, both versions are kept, and Save asks before
+it replaces the named file they shared. The background copy has the same
+record, written before the copy itself, for an app closed between the two; the
+regular and the fallback copy have one each. The ledger also notes which bytes
+of the named save a copy went on from, so it counts as the later one while that
+save is unchanged. The
+single yearly backup of earlier versions has none and starts a personal
+session. Ledgers and journals without these facts open as before.
+
+The title's Continue offers the later of a local copy and the versions in its
+slot and branches. Clocks are compared only for versions that went separate ways
+and for one still downloading. This only chooses what to open and
+never discards the other version. The offer is worked out again when sync
+finishes behind the title, and a later version still downloading opens Load City
+to wait for it. Until the account is verified after a launch, only the account
+recorded with the copy is read; a different verified account never sees it.
+
+A background copy replaced by another city's is set aside with the autosaves
+and keeps its named save. It is left out when it held nothing that save lacked or
+is there already, and it stays where it is while the open city's own copy goes to
+the fallback file. When a city is saved over another city's file, the other
+city's copies with later progress stop counting as copies of that name and are
+offered as a city without a named save.
+When the autosave folder is full, copies a later save has overtaken go first and
+the rest count as spare copies of their city.
+
+Load City leaves out a slot that has no checkpoint or manual save yet; the slot
+itself is kept.
 
 ## Cloud record and data inventory
 

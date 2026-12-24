@@ -68,17 +68,16 @@ const LAYER_SIZES := {
 }
 const VERTEX_BYTES := TerrainSurface.VERTS_X * TerrainSurface.VERTS_Y
 
-## Browse requests always reread the file; parsing is skipped only when the text
-## and modification time match the cached copy. Callers get a deep copy of the
+## Browse requests always reread the file; parsing is skipped only when the
+## digest of the whole file and its modification time match the cached copy. The
+## cache holds headers only, never a document's text. Callers get a deep copy of the
 ## cached header, so editing it cannot corrupt the cache.
 const HEADER_CACHE_LIMIT := 64
 ## Largest number a save header may carry (every whole number below it is
 ## exact in JSON), and the latest save time listed (the end of the year 9999).
 const HEADER_NUMBER_LIMIT := 9.0e15
 const HEADER_SAVED_AT_LIMIT := 253402300799.0
-const HEADER_CACHE_BYTES := 8 * 1024 * 1024
 static var _header_cache: Dictionary = {}
-static var _header_cache_bytes := 0
 
 
 static func default_dir() -> String:
@@ -926,25 +925,31 @@ static func read_header(path: String) -> Dictionary:
 static func read_library_row(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		_forget_header(path)
+		_header_cache.erase(path)
 		return _unreadable_row(path, FileAccess.get_modified_time(path))
 	if file.get_length() > MAX_DOCUMENT_BYTES:
 		file.close()
-		_forget_header(path)
+		_header_cache.erase(path)
 		return _unreadable_row(path, FileAccess.get_modified_time(path))
-	var text := file.get_as_text()
+	var bytes := file.get_buffer(file.get_length())
 	file.close()
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	# An empty file has nothing to hash.
+	if not bytes.is_empty(): hash.update(bytes)
+	var digest := hash.finish()
 	var modified_time := FileAccess.get_modified_time(path)
 	var cached: Dictionary = _header_cache.get(path,{})
-	if not cached.is_empty() and cached.text == text and int(cached.modified_time) == modified_time:
+	if not cached.is_empty() and cached.digest == digest and int(cached.modified_time) == modified_time:
 		# Dictionary insertion order supplies a bounded least-recently-used queue.
 		_header_cache.erase(path)
 		_header_cache[path] = cached
 		return (cached.header as Dictionary).duplicate(true)
-	_forget_header(path)
-	var parsed: Variant = _parse_json(text)
+	var parsed: Variant = _parse_json(bytes.get_string_from_utf8())
 	var result := _library_header(path, modified_time, parsed)
-	_remember_header(path, text, modified_time, result)
+	_header_cache.erase(path)
+	while _header_cache.size() >= HEADER_CACHE_LIMIT: _header_cache.erase(_header_cache.keys()[0])
+	_header_cache[path] = {"digest": digest, "modified_time": modified_time, "header": result.duplicate(true)}
 	return result
 
 
@@ -997,25 +1002,6 @@ static func _library_header(path: String, modified_time: int, parsed: Variant) -
 			counts.population = result.population
 	result.merge(counts, true)
 	return result
-
-
-static func _forget_header(path: String) -> void:
-	if not _header_cache.has(path): return
-	_header_cache_bytes -= int(_header_cache[path].bytes)
-	_header_cache.erase(path)
-
-
-static func _remember_header(path: String, text: String, modified_time: int, header: Dictionary) -> void:
-	# Godot strings hold 32-bit characters. Include header/path string storage
-	# and conservative entry overhead, so large documents cannot fill the cache.
-	var bytes := 1024 + (text.length()+path.length())*4
-	for value: Variant in header.values():
-		if value is String: bytes += value.length()*4
-	if bytes > HEADER_CACHE_BYTES: return
-	while _header_cache.size() >= HEADER_CACHE_LIMIT or _header_cache_bytes+bytes > HEADER_CACHE_BYTES:
-		_forget_header(String(_header_cache.keys()[0]))
-	_header_cache[path] = {"text":text,"modified_time":modified_time,"header":header.duplicate(true),"bytes":bytes}
-	_header_cache_bytes += bytes
 
 
 # ── City encoding ────────────────────────────────────────────────────────

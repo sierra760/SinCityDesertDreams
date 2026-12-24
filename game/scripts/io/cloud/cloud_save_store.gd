@@ -228,6 +228,16 @@ func clear_application_recovery() -> Error:
 	if error == OK: return OK
 	return _write_recovery_pointer({})
 
+## A receipt file is there, whether or not it can still be used.
+func has_recovery_receipt() -> bool:
+	return FileAccess.file_exists(_root.path_join("application-recovery.bin"))
+
+## The generation that holds exactly the bytes now at `path`, by the receipt; 0
+## for a receipt that does not say, -1 when there is none for them.
+func recovery_generation(path: String) -> int:
+	var pointer := _recovery_pointer(path)
+	return -1 if pointer.is_empty() else pointer.get("generation", 0)
+
 func _write_recovery_pointer(value: Dictionary) -> Error:
 	var body := var_to_bytes(value)
 	var bytes := _digest(body).to_ascii_buffer()
@@ -245,7 +255,7 @@ func _recovery_pointer(path: String) -> Dictionary:
 	if bytes.size() != size or _digest(bytes.slice(64)) != bytes.slice(0, 64).get_string_from_ascii(): return {}
 	var value: Variant = bytes_to_var(bytes.slice(64))
 	if not value is Dictionary or not CloudSaveTypes.valid_id(value.get("receipt_id")) or not CloudSaveTypes.valid_id(value.get("owner"), true) or not CloudSaveTypes.valid_id(value.get("slot_id")): return {}
-	if not value.get("path") is String or not CloudSaveTypes.valid_hash(value.get("sha256")): return {}
+	if not value.get("path") is String or not CloudSaveTypes.valid_hash(value.get("sha256")) or not value.get("generation", 0) is int: return {}
 	var current := ProjectSettings.globalize_path(path).simplify_path()
 	if not _same_recovery_file(value.path, current): return {}
 	value.path = current
@@ -263,7 +273,7 @@ func _valid_recovery(value: Variant, directory: String, owner: String, verified:
 	if value.get("path") != ProjectSettings.globalize_path(CityFileFlow.application_recovery_path()).simplify_path(): return false
 	if not CloudSaveTypes.valid_hash(value.get("sha256")) or not value.get("manual_path") is String or value.manual_path.to_utf8_buffer().size() > 4096: return false
 	if not value.get("work") is Dictionary or not CloudSaveTypes.valid_id(value.work.get("slot_id")): return false
-	if not CloudSaveTypes.valid_id(value.get("source_slot", value.work.slot_id)): return false
+	if not CloudSaveTypes.valid_id(value.get("source_slot", value.work.slot_id)) or not value.get("elsewhere", 0) is int: return false
 	if not _valid_stored_pending(value.work, value.work.slot_id, owner, directory, verified) or value.work.tombstone or value.work.continuation.sha256 != value.sha256: return false
 	return CloudSaveTypes.valid_id(value.get("resumed_slot", ""), true) and CloudSaveTypes.valid_id(value.get("resumed_commit", ""), true)
 
@@ -299,7 +309,12 @@ func application_recovery_source(path: String) -> Dictionary:
 		manual_path = library._current_recovery_manual_path(selected)
 	else: selected = receipt.work.slot_id
 	var entry := library._recovery_entry(selected, receipt.work, manual_path)
-	return {"owner": owner, "receipt_id": receipt.receipt_id, "entry": entry, "library": library}
+	# What copy_mark() would have said of this copy. A receipt of an earlier
+	# version does not say how often another device's version had arrived.
+	var mark := {"owner": owner, "slot": receipt.work.slot_id, "generation": receipt.work.generation, "elsewhere": receipt.get("elsewhere", 0)}
+	if not receipt.has("elsewhere") and library._recovery_head_matches(receipt.work.slot_id, receipt.work.commit_id, receipt.work):
+		mark.elsewhere = library._state.slots[receipt.work.slot_id].get("elsewhere", 0)
+	return {"owner": owner, "receipt_id": receipt.receipt_id, "entry": entry, "library": library, "mark": mark}
 
 func _read_recovery_library(owner: String) -> CloudSaveStore:
 	var library := CloudSaveStore.new(_root)
@@ -318,13 +333,14 @@ func record_application_recovery(slot_id: String, path: String) -> Error:
 		"source_slot": slot_id,
 		"path": ProjectSettings.globalize_path(path).simplify_path(), "sha256": work.continuation.sha256,
 		"work": work.duplicate(true), "manual_path": _state.slots[slot_id].manual_path,
+		"elsewhere": _state.slots[slot_id].get("elsewhere", 0),
 		"resumed_slot": "", "resumed_commit": ""}
 	var next := _state.duplicate(true)
 	next.application_recovery = receipt
 	error = _commit(next)
 	if error != OK: return error
 	return _write_recovery_pointer({"receipt_id": receipt.receipt_id, "owner": _owner,
-		"slot_id": slot_id, "path": receipt.path, "sha256": receipt.sha256})
+		"slot_id": slot_id, "path": receipt.path, "sha256": receipt.sha256, "generation": work.generation})
 
 func _recovery_manual_path(receipt: Dictionary) -> String:
 	var path: String = receipt.manual_path
@@ -361,6 +377,15 @@ func _recovery_head_matches(id: String, commit: String, work: Dictionary) -> boo
 	if not slot.pending.is_empty(): return slot.pending.commit_id == commit
 	return slot.commit_id == commit and slot.uploads.is_empty()
 
+## The branch sync has already moved exactly this captured work to, or "".
+func _recovery_branch(work: Dictionary) -> String:
+	var branch: String = _state.slots[work.slot_id].forks.get(str(work.generation), {}).get("slot_id", "")
+	return branch if _has_slot(branch) and _recovery_head_matches(branch, _head_commit(branch), work) else ""
+
+func _head_commit(id: String) -> String:
+	var slot: Dictionary = _state.slots[id]
+	return slot.commit_id if slot.pending.is_empty() else slot.pending.commit_id
+
 ## A pending captured commit or its proven acknowledgement can continue the
 ## same city. Anything newer keeps its bytes/pins and forks the exact receipt.
 func resume_application_recovery(path: String, receipt_id: String) -> Dictionary:
@@ -375,6 +400,9 @@ func resume_application_recovery(path: String, receipt_id: String) -> Dictionary
 		id = work.slot_id
 		commit = work.commit_id
 	if not _recovery_head_matches(id, commit, work):
+		id = _recovery_branch(work)
+		if not id.is_empty(): commit = _head_commit(id)
+	if id.is_empty():
 		id = fork_pending(work.slot_id, work.generation, true)
 		if id.is_empty(): return {}
 	else:
@@ -474,6 +502,52 @@ func migrate_personal_file(path: String) -> Error:
 	_set_header(slot, _payload_header(payload.path))
 	next.slots[id] = slot
 	return _commit(next)
+
+## Ties a local copy of a city to its slot as it is now: how far this device
+## has written it, and how often another device's version has arrived.
+func copy_mark(slot_id: String) -> Dictionary:
+	if not _has_slot(slot_id): return {}
+	var slot: Dictionary = _state.slots[slot_id]
+	return {"owner": _owner, "slot": slot_id, "generation": slot.generation, "elsewhere": slot.get("elsewhere", 0)}
+
+## The generation a slot's present content was made in. It is an earlier one
+## after Don't Save or going back to the last save put older content back.
+static func _made(slot: Dictionary) -> int:
+	return slot.get("made", slot.generation)
+
+func made(slot_id: String) -> int:
+	return _made(_state.slots[slot_id]) if _has_slot(slot_id) else 0
+
+## Where the work a mark describes is now: its own slot, or the branch it moved
+## to when another device went on with the city. Counting, not clocks, decides
+## which is later. "moved": another device's version has come into that slot
+## since. "later": otherwise, this device has gone on there since. "way" lists
+## every slot passed.
+func follow_mark(mark: Dictionary) -> Dictionary:
+	var id: String = mark.slot
+	var generation: int = mark.generation
+	var elsewhere: int = mark.elsewhere
+	var way: Array[String] = []
+	while _has_slot(id) and id not in way:
+		way.append(id)
+		var slot: Dictionary = _state.slots[id]
+		# Only a branch taken while the slot still held this work's line has it;
+		# a version that arrived since belongs to the other device's line.
+		var branch: Dictionary = {}
+		var taken := 0
+		for key: String in slot.forks:
+			if int(key) < generation or slot.forks[key].get("elsewhere", 0) != elsewhere: continue
+			if taken > 0 and int(key) > taken: continue
+			taken = int(key)
+			branch = slot.forks[key]
+		if branch.is_empty():
+			var moved: bool = slot.get("elsewhere", 0) != elsewhere
+			return {"slot_id": id, "moved": moved, "later": not moved and _made(slot) > generation, "way": way}
+		id = branch.slot_id
+		# A branch starts at generation 1 with the newest work of the slot.
+		generation = 1 if generation >= branch.get("made", taken) else 0
+		elsewhere = 0
+	return {}
 
 ## Only a never-published empty reservation may be filled in place. A real
 ## branch, acknowledged head or uncertain send must retain its own identity.
@@ -623,7 +697,9 @@ func branch_manual_save(origin_id: String, path: String, expected_hash: String, 
 	if not retire_slot.is_empty() and not _retire_unnamed(next, retire_slot): return ""
 	return id if _commit(next) == OK else ""
 
-func stage(slot_id: String, continuation_path: String, manual_path: String = "", tombstone: bool = false, retire_slot: String = "", intent_id: String = "") -> Dictionary:
+## `made`: the generation the content comes from when it is put back rather
+## than new (0 for new content).
+func stage(slot_id: String, continuation_path: String, manual_path: String = "", tombstone: bool = false, retire_slot: String = "", intent_id: String = "", made: int = 0) -> Dictionary:
 	if not _has_slot(slot_id): return {}
 	if not manual_path.is_empty():
 		for id in _state.slots:
@@ -665,6 +741,14 @@ func stage(slot_id: String, continuation_path: String, manual_path: String = "",
 	updated.history[str(work.generation)] = work.duplicate(true)
 	updated.continuation = continuation
 	updated.manual = manual
+	updated.erase("made")
+	# Opening the save the slot already holds brings nothing new: it counts from
+	# when that save was made, so progress beyond it still counts as later.
+	var reopened: bool = not manual_path.is_empty() and not slot.manual.is_empty() \
+			and manual.sha256 == slot.manual.sha256 and continuation.get("sha256", "") == manual.sha256
+	if reopened: made = slot.get("manual_made", 1)
+	elif not manual_path.is_empty(): updated.manual_made = work.generation
+	if made > 0: updated.made = made
 	updated.tombstone = tombstone
 	updated.sync_state = "pending"
 	updated.source_device_label = coarse_device_label(OS.get_name())
@@ -878,6 +962,9 @@ func publish_remote(remote: Dictionary, downloaded: Dictionary) -> Error:
 	# The named file is not rewritten here. Remember when it still holds this
 	# slot's earlier save, so it is later told apart from newer local progress.
 	slot.manual_file_sha256 = _file_sha256(slot.manual_path) if holds_manual_file(slot, slot.manual_path) else ""
+	slot.elsewhere = slot.get("elsewhere", 0) + 1
+	slot.erase("made")
+	slot.erase("manual_made")
 	slot.commit_id = remote.commit_id
 	slot.baseline_tag = remote.change_tag
 	slot.system_fields = remote.system_fields.duplicate()
@@ -1018,10 +1105,12 @@ func fork_pending(slot_id: String, generation: int, exact_recovery: bool = false
 		# Keep the exact branch made by this durable fork as the captured work.
 		# source_slot continues binding the unchanged installation pointer.
 		next.application_recovery.work = fork.duplicate(true)
+		next.application_recovery.elsewhere = 0
 		if _same_manual_path(original.manual_path, manual_path): original.manual_path = ""
-	else: original.forks[str(generation)] = {"commit_id": work.commit_id, "slot_id": id}
+	var taken := {"elsewhere": source.get("elsewhere", 0), "made": _made(source) if head.generation == source.generation else head.generation}
+	if not exact_recovery: original.forks[str(generation)] = {"commit_id": work.commit_id, "slot_id": id}.merged(taken)
 	if not exact_recovery and not source.pending.is_empty() and head.commit_id == source.pending.commit_id:
-		original.forks[str(head.generation)] = {"commit_id": head.commit_id, "slot_id": id}
+		original.forks[str(head.generation)] = {"commit_id": head.commit_id, "slot_id": id}.merged(taken)
 		original.pending = {}
 		original.manual_path = ""
 		# Original uncertain pins remain owned until confirmed, independently of
@@ -1352,6 +1441,8 @@ func _parse_journal(path: String, directory: String, owner: String, verified: Di
 		if slot.get("slot_id") != id or slot.get("owner") != owner: return {}
 		if not slot.get("generation") is int or not slot.get("manual_path") is String or not slot.get("manual_file_sha256", "") is String: return {}
 		if not CloudSaveTypes.valid_id(slot.get("manual_intent", ""), true): return {}
+		for key: String in ["elsewhere", "made", "manual_made"]:
+			if not slot.get(key, 0) is int: return {}
 		if not CloudSaveTypes.valid_id(slot.get("commit_id"), true) or not slot.get("system_fields") is PackedByteArray: return {}
 		if not slot.get("baseline_tag") is String or slot.baseline_tag.to_utf8_buffer().size() > CloudSaveTypes.MAX_ID_BYTES: return {}
 		if not slot.get("tombstone") is bool or not slot.get("history") is Dictionary or not slot.get("pending") is Dictionary: return {}
@@ -1366,6 +1457,10 @@ func _parse_journal(path: String, directory: String, owner: String, verified: Di
 			if not generation is String or not generation.is_valid_int() or int(generation) < 1: return {}
 			if not fork is Dictionary or not CloudSaveTypes.valid_id(fork.get("commit_id")) or not CloudSaveTypes.valid_id(fork.get("slot_id")): return {}
 			if fork.slot_id == id or not state.slots.has(fork.slot_id): return {}
+			if not fork.get("elsewhere", 0) is int or not fork.get("made", 1) is int: return {}
+		# Earlier versions did not count arrivals. After a branch the slot holds
+		# another device's version, unless that one is still to come.
+		if not slot.has("elsewhere") and not slot.forks.is_empty() and slot.get("sync_state") != "conflict": slot.elsewhere = 1
 		for key in ["continuation", "manual"]:
 			if not slot.get(key) is Dictionary: return {}
 			if not slot[key].is_empty() and not _valid_stored_payload(slot[key], directory, verified): return {}

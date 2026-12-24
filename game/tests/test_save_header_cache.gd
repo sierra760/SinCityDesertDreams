@@ -66,21 +66,20 @@ func test_repeated_large_header_queries_avoid_full_parse_work() -> void:
 	reference_times.sort();cached_times.sort()
 	print("HEADER_CPU reference_usec=",reference_times[0]," current_usec=",cached_times[0])
 	check_lt(cached_times[0],reference_times[0]*.75,"unchanged complete text avoids reparsing the full document")
-func test_cache_is_bounded_and_oversized_documents_are_not_retained() -> void:
+func test_cache_is_bounded_and_retains_no_document_text() -> void:
 	for i: int in 70:
 		var path := _write("bounded-%02d"%i,_doc(str(i)))
 		check_eq(SaveFormat.read_header(path).name,str(i))
 	var doc := _doc();doc.snapshot={"unused_payload":"x".repeat(2097153)}
 	var path := _write("oversized",doc)
 	check_eq(SaveFormat.read_header(path),_original_read_header(path))
+	check_eq(SaveFormat.read_header(path),_original_read_header(path),"a repeated read stays exact")
 	var cache: Variant = load("res://scripts/io/save_format.gd").get("_header_cache")
 	check(cache is Dictionary,"valid headers have a bounded reusable cache")
 	if cache is Dictionary:
 		check(cache.size()<=64,"at most 64 paths retained")
-		check(not cache.has(path),"oversized document is not retained")
-		var actual_text_bytes := 0
-		for entry: Dictionary in cache.values(): actual_text_bytes+=String(entry.text).length()*4
-		check(actual_text_bytes<=8388608,"retained text stays within the 8 MiB budget")
+		check_lt(var_to_bytes(cache.get(path,{})).size(),4096,"an oversized document leaves only its header")
+		check_lt(var_to_bytes(cache).size(),65536,"headers are kept, never the documents")
 
 static func _original_read_header(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)

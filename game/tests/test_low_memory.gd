@@ -81,6 +81,30 @@ func test_warning_autosaves_a_changed_city_once() -> void:
 	check(host.files._autosave_since <= Time.get_ticks_msec(), "the next timed autosave is not pushed back")
 
 
+## Warnings come close together. They must not use up every copy of the city.
+func test_warnings_in_a_row_rewrite_the_newest_copy_only() -> void:
+	host.files.mark_saved()
+	for funds: int in [110, 120, 130]:
+		host.sim.city.funds = funds
+		check_eq(host.autosave(), OK)
+	for funds: int in [501, 502, 503, 504]:
+		host.sim.city.funds = funds
+		await _warn()
+	check_eq(_kept_funds(), [110, 120, 504], "the earlier copies stay")
+	# Once the newest copy is as old as the usual spacing, the next one is used.
+	host.files._autosave_slot_msec = Time.get_ticks_msec() - host.files._autosave_spacing_msec()
+	host.sim.city.funds = 600
+	await _warn()
+	check_eq(_kept_funds(), [120, 504, 600])
+
+
+func _kept_funds() -> Array:
+	var funds: Array = []
+	for path: String in CityFileFlow.autosave_files(host.files._autosave_group_now()): funds.append(SaveFormat.load(path).city.funds)
+	funds.sort()
+	return funds
+
+
 func test_warning_waits_for_a_quiet_moment_and_respects_the_setting() -> void:
 	host.files.mark_saved()
 	host.sim.city.funds += 77

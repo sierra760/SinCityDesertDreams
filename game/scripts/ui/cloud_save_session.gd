@@ -45,6 +45,10 @@ var _discard_final := true
 var _temporary_files_checked := false
 ## Don't Save chosen while sync is off: staged only if the leave commits.
 var _inert_discard_pending := false
+## The slot payload Continue is about to open, and its account.
+var _continuing: Dictionary = {}
+## The open city came from a copy whose slot has gone on without it.
+var _opened_apart := false
 
 func _init(host: GameHost, service: CloudSaveCoordinator, library: CloudSaveStore) -> void:
 	_host = host
@@ -56,10 +60,17 @@ func _init(host: GameHost, service: CloudSaveCoordinator, library: CloudSaveStor
 	coordinator.before_remote_update = _before_remote_update
 
 func begin_session(source_path: String = "", requested_slot: String = "", replaced_existing: bool = true) -> void:
+	var continuing := _continuing
+	_continuing = {}
 	if end_session() != OK: return
 	if not _host.in_game or _host.sim.city == null: return
-	var local_revision := CityFileFlow.recovery_manual_revision(source_path) if CityFileFlow.is_tracked_application_recovery_path(source_path) else {}
+	var receipted := CityFileFlow.is_tracked_application_recovery_path(source_path) and store.has_recovery_receipt() and _cloud_active()
+	var local_revision := CityFileFlow.recovery_manual_revision(source_path, not receipted) if CityFileFlow.is_application_recovery_path(source_path) else {}
 	var local_destination := String(local_revision.get("manual", ""))
+	if _cloud_active() and not CityFileFlow.is_tracked_application_recovery_path(source_path):
+		# Another account's named save is no destination for this one.
+		var claimed := store.path_claim(local_destination)
+		if not claimed.is_empty() and claimed.owner != coordinator.status().owner: local_destination = ""
 	if not _cloud_active():
 		if local_destination.is_empty() and CityFileFlow.is_tracked_application_recovery_path(source_path):
 			var receipt: Dictionary = store.application_recovery_source(source_path).get("entry", {})
@@ -80,6 +91,7 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 		_deferred_replaced = true
 		return
 	owner = coordinator.status().owner
+	if not continuing.is_empty() and _same_path(source_path, continuing.path): owner = continuing.owner
 	var recovery := store.application_recovery_source(source_path)
 	if not recovery.is_empty(): owner = recovery.owner
 	if not source_path.is_empty():
@@ -87,7 +99,12 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 		if recovery.is_empty() and not claim.is_empty(): owner = claim.owner
 	var library: CloudSaveStore = recovery.library if not recovery.is_empty() and owner != coordinator.status().owner else _library()
 	var entry: Dictionary = recovery.get("entry", {})
-	if recovery.is_empty():
+	var rejoined := _rejoin(source_path) if recovery.is_empty() and requested_slot.is_empty() else {}
+	if not rejoined.is_empty():
+		owner = rejoined.owner
+		library = rejoined.library
+		entry = rejoined.entry
+	elif recovery.is_empty():
 		entry = _find_source(library, source_path, requested_slot)
 		# A slot found only through its reserved or manual file name is this
 		# file's identity only when the file still holds that slot's manual
@@ -143,10 +160,20 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 		elif entry.manual_sha256 != entry.continuation_sha256:
 			_host.files.set_saved_content(_loaded_content(entry.manual.path))
 		opened = entry
+	elif not rejoined.is_empty():
+		# The copy is newer than its slot. The slot keeps its name; the copy
+		# stays unsaved until the player saves it.
+		_manual_path = entry.manual_path
+		if _manual_path.is_empty():
+			_manual_path = _available_manual_path(_host.sim.city.name, library)
+			if library.bind_manual_path(slot_id, _manual_path) != OK: _manual_path = ""
+		if CityFileFlow.is_application_recovery_path(source_path): local_revision = CityFileFlow.recovery_manual_revision(source_path)
+		if not local_revision.is_empty(): _host.files.bind_manual_revision(local_revision.manual, local_revision.sha256)
+		_host.files.forget_saved()
 	elif CloudSaveStore.personal_path(source_path):
 		# Loading an ordinary named file establishes its explicit save point.
 		manual_saved(source_path, false, replaced_existing)
-	elif not local_destination.is_empty():
+	elif not local_destination.is_empty() and not _opened_apart:
 		# A recovery written while sync was off retains its named destination;
 		# a later Save there associates the file through the ordinary flow.
 		_manual_path = local_destination
@@ -161,8 +188,111 @@ func begin_session(source_path: String = "", requested_slot: String = "", replac
 	_last_content = _host.files.save_content()
 	if not opened.is_empty():
 		_baseline = {"slot": slot_id, "continuation_sha256": opened.get("continuation_sha256", ""),
-			"manual_sha256": opened.get("manual_sha256", ""), "content": _last_content}
+			"manual_sha256": opened.get("manual_sha256", ""), "content": _last_content, "made": library.made(slot_id)}
+	elif not rejoined.is_empty():
+		_last_content = {} # The slot does not hold this newer progress yet.
+		if not entry.continuation.is_empty():
+			_baseline = {"slot": slot_id, "continuation_sha256": entry.continuation_sha256, "manual_sha256": entry.manual_sha256, "content": {}, "made": library.made(slot_id)}
+	if _opened_apart and file_holds_other_progress(_host.save_path, 0): _host.files.bind_manual_revision("", "")
+	# A city saved on this device before its account was known joins it now.
+	if owner.is_empty() and not coordinator.status().owner.is_empty(): _owner_changed("", coordinator.status().owner, coordinator.status().epoch)
 	if not _pending_recovery.is_empty() and owner == coordinator.status().owner: _report_capture(ERR_CANT_CREATE)
+
+## The slot an autosave or background copy goes on in: the one it was written
+## for, while no other device has changed it and this one has not gone on there
+## since. {} otherwise; the copy then starts a city of its own and both are kept.
+func _rejoin(source_path: String) -> Dictionary:
+	if CityFileFlow.is_tracked_application_recovery_path(source_path) and store.has_recovery_receipt(): return {}
+	var found := _marked(CityFileFlow.copy_cloud_mark(source_path))
+	if found.is_empty(): return {}
+	var entry: Dictionary = found.entry
+	_opened_apart = entry.is_empty() or found.moved or found.later \
+		or (not entry.manual.is_empty() and found.library.payload_metadata(entry.manual).is_empty())
+	return {} if _opened_apart else found
+
+## What an autosave or background copy written now needs to find its slot
+## again: {} while the open city has none it could go back to.
+func copy_mark() -> Dictionary:
+	if not _cloud_active() or not _current() or _discarded or _removed or (_revoked and _pending_recovery.is_empty()): return {}
+	return _library().copy_mark(slot_id)
+
+## Follow a copy's mark in its own account, also before that account has been
+## verified after a launch, but never beside another one that has: the slot its
+## work is in now, and the versions known of the slots on the way there.
+func _marked(mark: Dictionary) -> Dictionary:
+	if not _cloud_active() or not mark.get("owner") is String or not CloudSaveTypes.valid_id(mark.owner, true) or not CloudSaveTypes.valid_id(mark.get("slot")): return {}
+	for key: String in ["generation", "elsewhere"]:
+		if not mark.get(key, 0) is float and not mark.get(key, 0) is int: return {}
+	var account: String = mark.owner
+	if account.is_empty(): account = store._claims().get("claims", {}).get("local:" + mark.slot, {}).get("owner", "")
+	var current: String = coordinator.status().owner
+	if not account.is_empty() and ((not current.is_empty() and account != current) or not DirAccess.dir_exists_absolute(store._account_directory(account))): return {}
+	var library := _library_for(account)
+	var way := library.follow_mark({"slot": mark.slot, "generation": int(mark.get("generation", 0)), "elsewhere": int(mark.get("elsewhere", 0))})
+	if way.is_empty(): return {}
+	var entry: Dictionary = {}
+	var versions: Array[Dictionary] = []
+	for row in library.slots():
+		if row.slot_id == way.slot_id: entry = row
+		if row.slot_id not in way.way or row.path.is_empty() or library.needs_remote(row.slot_id) or not library.payload_intact(row.continuation): continue
+		versions.append(row)
+	if not current.is_empty() and account == current:
+		# Known to the account but not downloaded yet.
+		for row in coordinator.library_entries([]):
+			if row.get("slot_id", "") in way.way and row.get("pending_download", false): versions.append(row)
+	return {"owner": account, "library": library, "entry": entry, "versions": versions, "moved": way.moved, "later": way.later, "alone": way.way.size() == 1 and not way.moved}
+
+## The version of a copy's city that Continue should open instead of the copy
+## written at `saved_at`: {} when the copy is the latest there is. Within one
+## slot this device's own order counts, whatever its clock said. A copy that was
+## `published` is part of anything another device made from its slot. Clocks are
+## compared only for versions that went separate ways.
+func newer_than_copy(mark: Dictionary, saved_at: int, published: bool = false) -> Dictionary:
+	var found := _marked(mark)
+	var newest: Dictionary = {}
+	var newest_at := saved_at
+	for row: Dictionary in found.get("versions", []):
+		var pending: bool = row.get("pending_download", false)
+		if row.slot_id == found.entry.get("slot_id", ""):
+			if found.later or (published and (found.moved or pending)):
+				# What came down for this slot takes in what it held before.
+				if newest.is_empty() or pending or int(row.get("saved_at", 0)) > newest_at:
+					newest = row
+					newest_at = int(row.get("saved_at", 0))
+				continue
+			if not found.moved and not pending: continue
+		if int(row.get("saved_at", 0)) <= newest_at: continue
+		newest = row
+		newest_at = int(row.get("saved_at", 0))
+	if newest.is_empty(): return {}
+	newest["continue_owner"] = found.owner
+	# This device's own checkpoint: the city goes on with the copy's autosaves.
+	newest["same_play"] = found.alone
+	var library: CloudSaveStore = found.library
+	var on_save: bool = not newest.get("pending_download", false) and library.file_matches(newest.manual_path, newest.manual_sha256)
+	newest["all_saved"] = on_save and newest.continuation_sha256 == newest.manual_sha256
+	# A checkpoint that differs from its own named save was made after it.
+	newest["past_save"] = on_save and not newest.all_saved
+	return newest
+
+## The payload to open for a slot the title offered, or "".
+func continue_slot(account: String, id: String) -> String:
+	var current: String = coordinator.status().owner
+	if not _cloud_active() or (not account.is_empty() and not current.is_empty() and account != current): return ""
+	var path: String = _find_source(_library_for(account), "", id).get("path", "")
+	_continuing = {"path": path, "owner": account} if not path.is_empty() else {}
+	return path
+
+## The open city's slot goes by the file name at `path`.
+func goes_by(path: String) -> bool:
+	return _current() and _same_path(path, _manual_path)
+
+## The iCloud city that owns the file at `path` is another one, with progress
+## the open copy lacks. Save must ask before replacing it.
+func file_holds_other_progress(path: String, saved_at: int) -> bool:
+	if not _cloud_active() or not _current(): return false
+	var entry := _find_source(_library(), path, "", true)
+	return not entry.is_empty() and entry.slot_id != slot_id and (_opened_apart or int(entry.get("saved_at", 0)) > saved_at)
 
 ## Make the slot's named file the save destination, unless it was saved without
 ## this slot: newer progress from while iCloud saves were off, or another city.
@@ -238,7 +368,7 @@ func _retry_manual_saved() -> Error:
 	# This is the content at the successful local write, not later live edits.
 	_last_content = transition.content
 	# The saved file's bytes are now both assets; Don't Save returns here.
-	_set_baseline({"slot": target, "continuation_sha256": transition.sha256, "manual_sha256": transition.sha256, "content": transition.content})
+	_set_baseline({"slot": target, "continuation_sha256": transition.sha256, "manual_sha256": transition.sha256, "content": transition.content, "made": library.made(target)})
 	_elapsed = 0.0
 	_pending_manual = {}
 	_manual_integrity_error = false
@@ -275,20 +405,32 @@ func capture(reason: StringName) -> Error:
 func prepare_application_recovery(path: String) -> Error:
 	if _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
 	if not CityFileFlow.is_tracked_application_recovery_path(path): return OK
-	# The local named-destination note describes only the bytes it hashed.
-	CityFileFlow.clear_recovery_destination()
 	_recovery_fallback_error = OK
-	if not _cloud_active(): return OK
+	if not _cloud_active():
+		CityFileFlow.clear_recovery_destination()
+		return OK
 	_activate()
-	# An absent account's authenticated bytes/journal stay parked. Latest local
-	# progress uses the untracked fallback until exact owner proof is available.
-	var error: Error = ERR_UNAUTHORIZED if not owner.is_empty() and owner != coordinator.status().owner else OK
-	if error == OK and _manual_integrity_error: error = ERR_FILE_CORRUPT
+	var error := _parked_error()
 	if error == OK and not _pending_recovery.is_empty(): error = _resume_recovery()
 	if error == OK: error = store.clear_application_recovery()
+	# The note describes only the bytes about to be written over.
+	if error == OK: CityFileFlow.clear_recovery_destination()
 	_recovery_fallback_error = error
 	if error != OK: _report_capture(error)
 	return error
+
+## An absent account's authenticated bytes/journal stay parked. Latest local
+## progress uses the untracked fallback until exact owner proof is available.
+func _parked_error() -> Error:
+	if not owner.is_empty() and owner != coordinator.status().owner: return ERR_UNAUTHORIZED
+	return ERR_FILE_CORRUPT if _manual_integrity_error else OK
+
+## True when the background copy already there stays: the open city's goes to
+## the fallback file instead.
+func keeps_recovery_file(path: String) -> bool:
+	if not CityFileFlow.is_tracked_application_recovery_path(path) or not _cloud_active(): return false
+	_activate()
+	return _parked_error() != OK
 
 func capture_background(recovery_path: String = "") -> Error:
 	if _host.sim.is_mayor_dismissed(): return ERR_UNAVAILABLE
@@ -310,7 +452,9 @@ func capture_background(recovery_path: String = "") -> Error:
 			_last_content = _host.files.save_content()
 			coordinator.notify_local_commit()
 		error = _report_capture(error)
+		if error != OK: CityFileFlow.distrust_recovery_record(recovery_path)
 	elif CityFileFlow._same_recovery_path(recovery_path, CityFileFlow.application_recovery_fallback_path()):
+		if _recovery_fallback_error != ERR_UNAUTHORIZED: CityFileFlow.distrust_recovery_record(recovery_path)
 		error = _report_capture(_recovery_fallback_error if _recovery_fallback_error != OK else ERR_FILE_CANT_WRITE)
 	else: error = capture(&"background")
 	coordinator.advance(Time.get_ticks_msec())
@@ -388,7 +532,7 @@ func restore_manual() -> Error:
 	var id := slot_id
 	var saved_owner := owner
 	var named := _manual_path
-	if library.stage(id, path).is_empty(): return ERR_CANT_CREATE
+	if library.stage(id, path, "", false, "", "", entry.get("manual_made", 1)).is_empty(): return ERR_CANT_CREATE
 	# Load the published continuation without a new session identity, then
 	# restore this same slot and named manual destination.
 	var continuation: String = _find_source(library, "", id).path
@@ -401,7 +545,7 @@ func restore_manual() -> Error:
 	_bind_manual_file(library, restored)
 	_host.files.mark_saved()
 	_last_content = _host.files.save_content()
-	_set_baseline({"slot": id, "continuation_sha256": restored.get("continuation_sha256", ""), "manual_sha256": restored.get("manual_sha256", ""), "content": _last_content})
+	_set_baseline({"slot": id, "continuation_sha256": restored.get("continuation_sha256", ""), "manual_sha256": restored.get("manual_sha256", ""), "content": _last_content, "made": library.made(id)})
 	_manual_integrity_error = false
 	coordinator.notify_local_commit()
 	return _report_capture(OK)
@@ -419,7 +563,7 @@ func restore_selected_manual(id: String, verified_owner: String, epoch: int) -> 
 	var path: String = manual.get("path", "")
 	if store.payload_metadata(manual).is_empty(): return ERR_FILE_CORRUPT
 	# Only a durable intentional continuation authorizes replacing the city.
-	if store.stage(id, path).is_empty(): return ERR_CANT_CREATE
+	if store.stage(id, path, "", false, "", "", entry.get("manual_made", 1)).is_empty(): return ERR_CANT_CREATE
 	var continuation: String = _find_source(store, "", id).path
 	if not _host.session.load_city(continuation): return ERR_FILE_CORRUPT
 	_manual_integrity_error = false
@@ -463,6 +607,7 @@ func _stage_discard(cancellable: bool) -> Error:
 	if not manual.is_empty() and library.payload_metadata(manual).is_empty(): return ERR_FILE_CORRUPT
 	var continuation := ""
 	var tombstone := false
+	var made: int = _baseline.get("made", 1)
 	if not _baseline.is_empty() and _baseline.slot == slot_id and _baseline.get("forked", false):
 		# A branch forked during this session holds only its changes; the
 		# original slot keeps the remote state. Drop the branch, never restore it.
@@ -473,10 +618,12 @@ func _stage_discard(cancellable: bool) -> Error:
 		elif not manual.is_empty() and _baseline.continuation_sha256 == entry.get("manual_sha256", ""): continuation = manual.path
 		elif not _baseline_copy.is_empty() and FileAccess.get_sha256(_baseline_copy) == _baseline.continuation_sha256: continuation = _baseline_copy
 		# Otherwise the opened state is not retained exactly; keep the slot.
-	elif not manual.is_empty(): continuation = manual.path
+	elif not manual.is_empty():
+		continuation = manual.path
+		made = entry.get("manual_made", 1)
 	elif String(entry.get("commit_id", "")).is_empty(): tombstone = true
 	if not continuation.is_empty() or tombstone:
-		if library.stage(slot_id, continuation, "", tombstone).is_empty(): return ERR_CANT_CREATE
+		if library.stage(slot_id, continuation, "", tombstone, "", "", 0 if tombstone else made).is_empty(): return ERR_CANT_CREATE
 		coordinator.notify_local_commit()
 	_discarded = true
 	_discard_staged = not continuation.is_empty() or tombstone
@@ -526,6 +673,7 @@ func end_session() -> Error:
 	_discarded = false
 	_pending_recovery = {}
 	_recovery_fallback_error = OK
+	_opened_apart = false
 	return OK
 
 func shutdown() -> void:
@@ -594,14 +742,17 @@ func _local_library() -> CloudSaveStore:
 	return _local
 
 func _library() -> CloudSaveStore:
-	if owner.is_empty(): return _local_library()
+	return _library_for(owner)
+
+func _library_for(account: String) -> CloudSaveStore:
+	if account.is_empty(): return _local_library()
 	# The coordinator's store still holds this account until another verifies.
-	if owner == coordinator.status().owner or (coordinator.status().owner.is_empty() and store._owner == owner): return store
+	if account == coordinator.status().owner or (coordinator.status().owner.is_empty() and store._owner == account): return store
 	# One handle per parked account; reopening re-verifies every payload.
-	if _parked == null or _parked_owner != owner:
+	if _parked == null or _parked_owner != account:
 		_parked = CloudSaveStore.new(store._root)
-		_parked.open_library(owner)
-		_parked_owner = owner
+		_parked.open_library(account)
+		_parked_owner = account
 	return _parked
 
 func _set_baseline(value: Dictionary) -> void:

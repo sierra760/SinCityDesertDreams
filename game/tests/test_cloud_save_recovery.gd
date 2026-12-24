@@ -477,16 +477,23 @@ func test_background_recovery_does_not_clear_substituted_manual_integrity_error(
 	# Restore immutable fixture bytes before teardown, without mutating any city.
 	check_eq(SaveFormat._write_replacement(manual_path, original_manual), OK)
 
-func test_legacy_recovery_and_annual_backup_still_create_personal_sessions() -> void:
+func test_legacy_recovery_and_annual_backup_create_personal_sessions_and_autosaves_rejoin() -> void:
 	var old := cloud.slot_id
 	check_eq(SaveFormat.save(CityFileFlow.application_recovery_path(), host.sim.city, host.sim.snapshot()), OK)
 	check(host.load_city(CityFileFlow.application_recovery_path()))
 	check_ne(cloud.slot_id, old)
 	check_eq(host.save_path, "")
 	old = cloud.slot_id
-	check_eq(host.autosave(), OK)
-	var yearly := host.files.last_autosave_path()
-	check(host.load_city(yearly))
-	DirAccess.remove_absolute(yearly)
+	# The single yearly backup of earlier versions says nothing of its city.
+	check_eq(SaveFormat.save(CityFileFlow.autosave_path(), host.sim.city, host.sim.snapshot()), OK)
+	check(host.load_city(CityFileFlow.autosave_path()))
 	check_ne(cloud.slot_id, old)
+	check_eq(host.save_path, "")
+	# A rotating autosave goes on in the slot it was written for.
+	old = cloud.slot_id
+	check_eq(host.autosave(), OK)
+	var autosave := host.files.last_autosave_path()
+	check(host.load_city(autosave))
+	DirAccess.remove_absolute(autosave)
+	check_eq(cloud.slot_id, old)
 	check_eq(host.save_path, "")

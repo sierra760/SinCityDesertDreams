@@ -51,15 +51,15 @@ func _process(delta: float) -> void:
 
 
 ## Take the timed autosave early, under its own rules: only a changed city,
-## only at a quiet moment, never with autosaves turned off. False while the
-## moment is not quiet.
+## only at a quiet moment, never with autosaves turned off. Warnings that come
+## close together rewrite the newest copy. False while the moment is not quiet.
 func _autosave() -> bool:
 	var files := _host.files
 	var minutes := files.autosave_minutes()
 	if minutes <= 0 or not _host.in_game: return true
 	files.advance_autosave()
 	var due := maxi(Time.get_ticks_msec(), files._autosave_since + minutes * 60000)
-	files.advance_autosave(due)
+	files.advance_autosave(due, true)
 	var waiting := files._autosave_since >= 0 and files._autosave_since < due
 	# The interval starts again now rather than at the moment asked about.
 	if files._autosave_since == due: files._autosave_since = Time.get_ticks_msec()

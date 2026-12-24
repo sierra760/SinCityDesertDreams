@@ -715,7 +715,9 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 	var path := CityFileFlow.application_recovery_path() if recovery_path.is_empty() else recovery_path
 	# A copy another city left there, never opened since, joins that city's
 	# autosaves before this city's copy takes its place.
-	var preservation := files.preserve_unclaimed_recovery(path) if is_instance_valid(files) else OK
+	# One that stays because this city's copy goes elsewhere is left alone.
+	var stays := cloud_saves != null and cloud_saves.keeps_recovery_file(path)
+	var preservation := files.preserve_unclaimed_recovery(path) if is_instance_valid(files) and not stays else OK
 	if preservation != OK:
 		_background_save_error = preservation
 		return preservation
@@ -734,7 +736,7 @@ func suspend_for_background(recovery_path: String = "", resolve_round: bool = tr
 		files.note_recovery_copy(sim.city, path)
 	var cloud_error: Error = cloud_saves.capture_background(path if _background_save_error == OK else "") if cloud_saves != null else OK
 	if _background_save_error == OK and cloud_error == OK and is_instance_valid(files) and CityFileFlow.is_tracked_application_recovery_path(path):
-		if owns_fallback or files.preserve_unclaimed_recovery(fallback) == OK:
+		if owns_fallback or files.preserve_unclaimed_recovery(fallback, false) == OK:
 			files.retire_fallback_recovery()
 	return _background_save_error
 
