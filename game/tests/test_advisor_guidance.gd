@@ -498,3 +498,76 @@ func test_power_advice_uses_actual_conservation_budget_not_raw_generation() -> v
 	check_eq(power.network_summary().available_capacity,13)
 	check_eq(reason(ctx,&"power_shortage"),"reserve","conservation supports the whole load; this is reserve planning, not lost supply")
 	check(not bool(advice(ctx,&"power_shortage").get("urgent",true)))
+
+
+func test_homes_past_the_recreation_limit_lead_with_what_to_build() -> void:
+	var ctx := context(20000)
+	for x in range(10, 34):
+		for y in range(10, 110):
+			powered(ctx, x, y, Buildings.RES_1X1_FIRST)
+	var item := advice(ctx, &"recreation")
+	var text := String(item.get("text", ""))
+	check_eq(item.get("reason", ""), "decline")
+	check(text.contains("which holds back growth") and not text.contains("abandoned"), "nobody is leaving while demand holds: " + text)
+	ctx.stats.demand[0] = -400
+	item = advice(ctx, &"recreation")
+	text = String(item.get("text", ""))
+	check(text.contains("so homes are being abandoned"), text)
+	check(text.contains("homes for 24,000 people") and text.contains("support only 15,000"), text)
+	check(text.contains("Build 6 more City Parks"), text)
+	check(not text.contains("near"), text)
+	var entries: Array = ctx.system(&"newspaper").advice()
+	for entry: Dictionary in entries:
+		if int(entry.priority) < 900: # shortages and emergencies still come first
+			check_eq(entry.kind, &"recreation", "it leads the ordinary problems")
+			break
+	for i in 6: powered(ctx, 40 + 4 * i, 10, Buildings.LARGE_PARK)
+	check_eq(advice(ctx, &"recreation").get("reason", ""), "growth", "six are enough")
+
+
+func test_shops_and_factories_past_their_limits_say_so() -> void:
+	var ctx := context(20000)
+	for x in range(10, 30):
+		for y in range(10, 110):
+			powered(ctx, x, y, Buildings.IND_1X1_FIRST)
+	var industry := String(advice(ctx, &"connections").get("text", ""))
+	check(industry.contains("which holds back growth"), "no factory closes while demand holds: " + industry)
+	ctx.stats.demand[2] = -400
+	check(String(advice(ctx, &"connections").get("text", "")).contains("so factories are closing"))
+	check(industry.contains("20,000 jobs") and industry.contains("support only 15,000") and industry.contains("Build 1 more rail station before"), industry)
+	for x in range(40, 60):
+		for y in range(10, 110):
+			powered(ctx, x, y, Buildings.COM_1X1_FIRST)
+	var commerce := String(advice(ctx, &"commerce").get("text", ""))
+	check(commerce.contains("which holds back growth"), commerce)
+	ctx.stats.demand[1] = -400
+	check(String(advice(ctx, &"commerce").get("text", "")).contains("so some are closing"))
+	check(commerce.contains("20,000 jobs") and commerce.contains("Build 5 more transit stations"), commerce)
+
+
+func test_traffic_advice_follows_how_people_travel() -> void:
+	var ctx := context()
+	ctx.stats.average_traffic = 200
+	var transport := TransportSystem.new()
+	ctx.systems[&"transport"] = transport
+	transport.setup(ctx)
+	transport.load({"attempted": 100, "completed": 100, "long_trips": 10})
+	var text := String(advice(ctx, &"traffic").get("text", ""))
+	check(text.contains("second road") and text.contains("few people would ride"), text)
+	transport.load({"attempted": 100, "completed": 100, "long_trips": 60})
+	text = String(advice(ctx, &"traffic").get("text", ""))
+	check(text.contains("bus, rail or subway stations"), text)
+	transport.load({"attempted": 100, "completed": 100, "long_trips": 10, "riders_month": {"bus": 30}})
+	check(String(advice(ctx, &"traffic").get("text", "")).contains("bus, rail or subway stations"), "people ride already")
+
+
+func test_finance_advice_for_a_broke_mayor() -> void:
+	var ctx := context()
+	var budget := BudgetSystem.new()
+	ctx.systems[&"budget"] = budget
+	budget.setup(ctx)
+	ctx.city.funds = -8040
+	ctx.stats.bonds.append({"principal": 100000, "rate": 8, "age": 0, "issued_year": 1950})
+	var text := String(advice(ctx, &"treasury").get("text", ""))
+	check(text.contains("-$8,040") and text.contains("nothing that costs money can be built"), text)
+	check(text.contains("Bond interest alone is $8,000 a year"), text)

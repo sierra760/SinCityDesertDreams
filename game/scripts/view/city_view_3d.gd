@@ -342,7 +342,7 @@ func _ready() -> void:
 	underground_legend.add_theme_font_size_override("font_size",UITheme.FONT_SMALL)
 	underground_legend.add_theme_color_override("font_color",Color("f5edd8"))
 	underground_legend.add_theme_stylebox_override("normal",OverlayLegend.panel_style())
-	underground_legend.text = "Water: blue supplied · orange dry\nShaded lots carry water.\n◇ Pump · ○ Tower · ■ Treatment · △ Desalination\nInspect for facility and supply details."
+	underground_legend.text = "Water: blue has water · orange dry\nShaded lots carry water.\n◇ Pump · ○ Tower · ■ Treatment · △ Desalination\nInspect for facility and supply details."
 	underground_legend.visible = _underground
 	add_child(underground_legend)
 	overlay_legend = OverlayLegend.new()

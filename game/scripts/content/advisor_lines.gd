@@ -62,7 +62,7 @@ const LINES: Dictionary = {
 	&"traffic": {
 		"title": "Traffic",
 		"lines": [
-			"Traffic is backed up from one end of town to the other. More roads, or rail and buses to get people off them.",
+			"Traffic is backed up from one end of town to the other. Give the busiest streets a second way around.",
 			"Commuters are spending their lives at intersections. Give them another way through.",
 			"The roads are full. Build around the jam, not into it.",
 		],
@@ -72,7 +72,7 @@ const LINES: Dictionary = {
 		"lines": [
 			"Residents want to get around and there's no way to do it. Roads and rail, connected, to every district.",
 			"A town with no way through it is just houses. Lay some road.",
-			"Rail would carry the workers the roads can't. Consider a line and a station or two.",
+			"Homes far from any job need a faster way there. A highway or a rail line with a station at each end would do it.",
 		],
 	},
 	&"pollution": {

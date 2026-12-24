@@ -65,8 +65,15 @@ const BOND_DEFAULT := 10000
 const MAX_BONDS := 50
 ## Existing debt raises the credit index by debt × DEBT_WEIGHT / city value.
 const DEBT_WEIGHT := 2.5
-## The bank refuses to lend once the credit index reaches this value.
+## The bank refuses a bond that would bring the credit index to this value.
 const CREDIT_LIMIT := 6
+## Percent of a year's income the interest on all bonds may take.
+const INTEREST_SHARE := 40
+## Total debt the bank allows whatever the city earns or is worth, so a new
+## city can take a first loan.
+const STARTER_DEBT := BOND_DEFAULT
+## Years between reminders while the books keep closing below zero.
+const DEFICIT_REMINDER_YEARS := 3
 
 ## Range of the prime rate in percent.
 const PRIME_MIN := 4

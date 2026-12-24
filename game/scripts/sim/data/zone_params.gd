@@ -108,8 +108,24 @@ const GROWTH_PEOPLE_PER_STEP := 4
 ## zone_boom needs this much demand and this many finished lots in a month.
 const BOOM_DEMAND := 500
 const BOOM_DEVELOPMENTS := 12
-## abandonment_wave needs this many declines in a month.
-const WAVE_DECLINES := 8
+## abandonment_wave needs abandoned lots to rise by this many, and by this
+## percent of the city's lots, over their lowest count in this many months.
+const WAVE_LOTS := 8
+const WAVE_PERCENT := 3
+const WAVE_MONTHS := 12
+## What the story can blame, by key into its text.
+const WAVE_CAUSES: Array[StringName] = [&"power", &"road", &"pollution", &"crime", &"commute", &"taxes",
+	&"recreation", &"jobs", &"customers", &"orders"]
+const CAUSE_POWER := 0
+const CAUSE_ROAD := 1
+const CAUSE_POLLUTION := 2
+const CAUSE_CRIME := 3
+const CAUSE_COMMUTE := 4
+const CAUSE_TAXES := 5
+const CAUSE_RECREATION := 6
+const CAUSE_JOBS := 7
+const CAUSE_CUSTOMERS := 8
+const CAUSE_ORDERS := 9
 
 # ── Building roster helpers ──────────────────────────────────────────────
 

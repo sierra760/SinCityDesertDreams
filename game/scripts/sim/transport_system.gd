@@ -74,6 +74,8 @@ var _riders_month := {&"bus": 0, &"rail": 0, &"subway": 0}
 var _unreachable := 0.0
 var _attempted := 0
 var _completed := 0
+## Trips of the last pass that went far enough for a station to pay off.
+var _long_trips := 0
 var _cursor := 0
 var _jam_cooldown := 0
 var _context: WeakRef
@@ -115,6 +117,7 @@ func monthly(ctx: SimContext, _phase: int = 0) -> void:
 	_riders_month = {&"bus": 0, &"rail": 0, &"subway": 0}
 	_attempted = 0
 	_completed = 0
+	_long_trips = 0
 	_expanded = 0
 	var origins := _collect_origins(city)
 	var total := origins.size()
@@ -182,6 +185,26 @@ func trips_completed() -> int:
 	return _completed
 
 
+## Whether the city's trips would use stations: people already ride, or most
+## trips are long. A trip ends at the nearest job, so where jobs are close by
+## the ride never repays the time spent entering a station.
+func transit_worthwhile() -> bool:
+	return monthly_ridership() > 0 or (_long_trips > 0 and _long_trips * 2 >= _completed)
+
+
+## One line on why nobody rides from a kind of station (bus, rail, subway), or
+## "" while people do or no trip has been made yet.
+func empty_station_reason(city: City, mode: StringName) -> String:
+	if int(_riders_month[mode]) > 0 or int(_riders_year[mode]) > 0 or _attempted == 0:
+		return ""
+	if mode != &"bus":
+		var station := Buildings.RAIL_STATION if mode == &"rail" else Buildings.SUBWAY_STATION
+		var footprint := Buildings.size(station)
+		if city.building.data.count(station) <= footprint.x * footprint.y:
+			return "None: a line needs at least two stations"
+	return "None: driving to the nearest job is quicker"
+
+
 ## States searched by last month's pass; bounded by PASS_SEARCH_BUDGET.
 func states_searched() -> int:
 	return _expanded
@@ -228,6 +251,7 @@ func save() -> Dictionary:
 		"unreachable": _unreachable,
 		"attempted": _attempted,
 		"completed": _completed,
+		"long_trips": _long_trips,
 		"cursor": _cursor,
 		"jam_cooldown": _jam_cooldown,
 	}
@@ -241,6 +265,7 @@ func load(data: Dictionary) -> void:
 	_unreachable = float(data.get("unreachable", 0.0))
 	_attempted = int(data.get("attempted", 0))
 	_completed = int(data.get("completed", 0))
+	_long_trips = maxi(0, int(data.get("long_trips", 0)))
 	if _attempted > 0 and _completed >= 0 and _completed <= _attempted:
 		# The pass derives the share from these counts. Saved JSON keeps only
 		# about fifteen digits of the float, and zone growth truncates with it.
@@ -341,6 +366,8 @@ func _run_trip(city: City, anchor_tile: int, weight: int, traffic: PackedByteArr
 	var arrival := _search(start)
 	if arrival < 0:
 		return false
+	if _dist[arrival] >= TransportParams.LONG_TRIP_COST:
+		_long_trips += 1
 	var used_bus := false
 	var used_rail := false
 	var used_subway := false

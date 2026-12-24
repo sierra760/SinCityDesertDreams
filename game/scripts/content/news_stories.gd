@@ -151,7 +151,7 @@ const STORIES: Dictionary = {
 			"Tumbleweeds Reclaim A Block Of {city}",
 		],
 		"body": [
-			"Another {count} buildings around {place} were left empty this month. Owners cite a mix of taxes, traffic, crime and the general feeling that the grass is greener anywhere with grass.",
+			"Another {count} buildings around {place} were left empty in recent months. {cause}",
 			"The council was asked what it intends to do. Mayor {mayor} said the matter was under review, which is what mayors say.",
 		],
 	},
@@ -316,13 +316,13 @@ const STORIES: Dictionary = {
 	&"bankruptcy": {
 		"priority": URGENT, "decay": ONCE,
 		"headlines": [
-			"{city} Broke; Treasury Empty, Creditors Circling",
+			"{city} Broke; Treasury Empty And Then Some",
 			"City Declares Bankruptcy",
 			"Mayor {mayor} Presides Over An Empty Vault",
-			"Bond Holders Arrive; Cash Does Not",
+			"Bills Arrive On Time; Cash Does Not",
 		],
 		"body": [
-			"The city treasury ran dry this month and {city} has declared itself bankrupt. Bond interest went unpaid, services were cut, and the courthouse clock was pawned for scrap.",
+			"The city treasury has sunk so far below zero that {city} has declared itself bankrupt. The bills still come due each year, and nothing new can be built until the books recover.",
 			"Mayor {mayor} faces a hard year. The Dispatch, unpaid for its municipal notices, will continue publishing out of spite.",
 		],
 	},
@@ -870,12 +870,12 @@ const STORIES: Dictionary = {
 		"headlines": [
 			"{city} Spends More Than It Takes In",
 			"Books Close In The Red For {year}",
-			"Treasury Shrinks; Council Eyes The Bond Desk",
+			"Treasury Below Zero; Council Counts Paper Clips",
 			"Deficit Year For {city}; Treasurer Sharpens Pencil",
 		],
 		"body": [
 			"The city closed its books for {year} with a deficit, leaving the treasury at {count}. Costs outran taxes, which is easy to do and hard to undo.",
-			"Options on the table include higher taxes, lower funding, or a bond. Mayor {mayor} was seen studying all three and enjoying none.",
+			"Nothing new can be built until the treasury is above zero again. That leaves trimming funding or adjusting taxes, and Mayor {mayor} was seen studying both and enjoying neither.",
 		],
 	},
 	&"port_opened": {
@@ -1066,7 +1066,22 @@ const DISTRICTS: Array[String] = [
 	"the southwest corner", "the south end", "the southeast corner",
 ]
 
-const PLACEHOLDERS: Array[String] = ["city", "mayor", "year", "count", "place", "kind", "event", "date"]
+const PLACEHOLDERS: Array[String] = ["city", "mayor", "year", "count", "place", "kind", "event", "date", "cause"]
+
+## What emptied the buildings of an abandonment wave, by the cause reported.
+const WAVE_CAUSE_TEXT: Dictionary = {
+	"power": "Most had lost their power, and nobody stays long in a dark building in the desert.",
+	"road": "Most have no road close enough to reach, which makes moving out hard and staying harder.",
+	"pollution": "Owners blame the dirty air, and the Dispatch can smell why.",
+	"crime": "Owners blame crime, and several asked not to be quoted.",
+	"commute": "Residents say they cannot get from home to a job in reasonable time.",
+	"taxes": "Owners blame taxes, and brought the receipts.",
+	"recreation": "The city has more homes than its attractions can support. City Parks, stadiums, zoos and marinas would make room for more.",
+	"jobs": "There are more homes than the city's jobs and shops can support.",
+	"customers": "Shopkeepers say there are not enough customers to go around.",
+	"orders": "Factory owners say there are not enough orders to go around.",
+}
+const WAVE_CAUSE_UNKNOWN := "Owners cite a mix of taxes, traffic, crime and the general feeling that the grass is greener anywhere with grass."
 
 
 static func kinds() -> Array[StringName]:
@@ -1189,6 +1204,7 @@ static func values_for(kind: StringName, args: Dictionary, city_name: String, ma
 		"kind": kind_text(kind, args),
 		"event": String(args.get("event","City event")),
 		"date": String(args.get("date","next month")),
+		"cause": String(WAVE_CAUSE_TEXT.get(str(args.get("cause", "")), WAVE_CAUSE_UNKNOWN)),
 	}
 
 

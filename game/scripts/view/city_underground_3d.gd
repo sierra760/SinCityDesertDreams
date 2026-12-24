@@ -26,6 +26,8 @@ var emitted_cells := 0
 ## Detached projection inputs of the current mesh: underground, building,
 ## zone and flag bytes, then the serialized surface inputs. Empty when no mesh.
 var _inputs: Array = []
+## Mains that hold water with nothing drawing on them yet, drawn as supplied.
+var _charged := PackedByteArray()
 ## Each tile's finished triangles (faces, colors, normals) and each row's
 ## concatenation of them, in the row-major order of a full build.
 var _cell_faces: Array[PackedVector3Array] = []
@@ -128,6 +130,9 @@ func refresh() -> void:
 		return
 	var surface := var_to_bytes(CityOverlay3D.surface_inputs(city))
 	var now: Array = [city.underground.data, city.building.data, city.zone.data, city.flags.data]
+	_charged = WaterSystem.charged_mains(city) if _inputs.is_empty() or now != _inputs.slice(0, 4) else _inputs[5]
+	now.append(surface)
+	now.append(_charged)
 	var dirty := PackedByteArray()
 	dirty.resize(City.WIDTH * City.HEIGHT)
 	var full: bool = _inputs.is_empty() or surface != _inputs[4]
@@ -140,7 +145,7 @@ func refresh() -> void:
 		_ground_facets.clear()
 		for list: Array in [_cell_faces, _cell_colors, _cell_normals]: list.resize(dirty.size())
 		for list: Array in [_row_faces, _row_colors, _row_normals]: list.resize(City.HEIGHT)
-	_inputs = [now[0].duplicate(), now[1].duplicate(), now[2].duplicate(), now[3].duplicate(), surface]
+	_inputs = [now[0].duplicate(), now[1].duplicate(), now[2].duplicate(), now[3].duplicate(), surface, _charged]
 	emitted_cells = 0
 	var ground_sampling := CityGeometry3D.begin_ground_sampling(city)
 	var railway := RailwayOverlay.new()
@@ -182,7 +187,7 @@ func refresh() -> void:
 func _mark_changes(now: Array, dirty: PackedByteArray) -> bool:
 	var changed := false
 	var radius := reach()
-	for layer: int in 4:
+	for layer: int in [0, 1, 2, 3, 5]:
 		if now[layer] == _inputs[layer]: continue
 		var before = _inputs[layer]
 		var after = now[layer]
@@ -230,7 +235,7 @@ func _cell(x: int, y: int, code: int, id: int, lot: bool, faces: PackedVector3Ar
 	var cell := Vector2i(x, y)
 	var cells: Array[Vector2i] = []
 	if not decoded.pipe_mask and not decoded.subway_mask and not lot: return
-	var service_color := PIPE_WET if city.is_watered(x,y) else PIPE_DRY
+	var service_color := PIPE_WET if city.is_watered(x,y) or _charged[y * City.WIDTH + x] != 0 else PIPE_DRY
 	if lot:
 		_lot(cell, LOT_WET if city.is_watered(x,y) else LOT_DRY, faces, colors)
 		# Developed and prepared agricultural lots conduct on every side,

@@ -16,6 +16,8 @@ const VISITOR_TAX_WARNING := 12
 const GROWTH_CAP_PERCENT := 90
 const EMERGENCY := 1000
 const ESSENTIAL := 900
+## The city is shrinking and one building kind would stop it.
+const DECLINE := 800
 const SERIOUS := 700
 const WARNING := 500
 const OPPORTUNITY := 100

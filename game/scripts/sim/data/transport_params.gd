@@ -21,6 +21,9 @@ const BUS_STEP := 2
 const RAIL_STEP := 1
 const SUBWAY_STEP := 1
 const STATION_STEP := 4
+## Travel cost from which a trip is long enough for a station to repay its
+## entry: six road tiles.
+const LONG_TRIP_COST := 6 * ROAD_STEP
 const PLATFORM_STEP := 1
 ## Largest step price; the search buckets pending states by cost modulo this plus one.
 const MAX_STEP := 4

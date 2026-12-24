@@ -185,7 +185,8 @@ building pick proxies obstructing them.
 The underground water view shows explicit pipes together with the implicit
 conduits in developed lots, including water facilities. Blue connections and
 blue shaded footprints are watered; orange connections and brown shaded
-footprints are dry. Adjacent conducting lots connect without additional pipes;
+footprints are dry. A main with a running source and nobody left unserved is
+blue along its whole length, before any building connects to it. Adjacent conducting lots connect without additional pipes;
 roads and undeveloped zones require explicit pipe runs. Plain pipe endpoints
 visually attach to neighboring lots even in older saves whose stored mask omits
 that attachment; rendering never changes those masks. Pumps have diamond marks,

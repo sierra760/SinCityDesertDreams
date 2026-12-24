@@ -363,3 +363,90 @@ func test_registers_as_the_zones_system() -> void:
 		if Simulation.SCHEDULE[d].has(&"zones"):
 			scheduled += 1
 	check_eq(scheduled, 2, "two monthly phases, one per half of the map")
+
+
+## A street of finished homes, with `empty` of them already abandoned.
+func _wave_town(homes: int, empty: int) -> City:
+	var c := flat_city()
+	for i in homes:
+		c.stamp_building(10 + i % 80, 10 + i / 80, Buildings.ABANDONED_1X1_A if i < empty else Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	return c
+
+
+func _set_empty(c: City, homes: int, empty: int) -> void:
+	for i in homes:
+		c.building.put(10 + i % 80, 10 + i / 80, Buildings.ABANDONED_1X1_A if i < empty else Buildings.RES_1X1_FIRST)
+
+
+## Month-end news with `counts` empty lots, one entry per month.
+func _wave_months(homes: int, start: int, counts: Array, reload_at: int = -1) -> Array[int]:
+	var c := _wave_town(homes, start)
+	var ctx := make_context(c)
+	var sys := make_system(ctx)
+	var told: Array[int] = []
+	for month in counts.size():
+		if month == reload_at:
+			var saved: Dictionary = JSON.parse_string(JSON.stringify(sys.save()))
+			sys = make_system(ctx)
+			sys.load(saved)
+		_set_empty(c, homes, int(counts[month]))
+		ctx.events.clear()
+		# Any city loses and refills lots: churn alone must not make the news.
+		sys._declines = 60
+		sys._take_census(c, ctx.stats)
+		sys._report_news(ctx)
+		for story in ctx.events.news:
+			if story["kind"] == &"abandonment_wave":
+				told.append(month)
+				check_gt(int(story["args"]["count"]), 0)
+	return told
+
+
+func test_wave_story_ignores_lots_that_fill_up_again() -> void:
+	check_eq(_wave_months(1000, 60, [62, 58, 61, 60, 57, 63, 60, 62]), [] as Array[int], "steady turnover is not a wave")
+	check_eq(_wave_months(1000, 400, [380, 350, 320, 300, 280]), [] as Array[int], "a shrinking count is good news")
+
+
+func test_wave_story_scales_with_the_city() -> void:
+	check_eq(_wave_months(100, 0, [9, 9]), [0] as Array[int], "nine empty homes are news in a village")
+	check_eq(_wave_months(1000, 0, [9, 9, 9]), [] as Array[int], "but not in a town of a thousand")
+	check_eq(_wave_months(1000, 0, [10, 20, 29, 30]), [3] as Array[int], "a slow rise counts over the year")
+
+
+func test_wave_story_runs_once_per_wave() -> void:
+	var rising: Array = [40, 80, 120, 160, 200, 240, 280]
+	check_eq(_wave_months(1000, 0, rising), [0] as Array[int], "one wave is one story")
+	check_eq(_wave_months(1000, 0, rising, 3), [0] as Array[int], "and reloading does not repeat it")
+	var calm: Array = []
+	calm.resize(13)
+	calm.fill(40)
+	check_eq(_wave_months(1000, 0, [40] + calm + [90]), [0, 14] as Array[int], "a second wave after a quiet year is news again")
+
+
+func test_wave_story_names_the_real_cause() -> void:
+	for want: String in ["power", "road", "pollution", "crime", "taxes", "recreation", "jobs"]:
+		var c := _wave_town(400, 0)
+		for y in range(9, 16):
+			for x in range(8, 92):
+				if want != "power":
+					c.set_flag(x, y, TileFlags.POWERED | TileFlags.WATERED, true)
+		if want != "road":
+			road_row(c, 9, 10, 89)
+			road_row(c, 15, 10, 89)
+		var ctx := make_context(c)
+		if want == "pollution": c.pollution.data.fill(255)
+		if want == "crime": c.crime.data.fill(255)
+		if want == "taxes": ctx.stats.tax_residential = 20
+		if want == "recreation":
+			# Shops enough for everyone, and homes far past the recreation limit.
+			for y in range(20, 80, 3):
+				for x in range(10, 88, 3):
+					c.stamp_building(x, y, Buildings.RES_3X3_FIRST, Zones.RES_HIGH)
+		var sys := make_system(ctx)
+		if want in ["recreation", "jobs", "taxes"]:
+			for _m in 12: sys._update_demand(ctx)
+		sys._lost.fill(0)
+		sys._bind(c)
+		var connected := (c.flags.at(20, 10) & TileFlags.POWERED) != 0 and ZoneSys.has_access(c, Rect2i(20, 10, 1, 1))
+		check_eq(String(Params.WAVE_CAUSES[sys._cause_of_loss(Vector2i(20, 10), 10 * City.WIDTH + 20, 0, connected)]), want)
+		sys._unbind()

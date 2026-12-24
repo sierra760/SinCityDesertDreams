@@ -131,3 +131,56 @@ func test_real_builder_connects_cuts_rejoins_and_saves_water_service() -> void:
 	sim.systems.clear()
 	sim._system_index.clear()
 	sim.free()
+
+
+func _pipe_color(renderer: CityUnderground3D, cell: Vector2i) -> Color:
+	var arrays := renderer.mesh_instance.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in points.size():
+		var p := points[i]
+		if p.x > cell.x and p.x < cell.x + 1 and p.z > cell.y and p.z < cell.y + 1: return colors[i]
+	return Color.BLACK
+
+
+func _near(a: Color, b: Color) -> bool:
+	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() < .02
+
+
+## A main with a running pump and nothing to serve looks supplied, and so does
+## its far end past the last building; stored flags keep their meaning.
+func test_a_running_main_does_not_look_dry() -> void:
+	var city := flat_city()
+	city.stamp_building(10, 10, Buildings.WATER_PUMP)
+	for x in range(11, 30): city.underground.put(x, 10, UtilityParams.pipe_code(UtilityParams.EW_MASK))
+	var ctx := make_context(city)
+	var water := WaterSystem.new()
+	water.setup(ctx)
+	water.monthly(ctx)
+	var renderer := CityUnderground3D.new()
+	renderer.bind_city(city)
+	check(_near(_pipe_color(renderer, Vector2i(20, 10)), CityUnderground3D.PIPE_DRY), "no power, no water")
+	city.set_flag(10, 10, TileFlags.POWERED, true)
+	water.monthly(ctx)
+	renderer.refresh()
+	check(not city.is_watered(20, 10), "the stored flag is left alone")
+	var saved := SaveFormat.encode_city(city)
+	check(_near(_pipe_color(renderer, Vector2i(20, 10)), CityUnderground3D.PIPE_WET), "a powered main holds water before anyone connects")
+	city.stamp_building(20, 11, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	water.monthly(ctx)
+	renderer.refresh()
+	check(city.is_watered(20, 11))
+	check(_near(_pipe_color(renderer, Vector2i(28, 10)), CityUnderground3D.PIPE_WET), "and past the last building")
+	var fresh := CityUnderground3D.new()
+	fresh.bind_city(city)
+	check(renderer.mesh_instance.mesh.surface_get_arrays(0) == fresh.mesh_instance.mesh.surface_get_arrays(0), "a refresh equals a new drawing")
+	fresh.free()
+	# Too many customers: what is short of water stays orange.
+	for y in range(12, 40):
+		for x in range(11, 30): city.stamp_building(x, y, Buildings.RES_1X1_FIRST, Zones.RES_LOW)
+	water.monthly(ctx)
+	renderer.refresh()
+	check(water.is_shortage())
+	check(_near(_pipe_color(renderer, Vector2i(28, 10)), CityUnderground3D.PIPE_WET) == city.is_watered(28, 10), "a short network shows what it serves")
+	check(not saved.is_empty())
+	renderer.free()

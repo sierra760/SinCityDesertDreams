@@ -168,6 +168,32 @@ func test_budget_bonds_issue_and_repay() -> void:
 	check_eq(city.funds, before, "principal paid back")
 
 
+func test_budget_quote_compares_interest_with_income() -> void:
+	var w: BudgetWindow = _mount(BudgetWindow.new())
+	w.bind(sim)
+	w.open()
+	w.set_bond_amount(5000)
+	var quote: Dictionary = sim.get_system(&"budget").call("bond_quote", 5000)
+	check(bool(quote["eligible"]))
+	check(w.quote_text().contains("Interest on all bonds would be %s a year" % UIFactory.format_amount(int(quote["total_interest"]))), w.quote_text())
+	check(w.quote_text().contains("The city earns about %s a year" % UIFactory.format_amount(int(quote["yearly_income"])))
+		or int(quote["yearly_income"]) == 0 and w.quote_text().contains("no income yet"), w.quote_text())
+	check_eq(w._quote_label.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART, "the longer line wraps on a phone")
+
+
+func test_budget_tells_a_broke_mayor_what_is_left() -> void:
+	var w: BudgetWindow = _mount(BudgetWindow.new())
+	w.bind(sim)
+	w.open()
+	check(not w._broke_label.visible, "nothing to say while there is money")
+	var before := city.funds
+	city.funds = -300
+	w.refresh()
+	check(w._broke_label.visible)
+	check(w._broke_label.text.contains("You can still change taxes"), w._broke_label.text)
+	city.funds = before
+
+
 func test_budget_review_closes_with_done() -> void:
 	var w: BudgetWindow = _mount(BudgetWindow.new())
 	w.bind(sim)

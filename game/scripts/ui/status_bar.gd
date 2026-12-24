@@ -778,6 +778,8 @@ static func alerts_for(sim: Simulation) -> PackedStringArray:
 		out.append("Emergency: " + DisasterParams.display_name(kind) if kind != &"" else "Emergency")
 	if sim.stats.bankrupt:
 		out.append("Bankrupt")
+	elif sim.city != null and sim.city.funds < 0:
+		out.append("Treasury below zero")
 	return out
 
 

@@ -114,6 +114,10 @@ the construction tools follow when they lay pipes and subways.
    enough units remain for the full `UtilityParams.water_load(id)`, a pipe or
    conduit spending nothing. Consumers past the budget stay dry, farthest from
    the seed last.
+   A pipe past the last building therefore stays unwatered however much is to
+   spare. The Underground view does not draw it as dry: `charged_mains()`
+   finds the pipes of every network that has a running source and serves all
+   it holds. That is for drawing only; the flags keep the meaning above.
 7. **Treatment.** The city's consumption counts as treated when
    `treatment_plants * TREATMENT_COVERAGE >= consumed` (zero consumption
    is always treated). `treatment_adequate()` and the network summary expose

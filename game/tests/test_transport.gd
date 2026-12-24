@@ -401,3 +401,50 @@ func test_congestion_keeps_new_light_trips_and_ignores_the_decay_floor() -> void
 	var traffic := PackedByteArray([140, 3, 3, 2])
 	check_eq(TransportSystem._average(traffic, prior), 71)
 	check_eq(TransportSystem._average(PackedByteArray([3, 2, 1]), PackedByteArray([3, 2, 1])), 0)
+
+
+## A home `gap` road tiles from the only shop, with a bus depot on the way.
+func _depot_street(gap: int) -> City:
+	var c := flat_city()
+	_road_row(c, 30, 10, 11 + gap)
+	c.stamp_building(10, 29, HOUSE, Zones.RES_LOW)
+	c.stamp_building(11 + gap, 29, SHOP, Zones.COM_LOW)
+	c.stamp_building(12, 31, Buildings.BUS_DEPOT)
+	return c
+
+
+func test_an_unused_station_says_why() -> void:
+	var near := _context(_depot_street(3))
+	var t := _transport(near)
+	check_eq(t.empty_station_reason(near.city, &"bus"), "", "nothing to say before anyone has traveled")
+	_pass(t, near)
+	check_eq(int(t.monthly_riders_by_mode()[&"bus"]), 0)
+	check(t.empty_station_reason(near.city, &"bus").contains("quicker"), t.empty_station_reason(near.city, &"bus"))
+	near.city.stamp_building(40, 40, Buildings.SUBWAY_STATION)
+	check(t.empty_station_reason(near.city, &"subway").contains("at least two stations"))
+	near.city.stamp_building(60, 40, Buildings.SUBWAY_STATION)
+	check(t.empty_station_reason(near.city, &"subway").contains("quicker"))
+	check(not t.transit_worthwhile(), "short trips do not call for stations")
+	var far := _context(_depot_street(25))
+	var used := _transport(far)
+	_pass(used, far)
+	check_gt(int(used.monthly_riders_by_mode()[&"bus"]), 0, "a long street fills the depot")
+	check_eq(used.empty_station_reason(far.city, &"bus"), "")
+	check(used.transit_worthwhile())
+
+
+func test_long_trips_are_counted_and_saved() -> void:
+	var c := flat_city()
+	_road_row(c, 30, 10, 26)
+	c.stamp_building(10, 29, HOUSE, Zones.RES_LOW)
+	c.stamp_building(26, 29, SHOP, Zones.COM_LOW)
+	var ctx := _context(c)
+	var t := _transport(ctx)
+	_pass(t, ctx)
+	check_eq(t.trips_completed(), 1)
+	check(t.transit_worthwhile(), "a long drive would repay a station")
+	var again := _transport(ctx)
+	again.load(JSON.parse_string(JSON.stringify(t.save())))
+	check(again.transit_worthwhile())
+	again.load({"attempted": 1, "completed": 1})
+	check(not again.transit_worthwhile(), "an older save says nothing about trip length")

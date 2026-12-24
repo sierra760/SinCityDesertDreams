@@ -151,7 +151,11 @@ func test_bond_cap_and_amount_range() -> void:
 	c.stamp_building(10, 10, Buildings.FUSION_PLANT)
 	c.stamp_building(20, 10, Buildings.FUSION_PLANT)
 	c.stamp_building(30, 10, Buildings.FUSION_PLANT)
+	# Enough taxpayers for the interest on every bond the cap allows.
+	for i in 150:
+		c.stamp_building(3 * (i % 30), 40 + 3 * (i / 30), COM_TOP, Zones.COM_HIGH)
 	var ctx := make_ctx(c)
+	ctx.stats.tax_commercial = 20
 	var b := make_budget(ctx)
 	b.monthly(ctx)
 	check(not bool(b.bond_quote(BudgetParams.BOND_MAX * 10)["eligible"]), "oversized bond refused")
@@ -443,3 +447,112 @@ func test_transit_fare_forecast_uses_ridership_without_booking_it() -> void:
 	check_eq(budget.save(), before)
 	budget.monthly(ctx)
 	check_eq(ctx.stats.ledger[&"transit_fares"], 100)
+
+
+func test_a_new_city_can_take_one_small_loan() -> void:
+	var c := flat_city(20000)
+	var ctx := make_ctx(c)
+	var b := make_budget(ctx)
+	var first := b.bond_quote(BudgetParams.BOND_DEFAULT)
+	check(bool(first["eligible"]), "no income and nothing built still gets a first loan: " + String(first["reason"]))
+	check_eq(int(first["yearly_income"]), 0)
+	check(not bool(b.bond_quote(BudgetParams.BOND_MAX)["eligible"]), "an empty map does not carry the largest bond")
+	check(b.issue_bond(BudgetParams.BOND_DEFAULT))
+	check(not b.issue_bond(BudgetParams.BOND_MIN), "there is no second loan without income")
+
+
+func test_the_bank_weighs_interest_against_income() -> void:
+	# A very valuable city that earns little: value alone would lend millions.
+	var c := zoned_city()
+	for i in 6:
+		c.stamp_building(10 * i, 60, Buildings.FUSION_PLANT)
+	var ctx := make_ctx(c)
+	ctx.stats.tax_residential = 20
+	ctx.stats.tax_commercial = 20
+	var b := make_budget(ctx)
+	b.monthly(ctx)
+	var income := b.estimated_income()
+	check_gt(income, 0)
+	var quote := b.bond_quote(BudgetParams.BOND_MAX)
+	check(not bool(quote["eligible"]))
+	check(String(quote["reason"]).contains("interest would reach"), quote["reason"])
+	check(String(quote["reason"]).contains(NoticeLines.money(income)), quote["reason"])
+	while b.issue_bond(BudgetParams.BOND_MIN):
+		pass
+	var interest := 0
+	for bond in ctx.stats.bonds:
+		interest += int(bond["principal"]) * int(bond["rate"])
+	check_ge(b.total_debt(), BudgetParams.STARTER_DEBT)
+	check_ge(income * BudgetParams.INTEREST_SHARE, interest, "all interest fits its share of income")
+	check_eq(int(b.bond_quote(BudgetParams.BOND_MIN)["total_interest"]),
+		(interest + BudgetParams.BOND_MIN * int(b.bond_quote(BudgetParams.BOND_MIN)["rate"])) / 100,
+		"the quote counts every bond and the new one")
+
+
+func test_the_offered_amount_is_accepted() -> void:
+	var ctx := make_ctx(zoned_city())
+	ctx.stats.tax_residential = 9
+	var b := make_budget(ctx)
+	b.monthly(ctx)
+	var reason := String(b.bond_quote(BudgetParams.BOND_MAX)["reason"])
+	check(reason.contains("It would lend up to "), reason)
+	var offer := int(reason.get_slice("$", reason.get_slice_count("$") - 1).replace(",", ""))
+	check(bool(b.bond_quote(offer)["eligible"]), "the bank keeps its word on %d" % offer)
+	check(not bool(b.bond_quote(offer + BudgetParams.BOND_MIN)["eligible"]))
+
+
+func test_a_tax_rate_shown_for_a_minute_does_not_buy_a_loan() -> void:
+	var ctx := make_ctx(zoned_city())
+	var b := make_budget(ctx)
+	b.daily(ctx)
+	var before := int(b.bond_quote(10000)["yearly_income"])
+	ctx.stats.tax_residential = 20
+	ctx.stats.tax_commercial = 20
+	check_gt(b.estimated_income(), before)
+	check_eq(int(b.bond_quote(10000)["yearly_income"]), before, "the month's rates count, not this minute's")
+	for _d in GameClock.DAYS_PER_MONTH:
+		b.daily(ctx)
+	check_gt(int(b.bond_quote(10000)["yearly_income"]), before, "a rate held for a month does count")
+
+
+func test_debt_reminder_returns_while_the_treasury_stays_below_zero() -> void:
+	var c := flat_city(-500)
+	var ctx := make_ctx(c)
+	var b := make_budget(ctx)
+	var years: Array[int] = []
+	ctx.clock.day = GameClock.DAYS_PER_YEAR - 1
+	for year in 8:
+		ctx.events.clear()
+		if year == 5:
+			var saved: Dictionary = JSON.parse_string(JSON.stringify(b.save()))
+			b = make_budget(ctx)
+			b.load(saved)
+		b.yearly(ctx)
+		for notice in ctx.events.notices:
+			if notice["kind"] == &"fiscal_crisis":
+				years.append(year)
+		ctx.clock.day += GameClock.DAYS_PER_YEAR
+	check_eq(years, [0, 3, 6] as Array[int], "the first year, then every third")
+	c.funds = 100
+	b.yearly(ctx)
+	ctx.clock.day += GameClock.DAYS_PER_YEAR
+	c.funds = -100
+	ctx.events.clear()
+	b.yearly(ctx)
+	check_eq(ctx.events.notices.size(), 1, "a new spell starts over")
+	check(not (ctx.events.notices[0]["payload"] as Dictionary).has("count"))
+
+
+# Guards against: a city opened and not yet played being worth nothing to the
+# bank, whose quote then refuses a loan that would be granted.
+func test_bank_values_a_city_that_has_only_just_been_opened() -> void:
+	var c := flat_city()
+	for x in range(10, 30, 4): c.stamp_building(x, 10, Buildings.STADIUM)
+	var ctx := make_ctx(c)
+	var b := make_budget(ctx)
+	ctx.stats.city_value = 0
+	var opened := b.bond_quote(10000)
+	check_gt(int(opened["city_value"]), 0, "the quote counts what stands in the city")
+	check_eq(ctx.stats.city_value, 0, "asking changes nothing")
+	check(b.issue_bond(10000))
+	check_eq(int(opened["city_value"]), ctx.stats.city_value, "the quote and the loan agree")

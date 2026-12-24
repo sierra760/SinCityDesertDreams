@@ -11,6 +11,12 @@
 class_name NoticeLines
 extends RefCounted
 
+## A treasury that has stayed below zero for years after the first notice.
+const FISCAL_CRISIS_ONGOING: Dictionary = {
+	"title": "Still in Debt",
+	"body": "{city} has closed its books below zero {count} years in a row. The treasury stands at {amount}. {phrase}Nothing that costs money can be built until it is above zero again.\n\nYou can still change taxes, service funding and ordinances in Reports → Budget. Below {limit} the city is bankrupt.",
+}
+
 ## The recall warning when what is left cannot cover the casino's minimum
 ## bet, so nothing can be won back.
 const RECALL_WARNING_STRANDED: Dictionary = {
@@ -38,11 +44,11 @@ const NOTICES: Dictionary = {
 	},
 	&"fiscal_crisis": {
 		"title": "Fiscal Crisis",
-		"body": "The books closed {year} with the treasury at {amount}. Automatic budgeting is now off, so you will review the budget each January. Raise taxes, trim funding or issue a bond before the next January, or the banks will step in.",
+		"body": "The books closed {year} with the treasury at {amount}. {phrase}Nothing that costs money can be built until the treasury is above zero again. Automatic budgeting is now off, so you will review the budget each January.\n\nYou can still change taxes, service funding and ordinances. Trim spending in Reports → Budget first, because high taxes drive people away. Below {limit} the city is bankrupt.",
 	},
 	&"bankruptcy": {
 		"title": "Bankruptcy",
-		"body": "{city} can no longer meet its obligations. The treasury stands at {amount} against {count} of debt, and the council has declared the city bankrupt. The mayor's office remains open, but nobody is sure for how long.\n\nTo lift the bankruptcy, bring the treasury back up to at least {limit}: raise taxes, trim funding or repay bonds in Reports → Budget.",
+		"body": "{city} can no longer meet its obligations. The treasury stands at {amount} with {count} of bonds still to repay, and the council has declared the city bankrupt. You keep your office and the city keeps running, but nothing that costs money can be built.\n\nTo lift the bankruptcy, bring the treasury back up to at least {limit}: trim funding and set taxes in Reports → Budget. The books settle at the end of each year. A bond can be repaid only once the treasury holds the cash.",
 	},
 	&"exodus": {
 		"title": "The Gaming Resorts Leave",
@@ -188,6 +194,8 @@ static func render(kind: StringName, payload: Dictionary, city_name: String, may
 		lines = NOTICES[kind]
 		if kind == &"recall_warning" and payload.has("minimum") and int(payload.get("funds", 0)) < int(payload["minimum"]):
 			lines = RECALL_WARNING_STRANDED
+		elif kind == &"fiscal_crisis" and payload.has("count"):
+			lines = FISCAL_CRISIS_ONGOING
 	elif PROMPTS.has(kind):
 		lines = PROMPTS[kind]
 	else:
@@ -234,6 +242,8 @@ static func values_for(kind: StringName, payload: Dictionary, city_name: String,
 
 ## The article-and-noun phrase a disaster or base offer is written with.
 static func phrase_for(kind: StringName, payload: Dictionary) -> String:
+	if kind == &"fiscal_crisis":
+		return _year_result(payload)
 	var subject := StringName(String(payload.get("kind", "")))
 	if kind == &"disaster":
 		if DISASTER_PHRASES.has(subject):
@@ -242,6 +252,30 @@ static func phrase_for(kind: StringName, payload: Dictionary) -> String:
 	if MILITARY_PHRASES.has(subject):
 		return String(MILITARY_PHRASES[subject])
 	return "a " + NewsStories.kind_label(subject).to_lower()
+
+
+## What the year just closed did to the treasury, as a sentence; empty when the
+## notice does not carry it.
+static func _year_result(payload: Dictionary) -> String:
+	if not payload.has("net"):
+		return ""
+	var net := int(payload["net"])
+	var interest := int(payload.get("interest", 0))
+	var text := ("Last year the city lost %s" if net < 0 else "Last year the city gained %s") % money(absi(net))
+	if interest > 0:
+		text += (", with %s of bond interest among its bills" if net < 0 else " after %s of bond interest") % money(interest)
+	return text + ". "
+
+
+## What a mayor whose treasury is below zero can still do, for the budget and
+## the finance advisor. `income`, `expenses` and `interest` are for a year.
+static func broke_advice(income: int, expenses: int, interest: int) -> String:
+	var text := "Below zero, nothing that costs money can be built or cleared. You can still change taxes, service funding and ordinances. "
+	if interest > 0 and interest >= income:
+		return text + "Bond interest alone is %s a year and the city earns about %s, so cuts slow the losses but cannot end them. Only growth on land that is already zoned can turn this around. If there is no room left, go back to an earlier save." % [money(interest), money(income)]
+	if income > expenses:
+		return text + "At this pace the books gain about %s a year, so hold on and let the treasury recover." % money(income - expenses)
+	return text + "At this pace the city loses about %s a year. Trim spending before you raise taxes, because high taxes drive people away." % money(expenses - income)
 
 
 static func _count_text(payload: Dictionary) -> String:

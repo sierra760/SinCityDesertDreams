@@ -229,3 +229,16 @@ func test_included_cities_open_without_the_missing_water_warning() -> void:
 		var alerts := StatusBar.alerts_for(sim)
 		check_eq("No water supply" in alerts, bool(entry[1]), "%s shows %s" % [entry[0], alerts])
 		sim.free()
+
+
+func test_a_treasury_below_zero_stays_in_the_footer() -> void:
+	var c := flat_city(-1)
+	var sim := _sim(c)
+	check("Treasury below zero" in StatusBar.alerts_for(sim))
+	sim.stats.bankrupt = true
+	check("Bankrupt" in StatusBar.alerts_for(sim))
+	check(not "Treasury below zero" in StatusBar.alerts_for(sim), "one warning about money is enough")
+	sim.stats.bankrupt = false
+	c.funds = 0
+	check(not "Treasury below zero" in StatusBar.alerts_for(sim))
+	sim.free()

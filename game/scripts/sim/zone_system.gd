@@ -34,6 +34,14 @@ var _chapels := 0
 ## This month's counts for the news.
 var _finished := PackedInt32Array([0, 0, 0])
 var _declines := 0
+## Why this month's lots were given up: a count per Params.WAVE_CAUSES entry.
+var _lost := PackedInt32Array()
+## What holds each family's demand down, as an index into Params.WAVE_CAUSES.
+var _demand_causes := PackedInt32Array([Params.CAUSE_JOBS, Params.CAUSE_CUSTOMERS, Params.CAUSE_ORDERS])
+## Abandoned lots at the end of each of the last WAVE_MONTHS months, and
+## whether the present wave has been in the paper.
+var _abandoned_months := PackedInt32Array()
+var _wave_reported := false
 ## Tiles changed during the current pass; not revisited until the next one.
 var _touched := PackedByteArray()
 
@@ -71,12 +79,14 @@ func _init() -> void:
 		Params.DEMAND_RAW_LIMIT)
 	_touched.resize(N)
 	_census.resize(Buildings.COUNT)
+	_lost.resize(Params.WAVE_CAUSES.size())
 	_build_tables()
 
 
 func setup(ctx: SimContext) -> void:
 	var people := _take_census(ctx.city, ctx.stats)
 	_add_port_jobs(ctx)
+	_abandoned_months = PackedInt32Array([_abandoned_lots()])
 	_previous_residential_units = _units.x
 	_block_people = people
 	# A saved city keeps the maps it was saved with until the next growth pass;
@@ -103,6 +113,7 @@ func monthly(ctx: SimContext, phase: int = 0) -> void:
 		_chapel_eligible = residents() > _chapels * Params.RESIDENTS_PER_CHAPEL
 		_finished = PackedInt32Array([0, 0, 0])
 		_declines = 0
+		_lost.fill(0)
 		_scan(ctx, 0, City.HALF)
 	else:
 		_scan(ctx, City.HALF, City.WIDTH)
@@ -309,7 +320,7 @@ func _update_demand(ctx: SimContext) -> void:
 	@warning_ignore("integer_division")
 	var res_target := minf(maxf(float(Params.RES_TARGET_FLOOR), float(jobs + port_job_units + r / Params.RES_SELF_GROWTH_DIVISOR) + agricultural_job_units + tourism_job_units),
 		minf(float(c * Params.RES_PER_COMMERCIAL + Params.RES_BASE_TARGET),
-			float((Params.RES_CAP_BASE + recreation) * Params.RES_CAP_STEP)))
+			float(residential_cap(recreation))))
 
 	var market := float(people + Params.MARKET_BASE) / float(Params.MARKET_SCALE) \
 		+ neighbors * Params.EXTERNAL_MARKET_PER_NEIGHBOR
@@ -349,8 +360,19 @@ func _update_demand(ctx: SimContext) -> void:
 			+ nudges[family]
 		_raw_demand[family] = clampi(_raw_demand[family] + change,
 			-Params.DEMAND_RAW_LIMIT, Params.DEMAND_RAW_LIMIT)
+		if pressure[family] < 0 and pressure[family] <= Params.DEMAND_GAIN * ratio:
+			_demand_causes[family] = Params.CAUSE_TAXES
+		elif family == Params.FAMILY_RESIDENTIAL:
+			_demand_causes[family] = Params.CAUSE_RECREATION if _units.x > residential_cap(recreation) else Params.CAUSE_JOBS
+		else:
+			_demand_causes[family] = Params.CAUSE_CUSTOMERS if family == Params.FAMILY_COMMERCIAL else Params.CAUSE_ORDERS
 	_previous_residential_units = r
 	_publish_demand(stats)
+
+
+## Residential units that `recreation` counted buildings support.
+static func residential_cap(recreation: int) -> int:
+	return (Params.RES_CAP_BASE + recreation) * Params.RES_CAP_STEP
 
 
 func _publish_demand(stats: CityStats) -> void:
@@ -419,8 +441,9 @@ func _visit_lot(ctx: SimContext, rect: Rect2i, id: int, kind: int, family: int, 
 
 	if _zone_building_tbl[id] != 0:
 		if _roll(ctx) < (Params.GROWTH_POINTS_MAX - growth) / stage:
-			_decline(ctx, rect, kind, stage)
 			_declines += 1
+			_lost[_cause_of_loss(a, ai, family, connected)] += 1
+			_decline(ctx, rect, kind, stage)
 			return
 	elif Buildings.is_construction(id):
 		if _roll(ctx) < _slowed(Params.CONSTRUCTION_FINISH / stage, watered):
@@ -476,6 +499,26 @@ func _growth_points(anchor: Vector2i, family: int, connected: bool) -> int:
 	if family == Params.FAMILY_RESIDENTIAL:
 		g = int(g * _commute_success)
 	return g
+
+
+## What costs a declining lot the most growth points, for the news only.
+func _cause_of_loss(anchor: Vector2i, i: int, family: int, connected: bool) -> int:
+	if not connected:
+		return Params.CAUSE_POWER if (_flags[i] & TileFlags.POWERED) == 0 else Params.CAUSE_ROAD
+	var b := (anchor.y >> 1) * City.HALF + (anchor.x >> 1)
+	var worst := -_raw_demand[family]
+	var cause := _demand_causes[family]
+	var pollution := (_pollution[b] - Params.POLLUTION_TOLERANCE) * Params.POLLUTION_WEIGHT[family]
+	if pollution > worst:
+		worst = pollution
+		cause = Params.CAUSE_POLLUTION
+	var crime := (_crime[b] - Params.CRIME_TOLERANCE) * Params.CRIME_WEIGHT[family]
+	if crime > worst:
+		worst = crime
+		cause = Params.CAUSE_CRIME
+	if family == Params.FAMILY_RESIDENTIAL and Params.DEMAND_RAW_LIMIT * (1.0 - _commute_success) > worst:
+		cause = Params.CAUSE_COMMUTE
+	return cause
 
 
 # ── Lot changes ──────────────────────────────────────────────────────────
@@ -673,8 +716,48 @@ func _report_news(ctx: SimContext) -> void:
 				"family": String(Params.FAMILY_NAMES[family]),
 				"count": _finished[family],
 			})
-	if _declines >= Params.WAVE_DECLINES:
-		ctx.events.report(&"abandonment_wave", {"count": _declines})
+	_report_wave(ctx)
+
+
+## Lots come and go every month in any city. A wave is a net rise in empty
+## lots within a year, and it is news once, until it has subsided.
+func _report_wave(ctx: SimContext) -> void:
+	var empty := _abandoned_lots()
+	var low := empty
+	for count in _abandoned_months:
+		low = mini(low, count)
+	var lots := empty
+	for id in Buildings.COUNT:
+		if _zone_building_tbl[id] != 0:
+			lots += _census[id]
+	@warning_ignore("integer_division")
+	var needed := maxi(Params.WAVE_LOTS, lots * Params.WAVE_PERCENT / 100)
+	var rise := empty - low
+	if rise >= needed:
+		if not _wave_reported:
+			_wave_reported = true
+			var story := {"count": rise}
+			var cause := 0
+			for i in _lost.size():
+				if _lost[i] > _lost[cause]:
+					cause = i
+			if _lost[cause] > 0:
+				story["cause"] = String(Params.WAVE_CAUSES[cause])
+			ctx.events.report(&"abandonment_wave", story)
+	elif rise * 2 < needed:
+		_wave_reported = false
+	_abandoned_months.append(empty)
+	if _abandoned_months.size() > Params.WAVE_MONTHS:
+		_abandoned_months.remove_at(0)
+
+
+## Abandoned lots at the last census.
+func _abandoned_lots() -> int:
+	var count := 0
+	for id in Buildings.COUNT:
+		if Buildings.is_abandoned(id):
+			count += _census[id]
+	return count
 
 
 # ── Persistence ──────────────────────────────────────────────────────────
@@ -689,6 +772,10 @@ func save() -> Dictionary:
 		"chapels": _chapels,
 		"finished": Array(_finished),
 		"declines": _declines,
+		"lost": Array(_lost),
+		"demand_causes": Array(_demand_causes),
+		"abandoned_months": Array(_abandoned_months),
+		"wave_reported": _wave_reported,
 	}
 
 
@@ -712,3 +799,19 @@ func load(data: Dictionary) -> void:
 		for family in FAMILIES:
 			_finished[family] = maxi(0, int(finished[family]))
 	_declines = maxi(0, int(data.get("declines", 0)))
+	_lost.fill(0)
+	var lost: Array = data.get("lost", [])
+	for i in mini(lost.size(), _lost.size()):
+		_lost[i] = maxi(0, int(lost[i]))
+	var causes: Array = data.get("demand_causes", [])
+	if causes.size() == FAMILIES:
+		for family in FAMILIES:
+			_demand_causes[family] = clampi(int(causes[family]), 0, _lost.size() - 1)
+	# A city saved before the months were kept starts from what stands empty now.
+	var months: Array = data.get("abandoned_months", [])
+	if not months.is_empty():
+		_abandoned_months.clear()
+		for value: Variant in months.slice(-Params.WAVE_MONTHS):
+			if value is int or value is float:
+				_abandoned_months.append(maxi(0, int(value)))
+	_wave_reported = bool(data.get("wave_reported", false))

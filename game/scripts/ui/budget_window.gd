@@ -69,6 +69,8 @@ var _ledger_rows: Dictionary = {}        ## account -> [year_to_date Label, esti
 var _totals_label: Label
 var _condition_label: Label
 var _last_year_label: Label
+## What a mayor below zero can still do; hidden while there is money.
+var _broke_label: Label
 var _bond_rows: VBoxContainer
 var _debt_label: Label
 var _bond_amount: TouchNumberField
@@ -386,6 +388,9 @@ func _build() -> void:
 		figures.add_child(value)
 		_summary_values.append(value)
 	summary.add_child(figures)
+	_broke_label = _wrapped("")
+	_broke_label.hide()
+	summary.add_child(_broke_label)
 	summary.add_child(_wrapped("Settled in January", UITheme.TEXT_MUTED))
 	_last_year_label = _wrapped("Last year: no books yet", UITheme.TEXT_MUTED)
 	summary.add_child(_last_year_label)
@@ -610,7 +615,7 @@ func _build_bonds(parent: VBoxContainer) -> void:
 	_repay_button.pressed.connect(func() -> void: repay_oldest())
 	row.add_child(_repay_button)
 	parent.add_child(row)
-	_quote_label = UIFactory.make_label("", UITheme.FONT_SMALL, UITheme.TEXT_MUTED)
+	_quote_label = _wrapped("", UITheme.TEXT_MUTED)
 	parent.add_child(_quote_label)
 
 
@@ -650,6 +655,9 @@ func _refresh_ledger(stats: CityStats) -> void:
 		_summary_values[i].text = UIFactory.format_signed_amount([income, expenses, income - expenses][i])
 		var effect: int = [income, -expenses, income - expenses][i]
 		_summary_values[i].add_theme_color_override("font_color", UITheme.MONEY_NEGATIVE if effect < 0 else UITheme.MONEY_POSITIVE)
+	_broke_label.visible = int(summary.get("funds", 0)) < 0
+	if _broke_label.visible:
+		_broke_label.text = NoticeLines.broke_advice(income, expenses, int(estimate.get(&"bond_interest", 0)))
 	_select_ledger_period(_ledger_period.selected)
 	_totals_label.text = "Estimated income %s, expenses %s, net %s" % [
 		UIFactory.format_signed_amount(income), UIFactory.format_signed_amount(expenses), UIFactory.format_money(income - expenses)]
@@ -721,9 +729,12 @@ func _refresh_quote() -> void:
 	var eligible := bool(quote.get("eligible", false))
 	_issue_button.disabled = not eligible
 	if eligible:
-		_quote_label.text = "%s at %d%% · %s interest / year" % [
+		var income := int(quote.get("yearly_income", 0))
+		_quote_label.text = "%s at %d%% · %s interest / year\nInterest on all bonds would be %s a year. %s" % [
 			UIFactory.format_amount(int(quote.get("amount", 0))), int(quote.get("rate", 0)),
-			UIFactory.format_amount(int(quote.get("yearly_interest", 0)))]
+			UIFactory.format_amount(int(quote.get("yearly_interest", 0))),
+			UIFactory.format_amount(int(quote.get("total_interest", 0))),
+			"The city earns about %s a year." % UIFactory.format_amount(income) if income > 0 else "The city has no income yet."]
 	else:
 		_quote_label.text = "The bank declines: %s" % String(quote.get("reason", ""))
 
@@ -752,6 +763,7 @@ func _on_tax_changed(value: float, kind: StringName) -> void:
 		(_tax_spinners[&"industrial"] as TouchNumberField).value = _sim.stats.tax_industrial
 	_refresh_ledger(_sim.stats)
 	_refresh_visitor_tax()
+	_refresh_quote()
 	_syncing = false
 	refresh_other_windows(self)
 

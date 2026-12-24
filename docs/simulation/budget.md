@@ -40,7 +40,9 @@ prime rate, and decides when the city is in fiscal crisis or bankrupt.
 - `stats.bankrupt`: set when the treasury collapses.
 - `city.funds`: changed only at settlement and by bond transactions.
 - Events: news `&"treasury_deficit"` (first settlement that leaves the
-  treasury negative), notice `&"fiscal_crisis"` (same moment, once per year),
+  treasury negative), notice `&"fiscal_crisis"` `{funds, year, net, interest}`
+  (same moment, and again with `count` years every `DEFICIT_REMINDER_YEARS`
+  while the books keep closing below zero),
   notice and news `&"bankruptcy"` (once, when the city goes bankrupt), news
   `&"bond_issued"` `{amount, rate}` for every bond issued, and news
   `&"tax_change"` `{count, family, previous}` on the first booking day after
@@ -139,19 +141,34 @@ prime rate, and decides when the city is in fiscal crisis or bankrupt.
     it, a boom (phase 3) raises it, and the middle phases move it down, up
     or not at all, chosen at random. It stays inside `PRIME_MIN..PRIME_MAX`.
 11. **Borrowing.** A bond may be issued for any amount from `BOND_MIN` to
-    `BOND_MAX` while fewer than `MAX_BONDS` are outstanding and the credit
-    index is below `CREDIT_LIMIT`. The credit index is
+    `BOND_MAX` while fewer than `MAX_BONDS` are outstanding, the credit index
+    counted with the new bond stays below `CREDIT_LIMIT`, and the yearly
+    interest on every bond, the new one included, stays within
+    `INTEREST_SHARE` percent of the city's yearly income. That income is the
+    estimate of rule 15, except that taxes and ordinances count at the lower
+    of today's setting and the month's mean, so a rate raised for a minute
+    does not buy a larger loan. Whatever a city earns or is worth it may owe
+    `STARTER_DEBT` in all, so a new city can take a first loan. A refusal
+    names the reason and the largest bond the bank would write. The loan a
+    secret code gives is not the bank's and skips these checks. The credit
+    index is
     `total_debt × DEBT_WEIGHT / (city_value + 1)`, where city value is the
     summed construction cost of every network tile, plant, civic building,
     utility, transit building, port piece, reward and arcology. The bond's
-    rate is `prime_rate + credit_index + 1` percent and never changes once
-    issued. The principal is added to the treasury immediately.
+    rate is `prime_rate + credit_index + 1` percent, with the index of the
+    debt already there, and never changes once issued. The principal is added to the treasury immediately.
 12. **Repayment.** Only the oldest bond can be repaid, and only when the
     treasury holds at least its principal. The principal leaves the treasury
     at once; interest already booked this year stays booked.
 13. **Fiscal crisis.** When a settlement leaves the treasury below zero the
     city is in fiscal crisis: auto-budget is switched off, the player is
-    notified, and the newspaper reports the deficit.
+    notified, and the newspaper reports the deficit. While each following
+    settlement also ends below zero the notice returns every
+    `DEFICIT_REMINDER_YEARS` years, and the footer shows "Treasury below
+    zero" throughout. Nothing that costs money can be built or cleared below
+    zero; taxes, funding and ordinances stay open to change. The Budget
+    window and the Finance advisor say so, and say when interest alone is
+    more than the city earns.
 14. **Bankruptcy.** When the treasury is below `BANKRUPTCY_FUNDS` at a
     settlement or at a monthly accrual, `stats.bankrupt` becomes true and the
     player is notified once. The books keep running so the review can still
@@ -178,6 +195,9 @@ prime rate, and decides when the city is in fiscal crisis or bankrupt.
 | `MAX_BONDS` | how many bonds may be outstanding at once |
 | `DEBT_WEIGHT` | how strongly existing debt raises the credit index |
 | `CREDIT_LIMIT` | credit index at which the bank refuses to lend |
+| `INTEREST_SHARE` | percent of yearly income the interest on all bonds may take |
+| `STARTER_DEBT` | total debt allowed whatever the city earns or is worth |
+| `DEFICIT_REMINDER_YEARS` | years between notices while the treasury stays below zero |
 | `PRIME_MIN`, `PRIME_MAX` | range of the prime rate |
 | `BANKRUPTCY_FUNDS` | treasury level below which the city is bankrupt |
 
@@ -186,7 +206,8 @@ prime rate, and decides when the city is in fiscal crisis or bankrupt.
 `save()` stores the exact per-account year-to-date amount (in twelfths of a
 yearly cent, so a city loaded mid-year books exactly what it would have
 booked), the year of the last settlement, and the crisis flags
-(`deficit_reported`, `bankruptcy_reported`). While any kept day differs from
+(`deficit_reported`, `bankruptcy_reported`), with `deficit_years`, the years in
+a row closed below zero (1 for an older save that is in a crisis). While any kept day differs from
 the current settings it also stores `month_days`, the kept days in order. A
 save without it (every older save, and any month with no change) is a month
 at its saved settings: `load()` fills the kept days from the restored

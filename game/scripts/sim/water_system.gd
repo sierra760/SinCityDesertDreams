@@ -583,6 +583,40 @@ func _refresh_visitors(ctx: SimContext) -> void:
 	accept_visitor_rows(ctx.city,tourism.utility_rows() if tourism != null else _visitors.rows)
 
 
+## Pipe tiles that hold water although nothing on them draws any: the network
+## has a running source and everything attached to it is served. The stored
+## flag stays off past the last building, which reads as dry to a mayor who has
+## just laid a main. For drawing only; a 1 per tile.
+@warning_ignore("integer_division")
+static func charged_mains(city: City) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(N)
+	var visited := out.duplicate()
+	var under := city.underground.data
+	var bld := city.building.data
+	var flags := city.flags.data
+	var pipes := Params.conducts_water_code_table()
+	var facilities := Params.water_facility_table()
+	var draws := Params.draws_water_table()
+	var either := TileFlags.CONDUCTS_WATER | TileFlags.WATERED
+	for seed in N:
+		if pipes[under[seed]] == 0 or visited[seed] != 0 or (flags[seed] & either) != TileFlags.CONDUCTS_WATER:
+			continue
+		var tiles := Params.flood_tiles(seed, flags, TileFlags.CONDUCTS_WATER, visited)
+		var running := false
+		var served := true
+		for t in tiles:
+			visited[t] = 1
+			if (flags[t] & TileFlags.WATERED) != 0:
+				running = running or facilities[bld[t]] != 0
+			elif draws[bld[t]] != 0:
+				served = false
+		if running and served:
+			for t in tiles:
+				if pipes[under[t]] != 0: out[t] = 1
+	return out
+
+
 ## Optional derived reporting counters, never source/storage/admission authority.
 ## Both use whole allocator units; demand includes its nonnegative visitor part.
 ## Absent together identifies pre-visitor-consumption saves.

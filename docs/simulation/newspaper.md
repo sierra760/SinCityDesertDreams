@@ -85,7 +85,8 @@ An issue is a JSON-safe Dictionary:
    `extra: true`, and consumes the stories it prints. Disaster recaps and
    recall reports can trigger another extra on the same day.
 7. Placeholders in story text are `{city}`, `{mayor}`, `{year}`, `{count}`,
-   `{place}` and `{kind}`. `count` comes from the first present of the
+   `{place}`, `{kind}` and `{cause}` (what an abandonment wave is laid to, or
+   a general sentence when the report names none). `count` comes from the first present of the
    report's `count`, `amount`, `population`, `value`, `unpowered`,
    `unwatered`, `tiles`, `births`, `approval`, `residents`, `age_years`,
    `level`, `average`, `funds` or `cost` argument, or "several". Numbers in
@@ -137,7 +138,9 @@ An issue is a JSON-safe Dictionary:
   sufficient care. Available water-treatment readings supply a
   separate health action when treatment has been invented.
 - Transport uses actual attempts/completions and measured congestion. No
-  resident-to-transit-building quota remains in the advice. Job advice uses
+  resident-to-transit-building quota remains in the advice. Congestion advice
+  names stations only where people already ride or most trips are long enough
+  to use them; elsewhere it asks for a second road. Job advice uses
   the authoritative job total plus neighbor commuting, without adding farm,
   port or visitor jobs a second time. Aggregate sufficiency does not establish
   household access or rule out abandonment.
@@ -149,13 +152,17 @@ An issue is a JSON-safe Dictionary:
   jobs and the latest completed visitor booking. It does not call the Budget
   window's tourism forecast, reconcile agriculture/wear or claim fares. It is
   explicitly an outlook at current settings and recent business, not the
-  window's seasonal/event forecast or a promise of year-end cash.
+  window's seasonal/event forecast or a promise of year-end cash. Below zero
+  the advice says what can still be done, in the Budget window's words.
 - Approval quotes the last actual poll and its recorded leading complaint,
   never an invented current grievance. Pollution advice names the measured
   index and implemented remedies without inventing its source or a trend.
 - Development opportunities use the actual residential recreation,
   commercial market/station and industrial station/crane limits. Large parks,
   zoos, stadia and marinas raise the residential cap; small parks do not.
+  A city past a cap is losing buildings: the advice gives both figures and
+  how many more buildings of the kind it takes, and homes past the recreation
+  cap lead every ordinary problem.
   Existing port zones are reviewed before expansion. The read-only port
   accessor revisits current pieces/power inside already-discovered zones;
   unknown topology is not claimed to be operational. No inland-water or dry

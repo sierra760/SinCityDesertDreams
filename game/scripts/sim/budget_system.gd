@@ -46,6 +46,8 @@ var _tourism_program_carry := 0
 var _tourism_money_profile := ""
 var _tourism_residue := {"occupancy":0,"gaming":0}
 var _deficit_reported := false
+## Years in a row the books have closed below zero.
+var _deficit_years := 0
 var _bankruptcy_reported := false
 ## Residential, commercial and industrial rates the newspaper last saw; a
 ## change by the next booking day is reported as tax news.
@@ -233,28 +235,68 @@ func total_debt() -> int:
 	return debt
 
 
-## Terms the bank offers right now for a bond of `amount`.
+## Yearly interest on the outstanding bonds, in cents.
+func _interest_cents() -> int:
+	var cents := 0
+	for b in _ctx.stats.bonds:
+		cents += int(b.get("principal", 0)) * int(b.get("rate", 0))
+	return cents
+
+
+## What the bank believes the city earns in a year: the estimate at today's
+## settings, held to the month's mean where a setting was raised only now, so
+## a tax rate shown to the bank for a minute does not buy a larger loan.
+@warning_ignore("integer_division")
+func _bankable_income() -> int:
+	var now := _estimated_yearly_cents(_ctx)
+	var month := _yearly_cents(_ctx, true)
+	for account: StringName in [&"taxes_residential", &"taxes_commercial", &"taxes_industrial", &"taxes_agricultural", &"ordinance_income"]:
+		now[account] = mini(int(now[account]), int(month[account]))
+	return maxi(0, int(_totals_of(now)[0]))
+
+
+## Terms the bank offers right now for a bond of `amount`. The bank looks at
+## the city with the new bond: its debt against its value, and its yearly
+## interest against its yearly income. A new city has neither, so it can always
+## take a small first loan.
+@warning_ignore("integer_division")
 func bond_quote(amount: int) -> Dictionary:
 	if _ctx == null:
 		return {"eligible": false, "reason": "no city"}
 	var stats := _ctx.stats
 	var clamped := clampi(amount, BudgetParams.BOND_MIN, BudgetParams.BOND_MAX)
-	var value := stats.city_value
+	# A city just opened has not been assessed yet.
+	var value := stats.city_value if stats.city_value > 0 else _city_value(_ctx.city)
 	var debt := total_debt()
 	var credit := int(float(debt) * BudgetParams.DEBT_WEIGHT / float(value + 1))
 	var rate := stats.prime_rate + credit + 1
+	var income := _bankable_income()
+	var interest := _interest_cents()
+	var by_value := ceili((value + 1) * BudgetParams.CREDIT_LIMIT / BudgetParams.DEBT_WEIGHT) - 1 - debt
+	var by_income := (income * BudgetParams.INTEREST_SHARE - interest) / rate
+	var limit := clampi(maxi(BudgetParams.STARTER_DEBT - debt, mini(by_value, by_income)), 0, BudgetParams.BOND_MAX)
+	limit -= limit % BudgetParams.BOND_MIN
+	var total_interest := (interest + clamped * rate) / 100
 	var reason := ""
 	if stats.bonds.size() >= BudgetParams.MAX_BONDS:
 		reason = "too many bonds outstanding"
-	elif credit >= BudgetParams.CREDIT_LIMIT:
-		reason = "debt too high for the city's value"
 	elif amount != clamped:
 		reason = "amount must be between %s and %s" % [NoticeLines.money(BudgetParams.BOND_MIN),
 			NoticeLines.money(BudgetParams.BOND_MAX)]
+	elif clamped > limit:
+		if by_income <= by_value:
+			reason = "interest would reach %s a year and the city earns about %s" % [
+				NoticeLines.money(total_interest), NoticeLines.money(income)]
+		else:
+			reason = "that much debt is too high for the city's value"
+		if limit >= BudgetParams.BOND_MIN:
+			reason += ". It would lend up to %s" % NoticeLines.money(limit)
 	return {
 		"amount": clamped,
 		"rate": rate,
 		"yearly_interest": clamped * rate / 100,
+		"total_interest": total_interest,
+		"yearly_income": income,
 		"eligible": reason == "",
 		"reason": reason,
 		"city_value": value,
@@ -454,6 +496,8 @@ func save() -> Dictionary:
 	if _tourism_program_carry > 0:
 		carry["ordinance_cost"] = int(carry.get("ordinance_cost", 0)) + _tourism_program_carry
 	var out := _save_books(carry)
+	# A load assumes the first year of a deficit, or none.
+	if _deficit_years > (1 if _deficit_reported else 0): out["deficit_years"] = _deficit_years
 	# A month at the current settings is what a load assumes; only a month with
 	# a change in it is written.
 	var today := _settings_row(_ctx.stats) if _ctx != null else PackedInt32Array()
@@ -507,6 +551,8 @@ func load(data: Dictionary) -> void:
 		for field in _tourism_booking:
 			if field not in ["profile","activity"]: _tourism_booking[field] = int(_tourism_booking[field])
 	_deficit_reported = bool(data.get("deficit_reported", false))
+	# A city saved before the years were counted is at least in its first.
+	_deficit_years = maxi(0, int(data.get("deficit_years", 1 if _deficit_reported else 0)))
 	_bankruptcy_reported = bool(data.get("bankruptcy_reported", false))
 	_days = _loaded_days(data.get("month_days", []))
 	if _days.is_empty() and _ctx != null:
@@ -576,12 +622,21 @@ func _settle(ctx: SimContext) -> void:
 	_drift_prime(ctx)
 	if ctx.city.funds < 0:
 		stats.auto_budget = false
+		_deficit_years += 1
+		var notice := {"funds": ctx.city.funds, "year": ctx.year(), "net": int(totals[0]) - int(totals[1]),
+			"interest": int(stats.last_year_ledger.get(&"bond_interest", 0))}
 		if not _deficit_reported:
 			_deficit_reported = true
 			ctx.events.report(&"treasury_deficit", {"funds": ctx.city.funds, "year": ctx.year()})
-			ctx.events.notify(&"fiscal_crisis", {"funds": ctx.city.funds, "year": ctx.year()})
+			ctx.events.notify(&"fiscal_crisis", notice)
+		elif (_deficit_years - 1) % BudgetParams.DEFICIT_REMINDER_YEARS == 0 \
+				and (_bankruptcy_reported or ctx.city.funds >= BudgetParams.BANKRUPTCY_FUNDS):
+			# Not in the year the bankruptcy notice itself goes out.
+			notice["count"] = _deficit_years
+			ctx.events.notify(&"fiscal_crisis", notice)
 	else:
 		_deficit_reported = false
+		_deficit_years = 0
 	_check_bankruptcy(ctx)
 
 

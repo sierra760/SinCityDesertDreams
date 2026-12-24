@@ -325,3 +325,50 @@ class PendingBase extends SimSystem:
 class NoSiteBase extends SimSystem:
 	func military_offer() -> Dictionary:
 		return {"kind": &"none", "pending": false, "answered": true, "accepted": false}
+
+
+func test_debt_texts_promise_nothing_the_game_does_not_do() -> void:
+	var payload := {"funds": -8040, "year": 2001, "net": -3200, "interest": 2100}
+	var texts: Array[String] = [
+		String(NoticeLines.render(&"fiscal_crisis", {"funds": -1200, "year": 2001}, "Dry Gulch", "Ada", 2001)["body"]),
+		String(NoticeLines.render(&"fiscal_crisis", payload, "Dry Gulch", "Ada", 2001)["body"]),
+		String(NoticeLines.render(&"bankruptcy", {"funds": -150000, "debt": 30000, "year": 2002}, "Dry Gulch", "Ada", 2002)["body"]),
+	]
+	payload["count"] = 4
+	var again := NoticeLines.render(&"fiscal_crisis", payload, "Dry Gulch", "Ada", 2004)
+	check_eq(again["title"], "Still in Debt")
+	check(String(again["body"]).contains("4 years in a row"), again["body"])
+	texts.append(String(again["body"]))
+	for kind: StringName in [&"treasury_deficit", &"bankruptcy"]:
+		for headline in _all_headlines(kind, {"funds": -8040}):
+			texts.append(headline)
+		texts.append(NewsStories.body(kind, {"funds": -8040}, _values(kind, {"funds": -8040})))
+	for text in texts:
+		for claim: String in ["step in", "issue a bond", "or a bond", "went unpaid", "services were cut", "nobody is sure", "{"]:
+			check(not text.contains(claim), "'%s' in: %s" % [claim, text])
+	for i in 4:
+		if i != 2:
+			check(texts[i].contains("Nothing that costs money can be built"), texts[i])
+	check(texts[1].contains("the city lost $3,200, with $2,100 of bond interest"), texts[1])
+	check(texts[2].contains("only once the treasury holds the cash"), texts[2])
+
+
+func test_broke_advice_is_honest_about_hopeless_interest() -> void:
+	var hopeless := NoticeLines.broke_advice(1900, 11000, 8800)
+	check(hopeless.contains("$8,800") and hopeless.contains("$1,900") and hopeless.contains("cannot end them"), hopeless)
+	var losing := NoticeLines.broke_advice(5000, 6000, 800)
+	check(losing.contains("loses about $1,000") and losing.contains("Trim spending"), losing)
+	var recovering := NoticeLines.broke_advice(5000, 4000, 800)
+	check(recovering.contains("gain about $1,000"), recovering)
+	for text: String in [hopeless, losing, recovering]:
+		check(text.contains("You can still change taxes, service funding and ordinances"), text)
+
+
+func test_every_abandonment_cause_has_its_own_text() -> void:
+	var seen := {}
+	for cause: StringName in ZoneParams.WAVE_CAUSES:
+		var args := {"count": 40, "cause": String(cause)}
+		var body := NewsStories.body(&"abandonment_wave", args, _values(&"abandonment_wave", args))
+		check(not body.contains("mix of taxes, traffic, crime"), "%s: %s" % [cause, body])
+		check(not body.contains("{") and not seen.has(body), body)
+		seen[body] = true

@@ -150,7 +150,14 @@ The ordinary category table does not treat every arcology as a workplace.
    traffic blocks above the decay floor and any lighter blocks used this month.
    When it reaches `JAM_LEVEL` the system reports
    `traffic_jam` and then stays silent for `JAM_COOLDOWN_MONTHS` passes.
-10. **Bound on work.** The search keeps a visited stamp per (tile, mode) so
+10. **Trips that repay a station.** An arrival that cost `LONG_TRIP_COST` or
+    more counts as a long trip. Trips end at the nearest job, so in a city
+    with jobs close to its homes nobody rides, and that is not a fault of the
+    line. `transit_worthwhile()` is true while people ride or at least half of
+    the last pass's arrivals were long, and `empty_station_reason()` gives
+    Inspect one line on why a kind of station is empty. Neither changes a
+    route.
+11. **Bound on work.** The search keeps a visited stamp per (tile, mode) so
     no state is expanded twice in one trip, stops at the first arrival, and
     never spends more than `TRIP_BUDGET` per trip. The pass also counts the
     states it has expanded and stops routing once `PASS_SEARCH_BUDGET` is
@@ -170,6 +177,7 @@ The ordinary category table does not treat every arcology as a workplace.
 | `RAIL_STEP` | 1 | Cost of one rail tile. |
 | `SUBWAY_STEP` | 1 | Cost of one subway tile. |
 | `STATION_STEP` | 4 | Cost of entering or transferring between stations. |
+| `LONG_TRIP_COST` | 18 | Travel cost, six road tiles, from which a trip could repay entering a station. |
 | `PLATFORM_STEP` | 1 | Cost of walking between tiles of one station. |
 | `ENTRANCE_REACH` | 3 | Rings searched around a lot for its entrance. |
 | `TRIPS_PER_PASS` | 160 | Most origins routed in one monthly pass; larger cities are sampled. |
@@ -184,5 +192,6 @@ The ordinary category table does not treat every arcology as a workplace.
 
 `save()` returns `{"riders_year": {bus, rail, subway}, "riders_month":
 {bus, rail, subway}, "unreachable": float, "attempted": int, "completed":
-int, "cursor": int, "jam_cooldown": int}`. The `traffic` layer is saved with
+int, "long_trips": int, "cursor": int, "jam_cooldown": int}`. A save without
+`long_trips` reads as none until the next pass. The `traffic` layer is saved with
 the city.

@@ -21,7 +21,10 @@ static func _transport(ctx: SimContext, out: Array[Dictionary]) -> void:
 		if attempts > 0 and failed * 100 >= attempts * Params.ROUTE_FAILURE_PERCENT:
 			Civic._add(out, &"road_and_rail", "Transport", "access", "Last transport sample: %d of %d trips could not reach a destination. Check connected roads, station access and routes to jobs before adding more transit buildings." % [failed, attempts], Params.SERIOUS)
 	if ctx.stats.average_traffic >= NewspaperParams.TRAFFIC_WARNING:
-		Civic._add(out, &"traffic", "Traffic", "congestion", "Last measured traffic averages %d/255. Inspect the busiest links; connected alternatives, buses or rail can relieve a bottleneck." % ctx.stats.average_traffic)
+		var remedy := "Inspect the busiest links. People already travel far enough to ride, so bus, rail or subway stations beside them can take cars off the road."
+		if system == null or not system.has_method("transit_worthwhile") or not bool(system.call("transit_worthwhile")):
+			remedy = "Inspect the busiest links and add a second road beside them. Most trips here end at a job close by, so few people would ride a bus or train."
+		Civic._add(out, &"traffic", "Traffic", "congestion", "Last measured traffic averages %d/255. %s" % [ctx.stats.average_traffic, remedy])
 
 static func _jobs(ctx: SimContext, out: Array[Dictionary]) -> void:
 	if ctx.stats.unemployment < NewspaperParams.UNEMPLOYMENT_WARNING: return
@@ -45,7 +48,10 @@ static func _finance(ctx: SimContext, observed: RefCounted, out: Array[Dictionar
 	var outlook: Dictionary = budget.call("advisor_outlook", observed.counts, observed.tiles, observed.wear) if budget != null and budget.has_method("advisor_outlook") else {}
 	var deficit := int(outlook.get("net", 0)) < 0
 	if ctx.city.funds < 0:
-		Civic._add(out, &"treasury", "Treasury", "cash", "Treasury cash is $%d. Review Budget income, service funding and debt costs before committing to more construction or tax cuts." % ctx.city.funds, Params.SERIOUS)
+		var interest := 0
+		for bond in ctx.stats.bonds: interest += int(bond.get("principal", 0)) * int(bond.get("rate", 0))
+		Civic._add(out, &"treasury", "Treasury", "cash", "The treasury is at %s. %s" % [NoticeLines.money(ctx.city.funds),
+			NoticeLines.broke_advice(int(outlook.get("income", 0)), int(outlook.get("expenses", 0)), interest / 100)], Params.SERIOUS)
 	elif deficit:
 		Civic._add(out, &"treasury", "Treasury", "outlook", "Annual outlook: $%d income against $%d expenses at current settings and recent business. Check Budget before expanding or cutting taxes; visitor receipts and fares can vary." % [int(outlook.income), int(outlook.expenses)], Params.SERIOUS)
 	var rates := OrdinanceSystem.effective_rates(ctx.stats)

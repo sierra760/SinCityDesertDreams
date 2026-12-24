@@ -62,3 +62,18 @@ func test_local_support_shortfall_is_visible_in_resort_summary() -> void:
 	var query: GDScript = load("res://scripts/ui/query_panel.gd")
 	var summary: Dictionary = query.call("presentation_info", {"Building":"Resort", "Lodging capacity":80, "Operating":"Yes", "Utility support":"0 guests / 0 day visitors; limited by water"}, false)
 	check(str(summary.get("Status", "")).contains("water"), "summary names the actual local constraint")
+
+
+func test_an_empty_station_says_why_before_details_are_opened() -> void:
+	var city := flat_city()
+	city.stamp_building(12, 11, Buildings.BUS_DEPOT)
+	city.add_facility(Vector2i(12, 11), {"key": &"bus_depot", "built_day": 0})
+	var sim := make_simulation(city)
+	var transport: TransportSystem = sim.get_system(&"transport")
+	transport.load({"attempted": 10, "completed": 10})
+	var summary := QueryPanel.presentation_info(QueryPanel.describe(city, sim, Vector2i(12, 11)), false)
+	check(String(summary.get("Riders", "")).begins_with("None: "), str(summary))
+	transport.load({"attempted": 10, "completed": 10, "riders_year": {"bus": 40}})
+	summary = QueryPanel.presentation_info(QueryPanel.describe(city, sim, Vector2i(12, 11)), false)
+	check(not summary.has("Riders"), "a station in use needs no excuse")
+	sim.free()

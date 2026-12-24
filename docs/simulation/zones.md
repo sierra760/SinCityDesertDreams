@@ -57,7 +57,7 @@ Read during the monthly pass:
   | kind | args |
   |---|---|
   | `zone_boom` | `family` (`residential` / `commercial` / `industrial`), `count` of lots that finished construction this month |
-  | `abandonment_wave` | `count` of lots that declined this month |
+  | `abandonment_wave` | `count`, the rise in abandoned lots, and `cause`, what most lots were given up for |
   | `chapel_built` | `at` (anchor tile as `[x, y]`) |
 
 - Getters other systems call:
@@ -233,8 +233,19 @@ Read during the monthly pass:
     anchored in the block.
 16. `zone_boom` is reported for a family when its demand meter is above
     `BOOM_DEMAND` and at least `BOOM_DEVELOPMENTS` of its lots finished
-    construction this month. `abandonment_wave` is reported when at least
-    `WAVE_DECLINES` lots declined this month.
+    construction this month.
+17. Lots empty and fill up again every month in any city, so
+    `abandonment_wave` looks at the net change: the abandoned lots standing
+    now against their lowest month-end count of the last `WAVE_MONTHS`
+    months. It is reported when that rise reaches `WAVE_LOTS` lots and
+    `WAVE_PERCENT` percent of the city's developed and abandoned lots, once
+    per wave. The wave is over when the rise falls below half of that.
+    Each lot that declines votes for what cost it the most growth points: no
+    power, no road, pollution, crime, failed commutes, or weak demand. Weak
+    demand is laid to taxes when their pressure is what pulls demand down
+    most, else to homes past the recreation cap, too few jobs and shops,
+    too few customers or too few orders. The story names the cause with the
+    most votes that month. None of this changes growth or takes a draw.
 
 ## Parameters
 
@@ -279,7 +290,7 @@ All constants live in `game/scripts/sim/data/zone_params.gd`.
 | `RESIDENTS_PER_CHAPEL` | 2500 | residents that justify one more chapel |
 | `DENSITY_PEOPLE_PER_STEP` / `GROWTH_PEOPLE_PER_STEP` | 4 / 4 | overlay map scaling |
 | `BOOM_DEMAND` / `BOOM_DEVELOPMENTS` | 500 / 12 | zone_boom thresholds |
-| `WAVE_DECLINES` | 8 | abandonment_wave threshold |
+| `WAVE_LOTS` / `WAVE_PERCENT` / `WAVE_MONTHS` | 8 / 3 / 12 | abandonment_wave threshold and the months it looks back |
 
 ## Save state
 
@@ -294,7 +305,12 @@ All constants live in `game/scripts/sim/data/zone_params.gd`.
   city had when that was decided;
 - `finished` and `declines`: monthly completion counts per family and the
   decline count, retained between the western and eastern phases so that
-  loading cannot discard the first half's boom or abandonment reports.
+  loading cannot discard the first half's boom or abandonment reports;
+- `lost` and `demand_causes`: this month's votes per cause, and what holds
+  each family's demand down;
+- `abandoned_months` and `wave_reported`: month-end counts of abandoned lots
+  and whether the present wave has been in the paper. A save without them
+  starts from the lots that stand empty when it is loaded.
 
 Snapshots without the news counters load with zero totals. Saved counters are
 restored exactly; the next western phase resets both for the new month.

@@ -251,7 +251,7 @@ static func presentation_info(full: Dictionary, expanded: bool = false) -> Dicti
 				if full.has(key): out[key] = full[key]
 		if category == Buildings.Category.POWER_LINE and full.has("Power"): out["Power"] = full.Power
 		elif network and full.has("Traffic"): out["Traffic"] = full.Traffic
-		for key in ["Output", "Stored", "Powered", "Inmates", "Capacity", "Utilization", "Age"]:
+		for key in ["Riders", "Output", "Stored", "Powered", "Inmates", "Capacity", "Utilization", "Age"]:
 			if full.has(key): out[key] = full[key]
 		if not full.has("Output") and full.has("Land Value"): out["Land value"] = full["Land Value"]
 		if natural and full.has("Height"): out["Elevation"] = full.Height
@@ -505,6 +505,8 @@ static func _facility_figures(city: City, sim: Simulation, anchor: Vector2i, id:
 				elif id == Buildings.SUBWAY_STATION:
 					mode = &"subway"
 				out["Riders this year"] = "%d (%s, citywide)" % [int(riders.get(mode, 0)), String(mode)]
+				var unused := String(transport.call("empty_station_reason", city, mode))
+				if not unused.is_empty(): out["Riders"] = unused
 		Buildings.Category.CIVIC:
 			if id == Buildings.PRISON:
 				var services := sim.get_system(&"services")
