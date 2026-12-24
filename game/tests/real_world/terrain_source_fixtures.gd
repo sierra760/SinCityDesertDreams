@@ -24,6 +24,29 @@ static func packet(kind: String = "flat_dry") -> Dictionary:
  water.fill(64 if kind == "flat_wet" else 0)
  return {"selection":selection(),"vertex_metres":vertices,"center_metres":centers,"water_counts":water,"sources":[{"source":"terrarium","z":10,"x":184,"y":401},{"source":"worldcover","tile":"N36W117"}],"acquired_utc":"2026-10-05T00:00:00Z"}
 
+## An ordinary coast at the default 8 km: low land in the west, a sea floor
+## shelving 2 m per 100 m to the east edge, headlands and coves between them, a
+## lake and a stream inland.
+static func coast_shore(y: int) -> int:
+ return 60+absi(y%40-20)/2
+static func coast_packet() -> Dictionary:
+ var result := packet()
+ var height := func(x: float, y: float) -> float:
+  var out: float=x-coast_shore(int(y))
+  return maxf(-60.0,-1.25*out) if out>0.0 else 1.5-out*0.8
+ for y in 129:
+  for x in 129: result.vertex_metres[y*129+x]=height.call(x,y)
+ for y in 128:
+  for x in 128:
+   var i := y*128+x
+   result.center_metres[i]=height.call(x+0.5,y+0.5)
+   if x>=coast_shore(y): result.water_counts[i]=64
+   elif (x-20)*(x-20)+(y-64)*(y-64)<=100:
+    result.water_counts[i]=64
+    result.center_metres[i]=33.0
+   elif y==20 and x>=5 and x<45: result.water_counts[i]=8
+ return result
+
 # Numeric fixtures use raw bytes, never floating point colors or textures.
 static func terrarium_png(rgb: Vector3i, alpha: int = 255) -> PackedByteArray:
  var bytes := PackedByteArray()

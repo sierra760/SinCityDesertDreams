@@ -195,6 +195,54 @@ static func fit_exaggeration(packet: Dictionary, controls: Dictionary, cancelled
 		adjusted.exaggeration=next
 	return {"ok":true,"error":"","exaggeration":adjusted.exaggeration,"remaining_clipping":_clipping(data)}
 
+## Real coasts shelve far too gently for the game's levels, which would leave the
+## whole sea one level deep and no berth for a seaport. Two tiles out from the
+## shore the bed drops to at least two levels. Only corners in open sea move, so
+## the shoreline, sea level and every other tile stay as converted.
+static func _deepen_open_sea(surface: TerrainSurface, salt: PackedByteArray, sea_level: int, cancelled: Callable) -> bool:
+	# Corners with open sea on every side; the shore and other water keep theirs.
+	var open := PackedByteArray()
+	open.resize(VERTICES)
+	for y in V:
+		for x in V:
+			var all_sea := true
+			for tile in TerrainSurface.vertex_tiles(x,y):
+				if not salt[tile.y*N+tile.x]: all_sea=false
+			open[y*V+x]=int(all_sea)
+	var lowered := PackedByteArray()
+	lowered.resize(VERTICES)
+	for y in V:
+		if _cancelled(cancelled): return false
+		for x in V:
+			if surface.vertices[y*V+x]!=sea_level-1: continue
+			var offshore := true
+			for ny in range(maxi(y-1,0),mini(y+2,V)):
+				for nx in range(maxi(x-1,0),mini(x+2,V)):
+					if not open[ny*V+nx] or surface.vertices[ny*V+nx]>=sea_level: offshore=false
+			lowered[y*V+x]=int(offshore)
+	for i in VERTICES: surface.vertices[i]-=lowered[i]
+	# A tile cannot have just two opposite corners raised. Lifting one of its
+	# lowered corners back restores a shape; at worst all of them go back.
+	var pending: Array[Vector2i]=[]
+	for i in TILES:
+		if salt[i]: pending.append(Vector2i(i%N,i/N))
+	while not pending.is_empty():
+		var tile: Vector2i=pending.pop_back()
+		var corners := surface.corners(tile.x,tile.y)
+		var base := surface.tile_base(tile.x,tile.y)
+		var mask := 0
+		for k in 4:
+			if corners[k]>base: mask|=1<<k
+		if Terrain.shape_from_corners(mask)>=0: continue
+		for vertex in TerrainSurface.tile_vertices(tile.x,tile.y):
+			var i := vertex.y*V+vertex.x
+			if not lowered[i]: continue
+			lowered[i]=0
+			surface.vertices[i]+=1
+			pending.append_array(TerrainSurface.vertex_tiles(vertex.x,vertex.y))
+			break
+	return true
+
 static func convert(packet: Dictionary, controls: Dictionary, metadata: Dictionary, cancelled: Callable = Callable(), worklist_budget_bytes: int = 0) -> Dictionary:
 	var data := _prepare(packet,controls,cancelled)
 	if not data.ok: return data
@@ -216,6 +264,7 @@ static func convert(packet: Dictionary, controls: Dictionary, metadata: Dictiona
 			if data.salt[i]: sea_level=levels[i]
 	# Multi-source integer relaxation lowers only high surfaces; each tile changes <=28 times.
 	# Lake bodies stay level: a lower outlet meets them as a fall, not a funnel.
+	# The sea has one level everywhere, even beside a hollow that lies below it.
 	# Cells meeting only at a corner share that corner's height, so diagonal
 	# water is bounded too; otherwise the higher cell stands as a column of water.
 	var queue := PackedInt32Array()
@@ -232,7 +281,7 @@ static func convert(packet: Dictionary, controls: Dictionary, metadata: Dictiona
 				var y:=i/N+dy
 				if x<0 or y<0 or x>=N or y>=N: continue
 				var j:=y*N+x
-				if data.wet[j] and not data.lake[j] and levels[j]>levels[i]+1:
+				if data.wet[j] and not data.lake[j] and not data.salt[j] and levels[j]>levels[i]+1:
 					levels[j]=levels[i]+1
 					queue.append(j)
 	# A cell standing above all the water it touches sampled its bank; it settles
@@ -367,6 +416,7 @@ static func convert(packet: Dictionary, controls: Dictionary, metadata: Dictiona
 	for i in TILES:
 		wet_count+=int(data.wet[i])
 		sea_count+=int(data.salt[i])
+	if sea_count>0 and not _deepen_open_sea(surface,data.salt,sea_level,cancelled): return _error("canceled")
 	var city := RealWorldManifest.new_city(metadata)
 	city.sea_level=sea_level
 	surface.project(city)

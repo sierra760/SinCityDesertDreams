@@ -4,7 +4,9 @@
 extends "res://tests/exploration/async_test_case.gd"
 const MainScene := preload("res://scenes/main.tscn")
 const Fixtures := preload("res://tests/real_world/terrain_source_fixtures.gd")
+const PortSystem := preload("res://scripts/sim/port_system.gd")
 const Fake := preload("res://tests/real_world/fake_terrain_transport.gd")
+const FakeMap := preload("res://tests/real_world/fake_map_backend.gd")
 const SAVE := "user://saves/real-world-host-active.sc2d"
 var host: GameHost
 var fake: RefCounted
@@ -210,3 +212,105 @@ func test_imported_new_city_credits_preferred_mayor_without_rewriting_loaded_aut
  check(host.load_city(SAVE))
  check_eq(host.sim.city.mayor,"River Mayor","native load retains stored author")
  check_eq(SaveFormat.encode_city(previous),previous_bytes)
+
+## From the converted coast to a ship at the quay: accept the terrain, found the
+## city, zone a shore strip, power it and let the ordinary clock run.
+func test_seaport_on_a_real_coast_opens() -> void:
+ var coast := RealWorldTerrain.convert(Fixtures.coast_packet(),Fixtures.controls(),Fixtures.metadata())
+ check(coast.ok,coast.error)
+ if not coast.ok: return
+ host.open_new_city_dialog()
+ host.new_city_dialog.accept_real_world(coast)
+ host.new_city_dialog.start()
+ check(host.found_city())
+ host.sim.set_speed(GameClock.Speed.PAUSED)
+ var city := host.sim.city
+ check_eq(city,coast.city,"the founded city is the accepted terrain")
+ host.sim.stats.disasters_enabled=false
+ city.funds=1000000
+ # The first stretch of shore with room for a pier.
+ var pier := Vector2i(-1,-1)
+ for y in range(40,90):
+  for x in range(50,80):
+   if pier.x<0 and city.is_flat(x,y) and not city.is_water(x,y) and PortSystem._pier_direction(city,Vector2i(x,y))==Vector2i.RIGHT: pier=Vector2i(x,y)
+ check(pier.x>0,"the coast has room for a pier")
+ if pier.x<0: return
+ check(host.builder.apply(Tools.Kind.SEAPORT,pier-Vector2i(4,3),pier+Vector2i(1,3)).get("applied",false),"seaport zoned")
+ check(host.builder.apply(Tools.Kind.COAL_PLANT,pier-Vector2i(8,1)).get("applied",false),"plant built")
+ var ports: PortSystem=host.sim.get_system(&"ports")
+ var opened := false
+ var visited := false
+ for month in 120:
+  host.sim.advance_days(GameClock.DAYS_PER_MONTH)
+  opened=opened or ports.port_report().any(func(report: Dictionary) -> bool: return report.kind==Zones.SEAPORT and report.operating)
+  visited=visited or ports.vehicles().any(func(vehicle: Dictionary) -> bool: return vehicle.kind==&"ship")
+  if visited: break
+ check(city.building.count(Buildings.CRANE)>0,"a crane is built")
+ check(opened,"the seaport opens")
+ check(visited,"a ship calls")
+
+## Opens the terrain chooser at a size in points; `scale` above 1 is a touch
+## device with that backing scale.
+func _chooser(points: Vector2i, scale: int, keyboard: int = 0) -> void:
+ if scale>1: host.display_layout.refresh_with_mobile_metrics(points*scale,scale,Rect2i(Vector2i.ZERO,points*scale),keyboard*scale,"iOS")
+ else: host.display_layout.refresh_with_metrics(points,1.0)
+ await _frames(6)
+func _frames(count: int) -> void:
+ for frame in count: await process_frame
+func _shown_share(control: Control) -> float:
+ var scroll: Control=host.new_city_dialog.terrain_dialog.panel.get_meta("window_chrome").body_scroll
+ var rect := control.get_global_rect()
+ return scroll.get_global_rect().grow(0.5).intersection(rect).get_area()/rect.get_area()
+
+func test_chooser_opens_at_its_search_and_shows_a_chosen_place() -> void:
+ var child := host.new_city_dialog.terrain_dialog
+ var maps := FakeMap.new()
+ for part: Object in [child.basemap,child.place_search,child.map_config]: part.request_factory=maps.factory
+ child.basemap.configure_disk("")
+ child.map_config.configure_cache("")
+ var before := InputDevice.last
+ for case: Array in [[Vector2i(390,844),3],[Vector2i(375,667),2],[Vector2i(844,390),3],[Vector2i(1024,768),2],[Vector2i(768,1024),2],[Vector2i(1280,720),1],[Vector2i(1280,800),1]]:
+  var points: Vector2i=case[0]
+  var scale: int=case[1]
+  var touch := scale>1
+  InputDevice.last=InputDevice.Kind.TOUCH if touch else InputDevice.Kind.KEYBOARD_MOUSE
+  root.size=points*scale
+  await _chooser(points,scale)
+  host.open_new_city_dialog()
+  await online()
+  if not child.visible: host.new_city_dialog.open_real_world()
+  await _frames(6)
+  check(_shown_share(child.search_field)>0.99,"%s: the search box is in view on opening"%points)
+  var focus := root.gui_get_focus_owner()
+  check_eq(focus,child.search_button if touch else child.search_field,"%s: focus does not raise the on-screen keyboard"%points)
+  # Type with the on-screen keyboard up, choose the first place, lower it.
+  child.search_field.grab_focus()
+  if touch: await _chooser(points,scale,200 if points.x>points.y else 330)
+  child._search_text_changed("")
+  child.search_field.text="Henderson, NV"
+  child.search_field.text_changed.emit(child.search_field.text)
+  await _frames(6)
+  (child.search_results.get_child(0) as Button).pressed.emit()
+  await _frames(6)
+  check(_shown_share(child.search_status)>0.99,"%s: the confirmation shows at once"%points)
+  await _chooser(points,scale)
+  await _frames(6)
+  check(child.search_status.text.begins_with("Square moved to Henderson"))
+  check(_shown_share(child.search_status)>0.99,"%s: the confirmation is in view"%points)
+  check(_shown_share(child.extent_map)>(0.6 if points.y<400 else 0.99),"%s: %d%% of the map is in view"%[points,roundi(100*_shown_share(child.extent_map))])
+  # Scrolled away, a repeated service check leaves the view alone.
+  var scroll: ScrollContainer=child.panel.get_meta("window_chrome").body_scroll
+  var touched := InputEventScreenTouch.new()
+  touched.pressed=true
+  root.push_input(touched,true)
+  scroll.scroll_vertical=100000
+  await _frames(2)
+  var bottom := scroll.scroll_vertical
+  child._availability("Checking","Checking terrain services")
+  child._availability("Online","Both terrain services are available")
+  await _frames(6)
+  check(absi(scroll.scroll_vertical-bottom)<=2,"%s: a repeated check does not scroll"%points)
+  host.new_city_dialog.close()
+  await _frames(3)
+ InputDevice.last=before
+ root.size=Vector2i(1280,900)

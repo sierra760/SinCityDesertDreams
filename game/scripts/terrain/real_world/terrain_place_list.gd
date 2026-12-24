@@ -28,6 +28,10 @@ const STARTS: Array[float] = [1.0,0.1,0.03]
 const WHOLE: Array[float] = [10.0,1.0,0.3]
 ## Text that ends with a word of the place's own name ("san" for San Diego, not Sanaa).
 const ENDS_WORD := 3.0
+## A region given in full ("ca" for California, not Canada) outranks any population.
+const EXACT_REGION := 1.0e7
+## Words that select a country besides those in the file.
+const COUNTRY_CODES := {"Puerto Rico":"pr"}
 
 var _places := 0
 var _key_count := 0
@@ -80,6 +84,9 @@ func load_file(path: String = PATH) -> bool:
 	_populations=section.call("populations").to_int32_array()
 	_regions=section.call("regions").to_int32_array()
 	_region_lines=section.call("region_lines").get_string_from_utf8().split("\n")
+	for line in _region_lines.size():
+		var code: String=COUNTRY_CODES.get(_region_lines[line].get_slice("\t",1),"")
+		if not code.is_empty(): _region_lines[line]+=" "+code
 	_fold=header.get("fold",{})
 	_dropped=str(header.get("dropped",""))
 	_spaced=str(header.get("spaced",""))
@@ -105,16 +112,21 @@ func fold(text: String) -> String:
 
 ## Up to LIMIT places for the text typed so far, best first, in the same form
 ## as TerrainPlaceSearch results. "springfield il" and "paris, texas" narrow
-## the name by region or country.
+## the name by region or country. Such a reading comes before longer names that
+## merely start with the text: "san francisco ca" is not San Francisco Cajonos.
 func search(text: String) -> Array:
 	if not is_loaded(): return []
 	var words := fold(text).split(" ",false)
 	if " ".join(words).length()<MIN_CHARS: return []
 	var ids: Array[int] = []
+	var comma := text.find(",")
+	var name_words := fold(text.left(comma)).split(" ",false).size() if comma>=0 else words.size()-1
+	if name_words>0 and name_words<words.size():
+		_collect(" ".join(words.slice(0,name_words)),words.slice(name_words),ids,comma<0)
 	for count in range(words.size(),0,-1):
+		if ids.size()>=LIMIT: break
 		var context := words.slice(count)
 		_collect(" ".join(words.slice(0,count)),context,ids)
-		if ids.size()>=LIMIT: break
 	var results: Array = []
 	var shown := {}
 	for id in ids:
@@ -125,8 +137,10 @@ func search(text: String) -> Array:
 	return results
 
 ## Append the best places whose spelling starts with `key`; with context words
-## the spelling must equal it and the region must match every word.
-func _collect(key: String,context: PackedStringArray,ids: Array[int]) -> void:
+## the spelling must equal it and the region must match every word. `code_only`
+## asks for the place's own name and a region code, so that text on its way to
+## a longer name ("port mo" for Port Moresby) is not taken for one.
+func _collect(key: String,context: PackedStringArray,ids: Array[int],code_only: bool = false) -> void:
 	var first := _lower_bound(key)
 	var whole := first
 	while whole<_key_count and _line(_keys,_key_blocks,whole)==key: whole+=1
@@ -139,14 +153,15 @@ func _collect(key: String,context: PackedStringArray,ids: Array[int]) -> void:
 	var floor_score := 0.0
 	for line in range(first,last):
 		var owner := _owners[line]
+		if code_only and owner&3!=0: continue
 		var id := owner>>2
 		var score := (_populations[id]+BASE_POPULATION)*(WHOLE if line<whole else STARTS)[owner&3]
 		if line>=whole and line<word_end and owner&3==0: score*=ENDS_WORD
-		if score<=floor_score or score<=scores.get(id,0.0): continue
 		if not context.is_empty():
 			var region := _regions[id]
-			if not regions.has(region): regions[region]=_region_matches(region,context)
-			if not regions[region]: continue
+			if not regions.has(region): regions[region]=0.0 if code_only and not _is_region_code(region,context[0]) else _region_match(region,context)
+			score*=regions[region]
+		if score<=floor_score or score<=scores.get(id,0.0): continue
 		scores[id]=score
 		if scores.size()>keep:
 			var weakest := id
@@ -159,11 +174,21 @@ func _collect(key: String,context: PackedStringArray,ids: Array[int]) -> void:
 	for id: int in found:
 		if id not in ids: ids.append(id)
 
-func _region_matches(region: int,context: PackedStringArray) -> bool:
-	var words := _region_lines[region].get_slice("\t",2)
+## How well a region answers to every word: 0 for not at all, 1 when some word
+## only starts one of its words, EXACT_REGION when all are given in full.
+func _region_match(region: int,context: PackedStringArray) -> float:
+	var words := _region_lines[region].get_slice("\t",2)+" "
+	var match_weight := EXACT_REGION
 	for word in context:
-		if not words.contains(" "+word): return false
-	return true
+		if not words.contains(" "+word): return 0.0
+		if not words.contains(" "+word+" "): match_weight=1.0
+	return match_weight
+
+## True for words like "nv", "nsw" or "uk", which select a region or country
+## without being part of its name.
+func _is_region_code(region: int,word: String) -> bool:
+	var parts := _region_lines[region].split("\t")
+	return parts[2].split(" ",false).has(word) and not fold(parts[0]+" "+parts[1]).split(" ",false).has(word)
 
 ## "Springfield, Illinois, United States"; a region named like the place
 ## itself (Vienna, Singapore) is left out.

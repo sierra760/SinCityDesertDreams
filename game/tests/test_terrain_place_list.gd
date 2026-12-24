@@ -85,6 +85,64 @@ func test_likely_queries_find_the_expected_place_first() -> void:
 	}
 	for query: String in expected: check_eq(_first(query), expected[query], query)
 
+func test_a_region_code_picks_that_region_first() -> void:
+	var expected := {
+		"San Francisco, CA": "San Francisco, California, United States",
+		"san francisco ca": "San Francisco, California, United States",
+		"San Jose, CA": "San Jose, California, United States",
+		"San Pedro, CA": "San Pedro, California, United States",
+		"Santa Cruz, CA": "Santa Cruz, California, United States",
+		"Richmond, CA": "Richmond, California, United States",
+		"Wilmington, CA": "Wilmington, California, United States",
+		"Jackson, MI": "Jackson, Michigan, United States",
+		"jackson mi": "Jackson, Michigan, United States",
+		"Augusta, GA": "Augusta, Georgia, United States",
+		"Hastings, NE": "Hastings, Nebraska, United States",
+		"Washington, D.C.": "Washington, District of Columbia, United States",
+		"San Juan, PR": "San Juan, Puerto Rico",
+		"Victoria, BC": "Victoria, British Columbia, Canada",
+		"Perth, WA": "Perth, Western Australia, Australia",
+		# A code no region has in full still narrows by the start of a word.
+		"Toronto, ca": "Toronto, Ontario, Canada",
+		"Paris, fr": "Paris, Île-de-France, France",
+		"Santa Cruz, Bolivia": "Santa Cruz de la Sierra, Santa Cruz Department, Bolivia",
+		"Las Vegas, Nevada, United States": "Las Vegas, Nevada, United States",
+		"Las Vegas,": "Las Vegas, Nevada, United States",
+	}
+	for query: String in expected: check_eq(_first(query), expected[query], query)
+	var names := places.search("San Francisco, CA").map(func(place: Dictionary) -> String: return place.name)
+	check_eq(names.size(), TerrainPlaceList.LIMIT, "other readings fill the list: " + str(names))
+
+func test_text_on_its_way_to_a_longer_name_is_not_a_region_code() -> void:
+	var expected := {
+		"san jo": "San Jose, California, United States",
+		"port mo": "Port Moresby, National Capital, Papua New Guinea",
+		"fort la": "Fort Lauderdale, Florida, United States",
+		"west co": "West Covina, California, United States",
+		"north la": "North Las Vegas, Nevada, United States",
+		"la ca": "La Carlota, Western Visayas, Philippines",
+	}
+	for query: String in expected: check_eq(_first(query), expected[query], query)
+
+func test_us_cities_typed_with_their_state_come_first() -> void:
+	var missed: Array[String] = []
+	var asked := 0
+	for id in places.size():
+		if places._populations[id] < 20000: break
+		var region := places._region_lines[places._regions[id]].split("\t")
+		if region[1] != "United States": continue
+		var code := ""
+		for word in region[2].split(" ", false):
+			if word.length() == 2 and word != "us": code = word.to_upper()
+		var query := places.label(id).get_slice(", ", 0) + ", " + code
+		var found := places.search(query)
+		asked += 1
+		if found.is_empty() or absf(found[0].latitude - places._latitudes[id] / 1000.0) > 0.0001 \
+				or absf(found[0].longitude - places._longitudes[id] / 1000.0) > 0.0001: missed.append(query)
+	check(asked > 2500, str(asked))
+	# Two pairs share a name and state, and one entry's name is damaged.
+	check(missed.size() <= 3, str(missed))
+
 func test_a_finished_word_counts_for_more_than_the_start_of_one() -> void:
 	var names := places.search("san").map(func(place: Dictionary) -> String: return place.name)
 	check("San Diego, California, United States" in names, str(names))
@@ -113,7 +171,7 @@ func test_every_sampled_name_finds_itself() -> void:
 
 func test_a_lookup_is_quick_enough_for_every_key_press() -> void:
 	var slowest := 0
-	for query: String in ["sa", "la", "ma", "san", "saint", "new york ny"]:
+	for query: String in ["sa", "la", "ma", "san", "saint", "new york ny", "san francisco, ca", "san jose ca"]:
 		var start := Time.get_ticks_usec()
 		places.search(query)
 		slowest = maxi(slowest, Time.get_ticks_usec() - start)

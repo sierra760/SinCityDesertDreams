@@ -1,5 +1,6 @@
 extends "res://tests/exploration/async_test_case.gd"
 const F = preload("res://tests/real_world/terrain_source_fixtures.gd")
+const PortSystem := preload("res://scripts/sim/port_system.gd")
 var converter: Script
 var manifest: Script
 func before_all() -> void:
@@ -69,6 +70,68 @@ func test_dry_below_sea_and_coastal_islands() -> void:
  check(coast.city.is_salt_water(0,0))
  check(not coast.city.is_water(30,64))
  check_gt(coast.city.sea_level,-1)
+## A seaport needs a berth two levels deep, which a real coast rarely has.
+func test_open_sea_is_deep_enough_for_a_seaport() -> void:
+ var packet:=F.coast_packet()
+ for exaggeration: float in [1.0,5.0]:
+  var result:=_convert(packet,F.controls({"exaggeration":exaggeration}))
+  if not result.ok: return
+  _canonical(result,packet)
+  var city: City=result.city
+  var sites:=0
+  var shallow_offshore:=0
+  var deep_shore:=0
+  var wrong_level:=0
+  var deep_fresh:=0
+  for y in 128:
+   for x in 128:
+    if not city.is_water(x,y):
+     if city.is_flat(x,y) and PortSystem._pier_direction(city,Vector2i(x,y))!=Vector2i.ZERO: sites+=1
+     continue
+    var depth:=city.water_height(x,y)-city.ground_height(x,y)
+    if not city.is_salt_water(x,y):
+     if depth!=1: deep_fresh+=1
+     continue
+    if city.water_height(x,y)!=city.sea_level: wrong_level+=1
+    var nearest:=99
+    for ny in range(maxi(y-3,0),mini(y+4,128)):
+     for nx in range(maxi(x-3,0),mini(x+4,128)):
+      if not city.is_salt_water(nx,ny): nearest=mini(nearest,maxi(absi(nx-x),absi(ny-y)))
+    if nearest==1 and depth!=1: deep_shore+=1
+    if nearest>3 and depth<2: shallow_offshore+=1
+  check(sites>=20,"%.0f: %d crane sites"%[exaggeration,sites])
+  check_eq(shallow_offshore,0)
+  check_eq(deep_shore,0,"the bed beside the shore keeps its level")
+  check_eq(wrong_level,0)
+  check_eq(deep_fresh,0,"lakes and streams keep a bed one level down")
+
+## Deepening the sea floor moves nothing else, and nothing at all without a sea.
+func test_deep_sea_leaves_the_rest_of_the_map_alone() -> void:
+ var packet:=F.coast_packet()
+ var sea: City=_convert(packet).city
+ var surface: TerrainSurface=sea.terrain_surface
+ var dry := PackedByteArray()
+ for y in 129:
+  for x in 129:
+   var open:=true
+   for tile in TerrainSurface.vertex_tiles(x,y): open=open and surface.is_salt(tile.x,tile.y)
+   if not open: dry.append(surface.vertex(x,y))
+ check_eq(manifest.sha256(dry).hex_encode().left(16),"40ada85abbf36ed7","ground and shoreline")
+ check_eq(manifest.sha256(surface.water.to_byte_array()+surface.salt+surface.feature).hex_encode().left(16),"d1ce9f62681f9668","water surfaces")
+ var fresh:=_convert(packet,F.controls({"water_mode":"fresh"}))
+ check_eq(manifest.sha256(fresh.baseline).hex_encode().left(16),"02ddd222a0646ff6","freshwater conversion")
+
+func test_hollow_below_the_sea_keeps_one_sea_level() -> void:
+ # A single wet cell far below the sea touches it only at a corner.
+ var packet:=F.coast_packet()
+ packet.water_counts[90*128+64]=64
+ packet.center_metres[90*128+64]=-400.0
+ packet.water_counts[90*128+65]=0
+ packet.water_counts[91*128+64]=0
+ check(packet.water_counts[91*128+65]==64 and packet.water_counts[90*128+63]==0)
+ var result:=_convert(packet,F.controls({"exaggeration":5.0}))
+ if result.ok: _canonical(result,packet)
+
 func test_elevated_lake_and_descending_thin_channel() -> void:
  var packet:=F.packet()
  for y in range(20,100):

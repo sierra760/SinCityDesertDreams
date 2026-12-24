@@ -61,6 +61,9 @@ var _exaggeration_typed_text := ""
 var _exaggeration_typed_caret := 0
 var _search_status_query := ""
 var _place_reveal_pending := false
+## Set by choosing a place, until the player's next touch or key: a change of
+## room, such as the keyboard leaving, shows the moved square again.
+var _showing_square := false
 var _search_configured := false
 var _autocomplete_timer: Timer
 var _search_provider_link: LinkButton
@@ -217,6 +220,8 @@ func _init() -> void:
  add_child(sources_dialog)
  visible=false
  resized.connect(func() -> void: apply_layout(size.x<700))
+ (chrome.body_scroll as ScrollContainer).resized.connect(func() -> void:
+  if _showing_square: _show_square())
  refresh_measurements()
  _update_actions()
 
@@ -307,8 +312,18 @@ func open(values: Dictionary) -> void:
  _load_place_list()
  if not _packet_selection.is_empty(): _rebuild_delay=0.25
  _update_actions()
- UIFactory.contain_modal_focus(self,retry_button if not _online else download_button)
+ (panel.get_meta("window_chrome").body_scroll as ScrollContainer).scroll_vertical=0
+ UIFactory.contain_modal_focus(self,_first_focus())
  _ensure_focus_visible.call_deferred()
+
+## Start beside the place search, the first thing to do here. The field itself
+## takes the keys only of a player who has them: elsewhere it would raise the
+## on-screen keyboard or hold a controller.
+func _first_focus() -> Control:
+ if not _online: return retry_button
+ if not search_field.editable: return source_button
+ var types := InputDevice.last==InputDevice.Kind.KEYBOARD_MOUSE and (not MobilePlatform.uses_touch() or MobilePlatform.has_keyboard())
+ return search_field if types else search_button
 func close() -> void:
  if not visible: return
  sources_dialog.close()
@@ -488,8 +503,10 @@ func _relief_fitted(generation: int,result: Dictionary) -> void:
  _rebuild()
 func _availability(status: String,detail: String) -> void:
  _online=status=="Online"
+ var keep_focus_visible := _is_focus_visible()
  availability_label.text=("Ready" if _online else "Checking" if status=="Checking" else "Unavailable")+" · "+detail
- if visible: _ensure_focus_visible.call_deferred()
+ # Repeated checks must not pull back a player who has scrolled elsewhere.
+ if visible and keep_focus_visible: _ensure_focus_visible.call_deferred()
  _update_actions()
 func _progress(stage: String,fraction: float,detail: String) -> void:
  if visible and not _operation.is_empty(): progress_label.text="%s · %d%% · %s"%[stage,roundi(fraction*100),detail]
@@ -679,6 +696,32 @@ func choose_place(result: Dictionary) -> void:
  _selection_from_map(next)
  extent_map.fit_selection()
  extent_map.grab_focus()
+ _showing_square=true
+ _show_square.call_deferred()
+
+## Bring the confirmation and the moved square into view. Focusing the map
+## scrolled to where it was before the list of places above it went away, and an
+## on-screen keyboard leaves a moment later, so this runs after each change.
+func _show_square() -> void:
+ if is_inside_tree(): _place_square_after_layout(weakref(self),get_tree())
+
+static func _place_square_after_layout(target: WeakRef,tree: SceneTree) -> void:
+ await tree.process_frame
+ await tree.process_frame
+ var dialog := target.get_ref() as RealWorldTerrainDialog
+ if dialog!=null: dialog._place_square()
+
+func _place_square() -> void:
+ if not _showing_square or not is_visible_in_tree() or get_viewport().gui_get_focus_owner()!=extent_map: return
+ var chrome: Dictionary=panel.get_meta("window_chrome")
+ var scroll: ScrollContainer=chrome.body_scroll
+ var origin: float=(chrome.body as Control).global_position.y
+ var bottom := extent_map.get_global_rect().end.y-origin-scroll.size.y
+ var top := search_field.global_position.y-origin
+ # A short window has no room for the search field above the map as well.
+ if bottom>top: top=search_status.global_position.y-origin
+ scroll.scroll_vertical=int(minf(maxf(scroll.scroll_vertical,ceilf(bottom)),top))
+
 func _diagnostics(d: Dictionary) -> String:
  var low := MeasurementUnits.short_text(d.source_min_metres)
  var high := MeasurementUnits.short_text(d.source_max_metres)
@@ -703,6 +746,8 @@ func _accept() -> void:
  if importer==null or not _selection_valid or not importer.is_ready() or not _operation.is_empty(): return
  accepted.emit(importer.candidate)
  close()
+func _input(event: InputEvent) -> void:
+ if event.is_pressed() or event is InputEventGesture: _showing_square=false
 func _gui_input(event: InputEvent) -> void:
  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
   close()
@@ -712,6 +757,12 @@ func _gui_input(event: InputEvent) -> void:
 # after both that pass and status-label reflow, without stealing a newer focus.
 func _ensure_focus_visible() -> void:
  if is_inside_tree(): _reveal_after_layout(weakref(self),get_tree())
+
+func _is_focus_visible() -> bool:
+ if not is_inside_tree(): return false
+ var focus := get_viewport().gui_get_focus_owner()
+ var scroll: ScrollContainer=panel.get_meta("window_chrome").body_scroll
+ return focus!=null and scroll.is_ancestor_of(focus) and scroll.get_global_rect().grow(1.0).encloses(focus.get_global_rect())
 
 static func _reveal_after_layout(target: WeakRef,tree: SceneTree) -> void:
  await tree.process_frame
