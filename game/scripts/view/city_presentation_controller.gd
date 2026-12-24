@@ -118,6 +118,10 @@ func set_tool_input(tool: int) -> void:
 func has_query_touch() -> bool:
 	return _query_touch_active
 
+## The finger drawing with a tool, or Vector2.INF without one.
+func touch_drag_point() -> Vector2:
+	return _touch_gestures.drawing_point()
+
 ## Re-pick only a genuine pointer after camera or GUI ownership changes.
 ## Starting a touch discards the old pointer until a real mouse moves again.
 func refresh_query_pointer_hover() -> void:

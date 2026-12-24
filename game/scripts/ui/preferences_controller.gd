@@ -78,6 +78,10 @@ func set_option(key: StringName, value: Variant) -> void:
 			if _host.cloud_saves != null: _host.cloud_saves.coordinator.set_enabled(enabled and _host.cloud_saves.coordinator.supported())
 		&"pause_in_background":
 			set_value("pause_in_background",bool(value))
+		&"autosave_minutes":
+			var settings := _host.preferences.duplicate()
+			settings["autosave_minutes"] = value
+			set_value("autosave_minutes",ViewPreferences.sanitize(settings).autosave_minutes)
 		&"music_enabled", &"effects_enabled", &"music_volume", &"effects_volume":
 			var settings := _host.preferences.duplicate()
 			settings[String(key)] = value

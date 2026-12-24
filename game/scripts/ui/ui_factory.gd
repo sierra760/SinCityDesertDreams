@@ -130,6 +130,7 @@ static func make_window_chrome(title: String) -> Dictionary:
 	body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	body_scroll.follow_focus = true
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_scroll.resized.connect(func() -> void: reveal_edited_field(body_scroll))
 	body_scroll.add_child(body)
 	vbox.add_child(body_scroll)
 	var actions := WrappingActions.new()
@@ -144,6 +145,11 @@ static func make_window_chrome(title: String) -> Dictionary:
 
 ## Keep the 44-point close target while giving short phone dialogs more body space.
 static func set_short_dialog_chrome(panel: PanelContainer, short: bool) -> void:
+	panel.set_meta("short_dialog_chrome",short)
+	_apply_dialog_chrome(panel,short or (panel is ResponsivePanel and panel._squeezed))
+
+
+static func _apply_dialog_chrome(panel: PanelContainer, short: bool) -> void:
 	var chrome: Dictionary = panel.get_meta("window_chrome")
 	var frame := UITheme.window_stylebox()
 	var bar := UITheme.title_bar_stylebox()
@@ -298,6 +304,10 @@ class ResponsivePanel:
 	extends PanelContainer
 	var preferred_size := Vector2.ZERO
 	var _fit_pending := false
+	## Below this usable height (a sideways phone with its keyboard up) the
+	## full title bar and margins leave a dialog no room for one text field.
+	const SQUEEZED_HEIGHT := 240.0
+	var _squeezed := false
 	## Where the last fit centred a modal dialog. A dialog that has since been
 	## dragged or placed by its owner keeps that place until it is shown again.
 	var _centred := false
@@ -382,6 +392,10 @@ class ResponsivePanel:
 		var content_height := 0.0
 		var fit_content := chrome.has("body_scroll") and chrome.has("body")
 		var modal := fit_content and _is_modal_dialog()
+		var squeezed := modal and available.size.y < SQUEEZED_HEIGHT
+		if squeezed != _squeezed:
+			_squeezed = squeezed
+			UIFactory._apply_dialog_chrome(self,squeezed or bool(get_meta("short_dialog_chrome",false)))
 		if chrome.has("body_scroll"):
 			var column := (chrome.body_scroll as Control).get_parent() as VBoxContainer
 			chrome_height = get_theme_stylebox("panel").get_minimum_size().y
@@ -487,6 +501,17 @@ class ResponsivePanel:
 			if ancestor is BoxContainer and not (ancestor as BoxContainer).vertical: return true
 			ancestor = ancestor.get_parent()
 		return false
+
+## Bring the text field being typed in back into view after its scroll area
+## changed size, as it does when an on-screen keyboard rises.
+static func reveal_edited_field(scroll: ScrollContainer) -> void:
+	if not is_instance_valid(scroll) or not scroll.is_visible_in_tree(): return
+	var field := scroll.get_viewport().gui_get_focus_owner()
+	if not (field is LineEdit or field is TextEdit) or not scroll.is_ancestor_of(field): return
+	# The new size reaches the scroll area's contents in the next layout pass.
+	await scroll.get_tree().process_frame
+	if is_instance_valid(scroll) and is_instance_valid(field) and field.has_focus() and scroll.is_ancestor_of(field): scroll.ensure_control_visible(field)
+
 
 ## Reports use the visible scroll width, not the overflowing body's width.
 ## A column reflow keeps every control and its signal connections.

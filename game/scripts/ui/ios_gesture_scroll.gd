@@ -5,7 +5,8 @@
 ## Swipe-and-glide scrolling for ScrollContainer and ItemList on iOS. A drag
 ## anywhere in the scroll body, including over buttons, moves the content; a
 ## clean tap is replayed to the control under the finger. Text fields, sliders
-## and nested scrolls keep their own handling.
+## and nested scrolls keep their own handling. The registry also makes every
+## drop-down list open when the finger lifts.
 class_name IOSGestureScroll
 extends Node
 
@@ -51,9 +52,16 @@ class Registry:
 		get_tree().node_added.connect(_added)
 		_scan(get_parent())
 	func _scan(node: Node) -> void:
+		_open_on_release(node)
 		if node is ScrollContainer or node is ItemList: IOSGestureScroll._install(node)
 		for child: Node in node.get_children(true): _scan(child)
+	## A tap is replayed as a press and a release in one call. A list that
+	## opens on the press can lie over its own button, and the release would
+	## then choose whichever row is under the finger.
+	func _open_on_release(node: Node) -> void:
+		if node is OptionButton: (node as OptionButton).action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	func _added(node: Node) -> void:
+		if node is OptionButton and get_parent().is_ancestor_of(node): _open_on_release(node)
 		if get_parent().is_ancestor_of(node) and (node is ScrollContainer or node is ItemList):
 			IOSGestureScroll._install_weak.call_deferred(weakref(node))
 

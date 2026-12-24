@@ -13,6 +13,8 @@ signal chosen(key: StringName)
 signal cancelled
 
 const PANEL_WIDTH := 400
+## On a sideways phone the text and the options stand side by side.
+const WIDE_PANEL_WIDTH := 760.0
 ## The key `chosen` carries when the optional middle button is pressed.
 const EXTRA_KEY := &"_extra"
 
@@ -30,6 +32,9 @@ var panel: UIFactory.ResponsivePanel
 var option_buttons: Array[Button] = []
 var _options: Array[Dictionary] = []
 var _selected := -1
+## Stacks the text above the options, or stands them side by side.
+var _columns: BoxContainer
+var _choice_column: VBoxContainer
 var _funds := 0
 var _shade: ColorRect
 var _title_bar: Control
@@ -44,6 +49,11 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	visible = false
+	# Turning a phone over an open question lays it out again.
+	resized.connect(func() -> void:
+		if not visible or (_columns.vertical and size.y >= 500.0): return
+		_set_side_by_side(false)
+		_fit_to_content.call_deferred())
 
 
 func _build() -> void:
@@ -62,14 +72,23 @@ func _build() -> void:
 	body_label = UIFactory.make_label("", UITheme.FONT_BODY)
 	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body_label.custom_minimum_size = Vector2(0, 0)
-	body.add_child(body_label)
+	body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_columns = BoxContainer.new()
+	_columns.vertical = true
+	_columns.add_theme_constant_override("separation", UITheme.VSEP)
+	body.add_child(_columns)
+	_columns.add_child(body_label)
+	_choice_column = VBoxContainer.new()
+	_choice_column.add_theme_constant_override("separation", UITheme.VSEP)
+	_choice_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_columns.add_child(_choice_column)
 	option_rows = VBoxContainer.new()
 	option_rows.name = "Options"
 	option_rows.add_theme_constant_override("separation", 2)
-	body.add_child(option_rows)
+	_choice_column.add_child(option_rows)
 	price_label = UIFactory.make_label("", UITheme.FONT_BODY, UITheme.TEXT_MUTED)
 	price_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(price_label)
+	_choice_column.add_child(price_label)
 	var buttons: HBoxContainer = chrome["actions"]
 	buttons.name = "Buttons"
 	buttons.alignment = BoxContainer.ALIGNMENT_END
@@ -110,6 +129,7 @@ func open(title: String, body: String, options: Array, funds: int, action := "Bu
 	cancel_button.text = dismiss
 	extra_button.text = extra
 	extra_button.visible = not extra.is_empty()
+	_set_side_by_side(false)
 	# Each question starts centred, whatever an earlier one or a drag did.
 	_centre_horizontally()
 	_funds = funds
@@ -153,14 +173,31 @@ func _fit_to_content() -> void:
 		await get_tree().process_frame
 	if not visible:
 		return
-	var body := body_label.get_parent() as Control
+	var body := _columns.get_parent() as Control
 	var scroll := body.get_parent() as Control
 	var bounds := _safe_bounds()
 	var needed := panel.size.y - scroll.size.y + body.get_combined_minimum_size().y
+	# Too short to show the text and every option: a long text would push the
+	# options out of sight. Use the width beside it instead.
+	if needed > bounds.size.y - 16.0 and bounds.size.x >= 560.0 and bounds.size.x > bounds.size.y:
+		_set_side_by_side(true, bounds.size.x - 16.0)
+		# The panel takes its new shape in the next layout pass.
+		for i in 2: await get_tree().process_frame
+		_step_aside()
+		return
 	panel.size.y = minf(maxf(needed, 260.0), maxf(0.0, bounds.size.y - 16.0))
 	panel.global_position.y = bounds.position.y + (bounds.size.y - panel.size.y) / 2.0
 	_centre_horizontally()
 	_step_aside()
+
+
+func _set_side_by_side(on: bool, room := 0.0) -> void:
+	if _columns.vertical != on: return
+	_columns.vertical = not on
+	UIFactory.set_short_dialog_chrome(panel, on)
+	panel.preferred_size = Vector2(minf(WIDE_PANEL_WIDTH, room) if on else float(PANEL_WIDTH), 300)
+	panel.set_meta("preferred_size", panel.preferred_size)
+	panel._schedule_fit()
 
 
 ## The shade spans the screen. Only the safe part of it can hold actions.

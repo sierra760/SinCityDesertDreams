@@ -205,6 +205,9 @@ func refresh_layout() -> void:
 	var top := maxf(bounds.position.y,_host.menu_bar.get_global_rect().end.y)
 	bounds.size.y -= top-bounds.position.y+_host.status_bar.size.y
 	bounds.position.y = top
+	# A sideways phone with its keyboard up has no room between the menu and
+	# the footer for a text field: the panel covers them while it is typed in.
+	if bounds.size.y < 160.0: bounds = _host.display_layout.logical_rect()
 	panel.apply_layout(bounds,bool(_host.display_layout.metrics.get("compact",false)))
 
 func structural_changed() -> void:

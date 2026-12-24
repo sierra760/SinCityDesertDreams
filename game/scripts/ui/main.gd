@@ -1921,14 +1921,24 @@ func sync_3d_cursor() -> void:
 	city_view_3d.show_cells(preview.tiles, preview.ok)
 	cursor_caption_3d.text = preview.caption
 	cursor_caption_3d.modulate = CursorPreviewState.CAPTION_OK if preview.ok else CursorPreviewState.CAPTION_BLOCKED
+	# A finger covers what is beside it: its caption stands clear above it, on
+	# a face of its own. A mouse pointer keeps the caption at its corner.
+	var finger := presentation.touch_drag_point()
+	var touch := finger.is_finite()
+	if touch != cursor_caption_3d.has_theme_stylebox_override("normal"):
+		if touch: cursor_caption_3d.add_theme_stylebox_override("normal", UITheme.caption_stylebox())
+		else: cursor_caption_3d.remove_theme_stylebox_override("normal")
 	var last: Vector2i = preview.tiles.back()
 	var point := city_view_3d.project_cell(last) if sim.city.in_bounds(last.x, last.y) else get_viewport().get_mouse_position()
 	var bounds := display_layout.logical_rect()
 	var width := minf(520.0, bounds.size.x - 16.0)
 	var natural := cursor_caption_3d.get_theme_font("font").get_string_size(preview.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FONT_SMALL).x
-	cursor_caption_3d.size = Vector2(minf(width, natural + 8.0), 0)
+	cursor_caption_3d.size = Vector2(minf(width, natural + 8.0 + cursor_caption_3d.get_theme_stylebox("normal").get_minimum_size().x), 0)
 	cursor_caption_3d.size.y = minf(bounds.size.y - 16.0, cursor_caption_3d.get_minimum_size().y)
 	var caption_rect := DisplayLayout.clamp_caption_rect(Rect2(point + Vector2(14, 20), cursor_caption_3d.size), bounds)
+	if touch:
+		var city_top := menu_bar.get_global_rect().end.y if menu_bar.is_visible_in_tree() else bounds.position.y
+		caption_rect = DisplayLayout.touch_caption_rect(finger, cursor_caption_3d.size, bounds.grow_side(SIDE_TOP, minf(0.0, bounds.position.y - city_top)))
 	cursor_caption_3d.position = caption_rect.position
 	cursor_caption_3d.visible = not preview.caption.is_empty()
 

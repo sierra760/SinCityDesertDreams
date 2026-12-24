@@ -82,6 +82,18 @@ func test_new_city_dialog_params_preview_and_start() -> void:
 	check_eq(d.seed_value(), "desert".hash(), "words hash to a seed")
 
 
+func test_new_city_opens_with_the_suggested_name_selected() -> void:
+	var d := NewCityDialog.new()
+	holder.add_child(d)
+	d.open()
+	check_eq(d.name_edit.get_selected_text(), d.name_edit.text, "typing replaces the suggestion")
+	d.name_edit.insert_text_at_caret("Rhyolite")
+	check(d.name_edit.text.contains("Rhyolite"))
+	d.reroll_name()
+	check_eq(d.name_edit.get_selected_text(), d.name_edit.text, "so does typing after Another Name")
+	d.close()
+
+
 func test_new_city_signed_seed_keeps_the_map_when_previewing_again() -> void:
 	var d := NewCityDialog.new()
 	holder.add_child(d)

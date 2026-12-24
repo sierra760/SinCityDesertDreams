@@ -112,6 +112,17 @@ static func button_stylebox(active := false) -> StyleBoxFlat:
 	sb.set_content_margin_all(4.0)
 	return sb
 
+## The dark face behind a construction caption, whose text is light.
+static func caption_stylebox() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(BACKDROP, 0.94)
+	sb.set_corner_radius_all(CORNER)
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_top = 4.0
+	sb.content_margin_bottom = 4.0
+	return sb
+
 ## Flat continuous shell chrome; no rounded seam between city and controls.
 static func shell_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -119,6 +130,45 @@ static func shell_stylebox() -> StyleBoxFlat:
 	sb.border_color = ACCENT_BRASS
 	sb.border_width_bottom = 2
 	return sb
+
+## Check, radio, arrow and slider marks. The engine's own are drawn for a dark
+## interface: on ivory its empty marks look filled in. Each mark keeps a light
+## part, so it also reads on the teal of a chosen button or menu row.
+static func _add_marks(theme: Theme) -> void:
+	for disabled: bool in [false, true]:
+		var line := TEXT_DISABLED if disabled else TEXT_PRIMARY
+		var fill := TEXT_DISABLED if disabled else TITLE_BAR_DARK
+		var face := ROW_ALT if disabled else FIELD_FACE
+		var suffix := "_disabled" if disabled else ""
+		var marks := {
+			"unchecked": '<rect x="2" y="2" width="14" height="14" rx="2.5" fill="%s" stroke="%s" stroke-width="1.6"/>' % [_hex(face), _hex(line)],
+			"checked": '<rect x="1" y="1" width="16" height="16" rx="3" fill="%s" stroke="%s" stroke-width="1.4"/><path d="M4.6 9.4l3 3 5.8-6.6" fill="none" stroke="%s" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' % [_hex(fill), _hex(TITLE_TEXT), _hex(TITLE_TEXT)],
+			"radio_unchecked": '<circle cx="9" cy="9" r="7" fill="%s" stroke="%s" stroke-width="1.6"/>' % [_hex(face), _hex(line)],
+			"radio_checked": '<circle cx="9" cy="9" r="7" fill="%s" stroke="%s" stroke-width="1.6"/><circle cx="9" cy="9" r="4.2" fill="%s"/>' % [_hex(face), _hex(fill), _hex(fill)],
+		}
+		for mark: String in marks:
+			var icon := _mark(18, marks[mark])
+			for type in ["CheckBox", "PopupMenu"]: theme.set_icon(mark + suffix, type, icon)
+		# A chosen radio row is teal, so its dot is light there.
+		theme.set_icon("radio_checked" + suffix, "CheckBox", _mark(18, '<circle cx="9" cy="9" r="7.6" fill="%s" stroke="%s" stroke-width="1.6"/><circle cx="9" cy="9" r="3.8" fill="%s"/>' % [_hex(fill), _hex(TITLE_TEXT), _hex(TITLE_TEXT)]))
+	var arrow := '<path d="%s" fill="none" stroke="%s" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/><path d="%s" fill="none" stroke="%s" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+	for side: Array in [["submenu", "M6.5 4l5 5-5 5"], ["submenu_mirrored", "M11.5 4l-5 5 5 5"]]:
+		theme.set_icon(side[0], "PopupMenu", _mark(18, arrow % [side[1], _hex(TITLE_TEXT), side[1], _hex(TEXT_PRIMARY)]))
+	var down := "M4 6.5l5 5 5-5"
+	theme.set_icon("arrow", "OptionButton", _mark(18, arrow % [down, _hex(TITLE_TEXT), down, _hex(TEXT_PRIMARY)]))
+	var handle := '<circle cx="10" cy="10" r="9" fill="%s"/><circle cx="10" cy="10" r="7.6" fill="%s" stroke="%s" stroke-width="1.6"/>'
+	for type in ["HSlider", "VSlider"]:
+		theme.set_icon("grabber", type, _mark(20, handle % [_hex(TITLE_BAR_DARK), _hex(TITLE_BAR), _hex(TITLE_TEXT)]))
+		theme.set_icon("grabber_highlight", type, _mark(20, handle % [_hex(TITLE_BAR_DARK), _hex(ACCENT_BRASS), _hex(TITLE_TEXT)]))
+		theme.set_icon("grabber_disabled", type, _mark(20, handle % [_hex(TEXT_DISABLED), _hex(ROW_ALT), _hex(TITLE_TEXT)]))
+	theme.set_color("font_accelerator_color", "PopupMenu", TEXT_MUTED)
+
+static func _hex(color: Color) -> String:
+	return "#" + color.to_html(false)
+
+## A drawing that stays sharp at every interface scale.
+static func _mark(side: int, shapes: String) -> DPITexture:
+	return DPITexture.create_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">%s</svg>' % [side, side, side, side, shapes])
 
 static var _controls: Theme
 
@@ -285,6 +335,7 @@ static func control_theme() -> Theme:
 			theme.set_stylebox("grabber",type,fill)
 			theme.set_stylebox("grabber_highlight",type,hover_fill)
 			theme.set_stylebox("grabber_pressed",type,hover_fill)
+	_add_marks(theme)
 	if MobilePlatform.is_ios():
 		# Hide scroll bars on iOS, including the engine-owned bars inside
 		# ItemList, PopupMenu and FileDialog. Empty resources remove both the

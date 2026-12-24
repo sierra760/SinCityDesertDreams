@@ -387,6 +387,7 @@ func new_seed() -> void:
 
 func reroll_name() -> void:
 	name_edit.text = CityNames.random_name(_name_rng)
+	name_edit.select_all()
 	_mark_preview_changed()
 
 
@@ -489,7 +490,9 @@ func open() -> void:
 	visible = true
 	# Procedural maps need no network: the online check starts only when
 	# Real-world terrain is chosen.
+	UIFactory.report_scroll(name_edit).scroll_vertical = 0
 	UIFactory.contain_modal_focus(self, name_edit)
+	name_edit.select_all()
 	# Now that the dialog is modal its panel may grow to show the whole form.
 	if panel.has_method("_schedule_fit"): panel.call("_schedule_fit")
 

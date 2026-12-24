@@ -144,6 +144,24 @@ static func clamp_caption_rect(rect: Rect2, available: Rect2, margin: float = 8.
 	result.position = result.position.clamp(inset.position,inset.end-result.size)
 	return result
 
+## How far a caption stays from the fingertip it belongs to.
+const FINGER_CLEARANCE := 60.0
+
+## Where a caption can be read while a finger rests at `finger`: above it, or,
+## near the top of `available`, beside it, or below it when it is too wide.
+static func touch_caption_rect(finger: Vector2, caption_size: Vector2, available: Rect2) -> Rect2:
+	var above := Rect2(finger - Vector2(caption_size.x * 0.5,FINGER_CLEARANCE + caption_size.y),caption_size)
+	if above.position.y >= available.position.y + 8.0:
+		return clamp_caption_rect(above,available)
+	var middle := finger.y - caption_size.y * 0.5
+	var left := finger.x - FINGER_CLEARANCE - caption_size.x
+	if left >= available.position.x + 8.0:
+		return clamp_caption_rect(Rect2(Vector2(left,middle),caption_size),available)
+	var right := finger.x + FINGER_CLEARANCE
+	if right + caption_size.x <= available.end.x - 8.0:
+		return clamp_caption_rect(Rect2(Vector2(right,middle),caption_size),available)
+	return clamp_caption_rect(Rect2(Vector2(above.position.x,finger.y + FINGER_CLEARANCE),caption_size),available)
+
 func bind(window: Window) -> void:
 	_disconnect_popup_index()
 	if is_instance_valid(_window):
@@ -404,6 +422,9 @@ func _fit_registered() -> void:
 		var rect := fit_window_rect(Rect2(panel.position,preferred),logical_rect(),44.0)
 		panel.position = rect.position
 		panel.size = rect.size
+		# The panel's old body height can refuse a smaller size, and then
+		# nothing else tells it that the usable rect has changed.
+		if panel is UIFactory.ResponsivePanel and panel.is_visible_in_tree(): panel._schedule_fit()
 
 func register_popup(popup: Window) -> void:
 	if popup in _popups:
@@ -479,12 +500,14 @@ func blocks_city_keyboard() -> bool:
 func has_popup() -> bool:
 	return is_instance_valid(_window) and _has_popup(_window)
 
+## A menu, list or dialog window that takes the input. The engine shows
+## tooltips in windows of their own, and those take none.
 func _has_popup(node: Node) -> bool:
 	for i in range(_popup_candidates.size() - 1,-1,-1):
 		var candidate := _popup_candidates[i].get_ref() as Window
 		if not is_instance_valid(candidate):
 			_popup_candidates.remove_at(i)
-		elif candidate.visible and _is_descendant_of(candidate,node):
+		elif candidate.visible and candidate.theme_type_variation != &"TooltipPanel" and _is_descendant_of(candidate,node):
 			return true
 	return false
 func release_city_focus() -> void:

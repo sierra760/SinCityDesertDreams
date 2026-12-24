@@ -29,6 +29,10 @@ func cancel() -> bool:
 	_distance = 0.0
 	return was_drawing
 
+## Where the finger drawing with a tool is, or Vector2.INF without one.
+func drawing_point() -> Vector2:
+	return _fingers[_drawing].position if _fingers.has(_drawing) else Vector2.INF
+
 func handle(event: InputEvent, ui_owned: bool, blocked: bool) -> Dictionary:
 	var action: Dictionary = {}
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):

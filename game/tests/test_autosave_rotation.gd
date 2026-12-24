@@ -157,6 +157,7 @@ func test_setting_turns_the_timed_autosave_off_and_changes_its_interval() -> voi
 	options.autosave_button.select(options.AUTOSAVE_VALUES.find(15))
 	options.autosave_button.item_selected.emit(options.AUTOSAVE_VALUES.find(15))
 	check_eq(int(host.preferences.get("autosave_minutes", -1)), 15)
+	check_eq(options.autosave_button.get_item_text(options.autosave_button.selected), "Every 15 minutes", "Settings keeps showing the new choice")
 	check_eq(int(ViewPreferences.read(PREFERENCES).get("autosave_minutes", -1)), 15, "the choice is stored with the other settings")
 	host.sim.city.funds -= 10
 	files.advance_autosave(1000)
@@ -167,6 +168,7 @@ func test_setting_turns_the_timed_autosave_off_and_changes_its_interval() -> voi
 	var written := files.last_autosave_path()
 	options.autosave_button.item_selected.emit(options.AUTOSAVE_VALUES.find(0))
 	check_eq(int(host.preferences.get("autosave_minutes", -1)), 0)
+	check_eq(options.autosave_button.get_item_text(options.autosave_button.selected), "Off", "and shows Off when it is off")
 	host.sim.city.funds -= 10
 	files.advance_autosave(2000)
 	files.advance_autosave(2000 + 10 * INTERVAL)

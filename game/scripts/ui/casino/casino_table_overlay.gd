@@ -96,6 +96,7 @@ var _side_column: VBoxContainer
 var _patter_panel: PanelContainer
 var _patter_scroll: ScrollContainer
 var _rules_close: Button
+var _rules_scroll: ScrollContainer
 var _committed := 0
 var _settled := false
 var _session_net := 0
@@ -234,18 +235,18 @@ func _init() -> void:
 func _build_rules() -> void:
 	rules_panel = UIFactory.make_panel()
 	rules_panel.name = "Rules"
-	rules_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rules_panel.offset_left = 12
-	rules_panel.offset_top = 12
-	rules_panel.offset_right = -12
-	rules_panel.offset_bottom = -12
 	rules_panel.visible = false
 	_table_area.add_child(rules_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", UITheme.VSEP)
 	rules_panel.add_child(column)
-	column.add_child(UIFactory.make_section_header("How it plays"))
+	var top := HBoxContainer.new()
+	column.add_child(top)
+	var heading := UIFactory.make_section_header("How it plays")
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(heading)
 	var scroll := ScrollContainer.new()
+	_rules_scroll = scroll
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
@@ -255,9 +256,47 @@ func _build_rules() -> void:
 	scroll.add_child(rules_label)
 	_rules_close = UIFactory.make_button("Close rules")
 	_rules_close.name = "CloseRules"
-	_rules_close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_rules_close.pressed.connect(func() -> void: _show_rules(false))
-	column.add_child(_rules_close)
+	top.add_child(_rules_close)
+	_place_rules()
+
+
+## The rules lie over the table. On a short display that leaves only a few
+## lines, so they take the whole overlay instead, except over a launch in
+## flight: its Cash out stays in reach beside the table.
+func _place_rules() -> void:
+	var whole := _root.size.y < 520.0 and not (kind == &"trajectory" and round_in_progress())
+	var holder: Control = self if whole else _table_area
+	if rules_panel.get_parent() != holder:
+		var had_focus := _rules_close.has_focus()
+		rules_panel.reparent(holder, false)
+		if had_focus: _rules_close.grab_focus()
+	rules_panel.set_anchors_preset(Control.PRESET_TOP_LEFT if whole else Control.PRESET_FULL_RECT)
+	if whole:
+		rules_panel.position = _root.position
+		rules_panel.size = _root.size
+	else:
+		rules_panel.offset_left = 12
+		rules_panel.offset_top = 12
+		rules_panel.offset_right = -12
+		rules_panel.offset_bottom = -12
+
+
+## Keys and a controller scroll the open rules. Close rules keeps the focus:
+## Enter, Space and the bottom button press it.
+func _scroll_rules(event: InputEvent) -> bool:
+	var page := _rules_scroll.size.y * 0.9
+	var steps := {&"ui_up": -66.0, &"ui_down": 66.0, &"ui_page_up": -page, &"ui_page_down": page,
+		&"ui_home": -INF, &"ui_end": INF, &"ui_left": 0.0, &"ui_right": 0.0, &"ui_focus_next": 0.0, &"ui_focus_prev": 0.0}
+	for action: StringName in steps:
+		if not event.is_action(action): continue
+		# A held stick reports many values; it moves on once per push.
+		if event.is_action_pressed(action, true) and not (event is InputEventJoypadMotion \
+				and not Input.is_action_just_pressed_by_event(action, event)):
+			var bar := _rules_scroll.get_v_scroll_bar()
+			bar.value = clampf(bar.value + float(steps[action]), bar.min_value, bar.max_value)
+		return true
+	return false
 
 
 ## Fit the table to the display's safe area as it changes.
@@ -1149,6 +1188,8 @@ func _show_rules(shown: bool) -> void:
 	rules_panel.visible = shown
 	chrome.rules_button.set_pressed_no_signal(shown)
 	if shown:
+		_place_rules()
+		_rules_scroll.scroll_vertical = 0
 		if game != null:
 			_write_rules()
 		_rules_close.grab_focus()
@@ -1195,6 +1236,7 @@ func _apply_bounds() -> void:
 	patter_label.add_theme_font_size_override("font_size",UITheme.FONT_SMALL if phone else UITheme.FONT_BODY)
 	_patter_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if phone else ScrollContainer.SCROLL_MODE_DISABLED
 	_patter_scroll.custom_minimum_size.y = 44 if phone else 0
+	_place_rules()
 	_patter_panel.visible = not phone or not _message.is_empty() or _confirm_stake>0
 
 
@@ -1206,6 +1248,10 @@ func _input(event: InputEvent) -> void:
 	_follow_hint_device(event)
 	if awaiting_confirmation():
 		_show_confirm_ready()
+	if rules_panel.visible and not (event is InputEventMouse) and _scroll_rules(event):
+		_pointer_press = false
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"ui_left", true) or event.is_action_pressed(&"ui_right", true) \
 			or event.is_action_pressed(&"ui_down", true):
 		_link_focus()
